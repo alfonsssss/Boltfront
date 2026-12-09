@@ -1,0 +1,99 @@
+// Keyboard/mouse with pointer lock, plus touch controls (left stick, right drag to look, buttons).
+export const input = {
+  keys: new Set<string>(),
+  lookX: 0, lookY: 0,
+  fire: false, aim: false,
+  moveX: 0, moveY: 0, // touch stick
+  jumpPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false,
+  locked: false,
+  touch: false,
+  wheel: 0,
+};
+
+let canvasEl: HTMLCanvasElement;
+export let wantLock = true;
+export function setWantLock(v: boolean) { wantLock = v; if (!v && document.pointerLockElement) document.exitPointerLock(); }
+export function requestLock() {
+  if (input.touch || !wantLock) return;
+  try { const r = canvasEl.requestPointerLock() as unknown; if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {}); } catch {}
+}
+
+export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
+  canvasEl = canvas;
+  input.touch = touchMode;
+  const block = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
+  addEventListener('keydown', (e) => {
+    if (block.has(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    input.keys.add(e.code);
+    if (e.code === 'Space') input.jumpPressed = true;
+    if (e.code === 'KeyR') input.reloadPressed = true;
+    if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyQ') input.switchPressed = true;
+  });
+  addEventListener('keyup', (e) => input.keys.delete(e.code));
+  addEventListener('blur', () => { input.keys.clear(); input.fire = false; input.aim = false; });
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('wheel', (e) => { input.wheel += Math.sign(e.deltaY); }, { passive: true });
+  document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; if (!input.locked) { input.fire = false; input.aim = false; } });
+  canvas.addEventListener('mousedown', (e) => {
+    if (input.touch) return;
+    if (!input.locked) { requestLock(); return; }
+    if (e.button === 0) input.fire = true;
+    if (e.button === 2) input.aim = true;
+  });
+  addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
+  addEventListener('mousemove', (e) => { if (input.locked) { input.lookX += e.movementX; input.lookY += e.movementY; } });
+}
+
+/** Build on-screen touch controls into the given root. */
+export function buildTouchControls(root: HTMLElement) {
+  const wrap = document.createElement('div'); wrap.className = 'touch';
+  wrap.innerHTML = `<div class="stick"><div class="knob"></div></div>
+    <button class="tb fire" aria-label="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tb jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 5l7 8h-4v6H9v-6H5z" fill="currentColor"/></svg></button>
+    <button class="tb swap" aria-label="Switch weapon"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+    <button class="tb reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>`;
+  root.appendChild(wrap);
+  const stick = wrap.querySelector('.stick') as HTMLElement, knob = wrap.querySelector('.knob') as HTMLElement;
+  let stickId = -1, sx = 0, sy = 0, lookId = -1, lx = 0, ly = 0;
+  const btn = (sel: string, down: () => void, up?: () => void) => {
+    const b = wrap.querySelector(sel) as HTMLElement;
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); b.classList.add('on'); }, { passive: false });
+    b.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); b.classList.remove('on'); }, { passive: false });
+  };
+  btn('.fire', () => (input.fire = true), () => (input.fire = false));
+  btn('.jump', () => (input.jumpPressed = true));
+  btn('.swap', () => (input.switchPressed = true));
+  btn('.reload', () => (input.reloadPressed = true));
+  // the fire button also aims while held: drag on it to look
+  const fireBtn = wrap.querySelector('.fire') as HTMLElement;
+  fireBtn.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; lookId = t.identifier; lx = t.clientX; ly = t.clientY; }, { passive: false });
+  addEventListener('touchstart', (e) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if ((t.target as HTMLElement).closest?.('.tb,.panel,button')) continue;
+      if (t.clientX < innerWidth * 0.42 && stickId < 0) {
+        stickId = t.identifier; sx = t.clientX; sy = t.clientY;
+        stick.style.left = sx - 60 + 'px'; stick.style.top = sy - 60 + 'px'; stick.classList.add('on');
+      } else if (lookId < 0) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; }
+    }
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === stickId) {
+        let dx = t.clientX - sx, dy = t.clientY - sy; const l = Math.hypot(dx, dy), m = 50;
+        if (l > m) { dx *= m / l; dy *= m / l; }
+        input.moveX = dx / m; input.moveY = -dy / m; input.sprintTouch = l > m * 1.25;
+        knob.style.transform = `translate(${dx}px,${dy}px)`;
+      } else if (t.identifier === lookId) {
+        input.lookX += (t.clientX - lx) * 2.2; input.lookY += (t.clientY - ly) * 2.2; lx = t.clientX; ly = t.clientY;
+      }
+    }
+  }, { passive: true });
+  const end = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === stickId) { stickId = -1; input.moveX = input.moveY = 0; input.sprintTouch = false; knob.style.transform = ''; stick.classList.remove('on'); stick.style.left = ''; stick.style.top = ''; }
+      if (t.identifier === lookId) lookId = -1;
+    }
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+}
