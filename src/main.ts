@@ -4,17 +4,17 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildTerrain, POINTS, BASES } from './terrain';
-import { Game } from './game';
+import { Game, PRIMARIES, GADGETS } from './game';
 import { buildNav } from './nav';
 import { HUD, RANKS, rankOf, rankXp } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
-import { initAudio, setMuted } from './audio';
+import { initAudio, setMuted, sfx } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean }
+interface Save { xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
-  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true };
+  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket' };
   try { const s = Platform.getItem(SAVE_KEY); if (s) return { ...d, ...JSON.parse(s) }; } catch {}
   return d;
 }
@@ -72,6 +72,34 @@ async function boot() {
   if (touch) buildTouchControls(uiRoot);
 
   let game: Game;
+  const applyLoadout = () => {
+    if (!game) return;
+    game.playerPrim = PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0];
+    game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
+  };
+  // simple side-view silhouettes of each weapon
+  const ICON: Record<string, string> = {
+    rifle: '<path d="M4 14h40l4-3h10v4H48l-2 2H30l-3 6h-6l2-6H4z"/>',
+    smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
+    scatter: '<path d="M2 12h44v6H32l-3 6h-7l2-6H2zM46 13h12v4H46z"/>',
+    rail: '<path d="M0 14h52v3H38l-2 2H26l-3 5h-5l2-5H8l-2 3H2zM20 9h14v3H20z"/>',
+    rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
+    grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
+  };
+  const loadoutHtml = () => `<div class="load">
+      <div class="lt">PRIMARY WEAPON</div>
+      <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''}" data-p="${w.id}"><svg viewBox="0 0 60 28" fill="currentColor">${ICON[w.id]}</svg><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
+      <div class="lt">GADGET</div>
+      <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''}" data-g="${w.id}"><svg viewBox="0 0 60 28" fill="currentColor">${ICON[w.id]}</svg><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
+    </div>`;
+  const bindLoadout = () => {
+    overlay.querySelectorAll<HTMLElement>('.wpn').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click();
+      if (b.dataset.p) save.prim = b.dataset.p; if (b.dataset.g) save.gad = b.dataset.g;
+      persist(); applyLoadout();
+      overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.g === save.gad));
+    }));
+  };
   let state: 'start' | 'play' | 'paused' | 'dead' | 'over' = 'start';
   const newGame = () => {
     // clear previous robots/fx
@@ -84,6 +112,7 @@ async function boot() {
     }
     game = new Game(scene, camera);
     game.sensitivity = save.sens;
+    applyLoadout();
     hud.g = game;
   };
   newGame();
@@ -111,7 +140,7 @@ async function boot() {
 
   const startPlay = () => {
     initAudio(); applySound();
-    if (state === 'start' && save.battles < 3) hud.hintT = 12;
+    if (state === 'start') { game.equipPlayer(); if (save.battles < 3) hud.hintT = 12; }
     hide(); state = 'play';
     requestLock();
     Platform.gameplayStart();
@@ -122,8 +151,10 @@ async function boot() {
       <div class="logo">BOLT<span>FRONT</span></div>
       <div class="sub">Two robot armies. Five flags. One island.</div>
       ${rankBlock()}
+      ${loadoutHtml()}
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
+    bindLoadout();
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
   };
   const showPause = () => {
@@ -150,8 +181,10 @@ async function boot() {
       <h2>DESTROYED</h2><div class="by">by <b style="color:${TEAM_COLORS[1]}">${killer}</b></div>
       <div class="sp-title">CHOOSE DEPLOY POINT</div>
       <div class="spots">${spots.map((s) => `<button class="spot ${s.pi === game.playerSpawnPoint ? 'sel' : ''}" data-pi="${s.pi}">${s.pi < 0 ? 'BASE' : POINTS[s.pi].name}</button>`).join('')}</div>
+      ${loadoutHtml()}
       <button class="big go">DEPLOY <span class="cd"></span></button>
     </div>`);
+    bindLoadout();
     if (!spots.some((s) => s.pi === game.playerSpawnPoint)) game.playerSpawnPoint = -1;
     overlay.querySelectorAll<HTMLElement>('.spot').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); game.playerSpawnPoint = +b.dataset.pi!;

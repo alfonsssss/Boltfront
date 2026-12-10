@@ -1,4 +1,4 @@
-import { Game, RIFLE, ROCKETS_MAX } from './game';
+import { Game } from './game';
 import { POINTS, MAP } from './terrain';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
@@ -27,6 +27,7 @@ export class HUD {
       <canvas class="mini" width="300" height="300"></canvas>
       <div class="feed"></div>
       <div class="toast"></div>
+      <div class="scope"><i></i></div>
       <div class="cross"><i></i><i></i><i></i><i></i></div>
       <div class="hitm"></div>
       <div class="hurt"></div><div class="hdir"><i></i></div>
@@ -36,7 +37,7 @@ export class HUD {
       <div class="hint">
         <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
         <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
-        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Rockets</div>
+        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget</div>
         <div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div>
       </div>
       <div class="hintm"><div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div></div>
@@ -64,10 +65,12 @@ export class HUD {
     // health / ammo
     $<HTMLElement>('.hp .bar i', r).style.width = Math.max(0, p.hp) + '%';
     $('.hp', r).classList.toggle('low', p.hp < 35);
-    $('.ammo .wn', r).textContent = p.weapon === 0 ? RIFLE.name : 'ROCKET LAUNCHER';
+    $('.ammo .wn', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name;
     $('.ammo .cnt b', r).textContent = p.weapon === 0 ? (p.reloadT > 0 ? '--' : String(p.mag)) : String(p.rockets);
-    $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${RIFLE.mag}` : ` / ${ROCKETS_MAX}`;
-    $('.ammo .rk', r).innerHTML = Array.from({ length: ROCKETS_MAX }, (_, i) => `<i class="${i < p.rockets ? 'on' : ''}"></i>`).join('');
+    $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${p.prim.mag}` : ` / ${p.gad.count}`;
+    $('.ammo .rk', r).innerHTML = Array.from({ length: p.gad.count }, (_, i) => `<i class="${i < p.rockets ? 'on' : ''}"></i>`).join('');
+    const scoped = p.alive && p.weapon === 0 && p.prim.id === 'rail' && g.aimZoom > 0.75;
+    $('.scope', r).classList.toggle('show', scoped);
     // capture progress if standing in a point
     let inPt = -1;
     POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
@@ -80,9 +83,9 @@ export class HUD {
       bi.style.width = ((s.ctl + 1) / 2) * 100 + '%';
     } else cap.classList.remove('show');
     // crosshair spread
-    const spread = 8 + p.moveAmt * 8 + g.recoil * 10 - g.aimZoom * 5;
+    const spread = (p.prim.id === 'scatter' ? 26 : p.prim.id === 'smg' ? 12 : 8) + p.moveAmt * 8 + g.recoil * 10 - g.aimZoom * 5;
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
-    $('.cross', r).style.display = p.alive ? '' : 'none';
+    $('.cross', r).style.display = p.alive && !scoped ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, g.hitMarker)); hm.classList.toggle('head', g.hitMarker > 1);
     $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * 0.8 + (p.alive && p.hp < 35 ? 0.35 : 0));
     const hd = $<HTMLElement>('.hdir', r); hd.style.opacity = String(g.hurtFlash); hd.style.transform = `translate(-50%,-50%) rotate(${-g.hurtDir}rad)`;

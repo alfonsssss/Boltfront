@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER } from './terrain';
-import { buildRobot, animateRobot, RobotModel, TEAM_COLORS } from './robot';
+import { buildRobot, animateRobot, setGun, RobotModel, TEAM_COLORS } from './robot';
 import { FX } from './fx';
 import { sfx } from './audio';
 import { input } from './input';
@@ -11,8 +11,23 @@ export const START_TICKETS = 220;
 const GRAV = 22;
 const EYE = 1.75;
 
-export interface Weapon { name: string; mag: number; rate: number; dmg: number; reload: number; spread: number }
-export const RIFLE: Weapon = { name: 'PULSE RIFLE', mag: 32, rate: 9.5, dmg: 21, reload: 1.6, spread: 0.012 };
+export interface Weapon {
+  id: string; name: string; desc: string; mag: number; rate: number; dmg: number; pellets: number; reload: number; spread: number;
+  range: number; falloff: number; zoomFov: number; recoil: number; head: number;
+  botRate: number; botDmg: number; botRange: number; gunLen: number; gunW: number;
+}
+export const PRIMARIES: Weapon[] = [
+  { id: 'rifle', name: 'PULSE RIFLE', desc: 'All-round automatic', mag: 32, rate: 9.5, dmg: 21, pellets: 1, reload: 1.6, spread: 0.012, range: 260, falloff: 90, zoomFov: 48, recoil: 0.35, head: 2, botRate: 7.5, botDmg: 16, botRange: 95, gunLen: 1, gunW: 1 },
+  { id: 'smg', name: 'STORM SMG', desc: 'Very fast, short range', mag: 45, rate: 15, dmg: 13, pellets: 1, reload: 1.4, spread: 0.022, range: 200, falloff: 45, zoomFov: 52, recoil: 0.22, head: 1.6, botRate: 12, botDmg: 10, botRange: 60, gunLen: 0.7, gunW: 1.1 },
+  { id: 'scatter', name: 'SCATTER CANNON', desc: 'Huge damage up close', mag: 6, rate: 1.4, dmg: 13, pellets: 9, reload: 2.2, spread: 0.065, range: 70, falloff: 18, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.4, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.8 },
+  { id: 'rail', name: 'RAIL LANCE', desc: 'Sniper: one hit to the head', mag: 5, rate: 1.1, dmg: 80, pellets: 1, reload: 2.4, spread: 0.002, range: 400, falloff: 999, zoomFov: 20, recoil: 1.5, head: 1.8, botRate: 0.8, botDmg: 45, botRange: 130, gunLen: 1.6, gunW: 0.9 },
+];
+export interface Gadget { id: string; name: string; desc: string; count: number; speed: number; grav: number; radius: number; dmg: number }
+export const GADGETS: Gadget[] = [
+  { id: 'rocket', name: 'ROCKET LAUNCHER', desc: '3 straight-flying rockets', count: 3, speed: 70, grav: 2, radius: 6.5, dmg: 130 },
+  { id: 'grenade', name: 'ARC GRENADES', desc: '5 thrown grenades', count: 5, speed: 26, grav: 22, radius: 5.5, dmg: 110 },
+];
+export const RIFLE = PRIMARIES[0];
 export const ROCKETS_MAX = 3;
 
 export interface Unit {
@@ -21,7 +36,7 @@ export interface Unit {
   pos: THREE.Vector3; vy: number; onGround: boolean; vel: THREE.Vector3;
   yaw: number; pitch: number;
   hp: number; alive: boolean; respawnT: number; protectT: number; lastHurt: number;
-  weapon: 0 | 1; mag: number; reloadT: number; rockets: number; fireT: number;
+  weapon: 0 | 1; mag: number; reloadT: number; rockets: number; fireT: number; prim: Weapon; gad: Gadget;
   walk: number; moveAmt: number;
   // ai
   target: Unit | null; thinkT: number; goal: THREE.Vector3; goalPoint: number;
@@ -30,7 +45,7 @@ export interface Unit {
 }
 
 export interface PointState { owner: number; ctl: number; contested: boolean; present: [number, number] }
-export interface Rocket { m: THREE.Mesh; v: THREE.Vector3; team: number; owner: Unit; t: number }
+export interface Rocket { m: THREE.Mesh; v: THREE.Vector3; team: number; owner: Unit; t: number; gad: Gadget }
 export interface FeedItem { killer: string; kTeam: number; victim: string; vTeam: number; rocket: boolean; t: number }
 
 const BOT_NAMES = ['Rivet', 'Sprocket', 'Volt', 'Gasket', 'Torque', 'Piston', 'Ratchet', 'Cog', 'Servo', 'Flux', 'Diode', 'Ferro', 'Static', 'Axle', 'Bolt', 'Coil', 'Dynamo', 'Gauge', 'Hex', 'Joule', 'Kilo', 'Lathe', 'Magneto', 'Nitro', 'Ohm', 'Quark', 'Rotor', 'Shunt', 'Tesla', 'Vector', 'Watt', 'Zinc'];
@@ -54,6 +69,7 @@ export class Game {
   camYaw = 0; camPitch = 0; aimZoom = 0;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0;
   sensitivity = 1;
+  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0];
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -86,7 +102,7 @@ export class Game {
       id, name, team, isPlayer, model,
       pos: new THREE.Vector3(), vy: 0, onGround: true, vel: new THREE.Vector3(),
       yaw: 0, pitch: 0, hp: 100, alive: false, respawnT: 0, protectT: 0, lastHurt: -99,
-      weapon: 0, mag: RIFLE.mag, reloadT: 0, rockets: ROCKETS_MAX, fireT: 0, walk: 0, moveAmt: 0,
+      weapon: 0, mag: RIFLE.mag, reloadT: 0, rockets: ROCKETS_MAX, prim: RIFLE, gad: GADGETS[0], fireT: 0, walk: 0, moveAmt: 0,
       target: null, thinkT: 0, goal: new THREE.Vector3(), goalPoint: -1,
       burst: 0, burstPause: 0, aimErr: 1, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0,
       kills: 0, deaths: 0, caps: 0,
@@ -128,11 +144,20 @@ export class Game {
     u.vy = 0; u.vel.set(0, 0, 0);
     u.yaw = Math.atan2(-x, -z); // face map centre
     u.pitch = 0;
-    u.hp = 100; u.alive = true; u.protectT = 2; u.mag = RIFLE.mag; u.reloadT = 0; u.rockets = ROCKETS_MAX; u.weapon = 0;
+    if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
+    else { const r = Math.random(); u.prim = PRIMARIES[r < 0.45 ? 0 : r < 0.7 ? 1 : r < 0.88 ? 2 : 3]; u.gad = GADGETS[0]; }
+    u.hp = 100; u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
     u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0;
     if (!u.model.root.parent) { u.model = buildRobot(u.team); this.scene.add(u.model.root); }
+    setGun(u.model, u.prim.gunLen, u.prim.gunW);
     u.model.root.visible = !u.isPlayer || true;
     if (u.isPlayer) { this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; }
+  }
+
+  equipPlayer() {
+    const u = this.player; u.prim = this.playerPrim; u.gad = this.playerGad;
+    u.mag = u.prim.mag; u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0;
+    setGun(u.model, u.prim.gunLen, u.prim.gunW);
   }
 
   // ---------- damage ----------
@@ -191,78 +216,89 @@ export class Game {
     const camDir = tmpN; this.camera.getWorldDirection(camDir);
     if (u.weapon === 1) {
       if (u.rockets <= 0) { u.weapon = 0; return; }
-      u.rockets--; u.fireT = 0.9;
+      u.rockets--; u.fireT = u.gad.id === 'grenade' ? 0.7 : 0.9;
       // aim point
       const o = this.camera.position;
       const dist = Math.min(rayHitWorld(o, camDir, 300), this.rayUnits(o, camDir, 300, 0).t);
       const target = tmpV2.copy(o).addScaledVector(camDir, dist);
       const from = this.muzzlePos(u, new THREE.Vector3());
-      this.launchRocket(u, from, target.sub(from).normalize());
-      this.recoil = 1; sfx.rocket();
+      const dir = target.sub(from).normalize();
+      if (u.gad.id === 'grenade') { dir.copy(camDir); dir.y += 0.22; dir.normalize(); }
+      this.launchRocket(u, from, dir);
+      this.recoil = 1; if (u.gad.id === 'grenade') sfx.click(); else sfx.rocket();
       if (u.rockets <= 0) setTimeout(() => { if (this.player.weapon === 1) this.player.weapon = 0; }, 600);
       return;
     }
     if (u.mag <= 0) { this.startReload(u); return; }
-    u.mag--; u.fireT = 1 / RIFLE.rate; this.stats.shots++;
+    const w = u.prim;
+    u.mag--; u.fireT = 1 / w.rate; this.stats.shots++;
     const moving = u.moveAmt > 0.2 ? 1 : 0;
-    const spread = RIFLE.spread * (this.aimZoom > 0.5 ? 0.35 : 1) * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.recoil * 0.01;
-    const d = camDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
+    const aimK = this.aimZoom > 0.5 ? (w.id === 'rail' ? 0 : w.id === 'scatter' ? 0.75 : 0.35) : (w.id === 'rail' ? 6 : 1);
+    const spread = w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.recoil * 0.01 * (w.id === 'scatter' ? 0 : 1);
     const o = this.camera.position.clone();
-    // skip the part of the camera ray behind the player
-    const wt = rayHitWorld(o, d, 260);
-    const hit = this.rayUnits(o, d, 260, 0);
     const from = this.muzzlePos(u, new THREE.Vector3());
-    let end: THREE.Vector3;
-    if (hit.unit && hit.t < wt) {
-      end = o.clone().addScaledVector(d, hit.t);
-      const dmg = RIFLE.dmg * (hit.head ? 2 : 1) * (hit.t > 90 ? 0.75 : 1);
-      this.damage(hit.unit, dmg, u, false, d.clone().multiplyScalar(5));
-      this.fx.spark(end, 6, new THREE.Color('#fff2a8'), 5);
-      this.hitMarker = hit.head ? 2 : 1; this.stats.hits++;
-      sfx.hit();
-    } else {
-      end = o.clone().addScaledVector(d, Math.min(wt, 260));
-      if (wt < 260) this.fx.spark(end, 4, new THREE.Color('#e0b080'), 3);
+    let anyHit = false, head = false;
+    const dmgTo = new Map<Unit, number>();
+    for (let k = 0; k < w.pellets; k++) {
+      const d = camDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
+      const wt = rayHitWorld(o, d, w.range);
+      const hit = this.rayUnits(o, d, w.range, 0);
+      let end: THREE.Vector3;
+      if (hit.unit && hit.t < wt) {
+        end = o.clone().addScaledVector(d, hit.t);
+        const fall = hit.t > w.falloff ? Math.max(0.3, 1 - (hit.t - w.falloff) / (w.falloff * 1.5)) : 1;
+        dmgTo.set(hit.unit, (dmgTo.get(hit.unit) || 0) + w.dmg * (hit.head ? w.head : 1) * fall);
+        this.fx.spark(end, 6, new THREE.Color('#fff2a8'), 5);
+        anyHit = true; head = head || hit.head;
+      } else {
+        end = o.clone().addScaledVector(d, Math.min(wt, w.range));
+        if (wt < w.range) this.fx.spark(end, 3, new THREE.Color('#e0b080'), 3);
+      }
+      if (k < 4 || w.pellets === 1) this.fx.tracer(from, end, 0);
     }
-    this.fx.tracer(from, end, 0);
+    for (const [unit, dmg] of dmgTo) this.damage(unit, dmg, u, false, camDir.clone().multiplyScalar(w.pellets > 1 ? 9 : 5));
+    if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; sfx.hit(); }
     this.fx.flash(from);
-    this.recoil = Math.min(1.6, this.recoil + 0.35);
-    this.camPitch += 0.004; this.camYaw += (Math.random() - 0.5) * 0.003;
+    this.recoil = Math.min(1.6, this.recoil + w.recoil);
+    this.camPitch += 0.004 * (w.recoil / 0.35); this.camYaw += (Math.random() - 0.5) * 0.003;
     sfx.shoot(0);
     if (u.mag <= 0) this.startReload(u);
   }
 
-  startReload(u: Unit) { if (u.reloadT > 0 || u.mag === RIFLE.mag) return; u.reloadT = RIFLE.reload; if (u.isPlayer) sfx.reload(); }
+  startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
 
   launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3) {
     const m = new THREE.Mesh(this.rocketGeo, this.rocketMat);
     m.position.copy(from); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     this.scene.add(m);
-    this.rockets.push({ m, v: dir.clone().multiplyScalar(70), team: u.team, owner: u, t: 4 });
+    this.rockets.push({ m, v: dir.clone().multiplyScalar(u.gad.speed), team: u.team, owner: u, t: 4, gad: u.gad });
   }
 
-  explode(p: THREE.Vector3, owner: Unit) {
+  explode(p: THREE.Vector3, owner: Unit, gad: Gadget = GADGETS[0]) {
+    const R = gad.radius;
     this.fx.explosion(p, 4);
     sfx.boom(this.player.pos.distanceTo(p));
     for (const u of this.units) {
       if (!u.alive) continue;
       const d = tmpV.copy(u.pos).setY(u.pos.y + 1).distanceTo(p);
-      if (d < 6.5) {
+      if (d < R) {
         const push = tmpV2.copy(u.pos).sub(p).setY(0).normalize().multiplyScalar(10).setY(6);
-        if (u.team !== owner.team) this.damage(u, 130 * (1 - d / 6.5) + 25, owner, true, push.clone());
-        if (u.alive) { u.vy = Math.max(u.vy, 5 * (1 - d / 6.5)); u.onGround = false; }
+        if (u.team !== owner.team) this.damage(u, gad.dmg * (1 - d / R) + 25, owner, true, push.clone());
+        if (u.alive) { u.vy = Math.max(u.vy, 5 * (1 - d / R)); u.onGround = false; }
       }
     }
   }
 
   botFire(u: Unit, t: Unit) {
-    u.fireT = 1 / 7.5;
+    const w = u.prim;
+    u.fireT = 1 / w.botRate;
     const from = this.muzzlePos(u, new THREE.Vector3());
     const tp = tmpV.copy(t.pos).setY(t.pos.y + 1.25);
     const dist = from.distanceTo(tp);
     // hit chance from distance, aim settle, target motion
     const tMove = t.vel.length() > 2 ? 1 : 0;
-    let chance = (0.85 - dist / 170) * (1 - u.aimErr * 0.6) * (tMove ? 0.8 : 1);
+    let chance = (0.85 - dist / (w.botRange * 1.8)) * (1 - u.aimErr * 0.6) * (tMove ? 0.8 : 1);
+    if (dist > w.botRange * 1.4) chance *= 0.3;
     if (t.isPlayer && !this.autopilot) chance *= 0.7; // the player is the hero: bots are a bit worse at hitting them
     chance = Math.max(0.04, chance);
     const hit = Math.random() < chance;
@@ -282,8 +318,8 @@ export class Game {
     this.fx.flash(from);
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 90 && Math.random() < 0.6) sfx.shoot(pd);
-    if (hit) { this.damage(t, t.isPlayer && !this.autopilot ? 10 : 16, u); if (t.alive) this.fx.spark(end, 4, new THREE.Color('#fff2a8'), 4); }
-    u.mag--; if (u.mag <= 0) { u.reloadT = RIFLE.reload + 0.4; }
+    if (hit) { this.damage(t, w.botDmg * (t.isPlayer && !this.autopilot ? 0.62 : 1), u); if (t.alive) this.fx.spark(end, 4, new THREE.Color('#fff2a8'), 4); }
+    u.mag--; if (u.mag <= 0) { u.reloadT = w.reload + 0.4; }
   }
 
   // ---------- movement ----------
@@ -381,11 +417,11 @@ export class Game {
       u.strafeT -= dt; if (u.strafeT <= 0) { u.strafeT = 0.6 + Math.random() * 1.2; u.strafe = Math.random() < 0.5 ? -1 : 1; if (Math.random() < 0.25) u.strafe = 0; }
       const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
       wishX = fz * u.strafe; wishZ = -fx * u.strafe;
-      if (d > 35) { wishX += fx * 0.8; wishZ += fz * 0.8; }
+      if (d > Math.min(35, u.prim.botRange * 0.6)) { wishX += fx * 0.8; wishZ += fz * 0.8; }
       speed = 4.2;
       // shooting
       u.fireT -= dt;
-      if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = RIFLE.mag; }
+      if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; }
       else if (Math.abs(angDiff(u.yaw, want)) < 0.25) {
         if (u.burstPause > 0) u.burstPause -= dt;
         else if (u.fireT <= 0) {
@@ -419,13 +455,13 @@ export class Game {
         const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8;
         u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
       }
-      if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = RIFLE.mag; } else if (u.mag < RIFLE.mag * 0.5) u.reloadT = RIFLE.reload;
+      if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; } else if (u.mag < u.prim.mag * 0.5) u.reloadT = u.prim.reload;
     }
     this.moveUnit(u, wishX, wishZ, speed, dt, false);
   }
 
   updatePlayer(u: Unit, dt: number) {
-    const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? 0.6 : 1);
+    const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? (u.prim.id === 'rail' ? 0.3 : 0.6) : 1);
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
     input.lookX = 0; input.lookY = 0;
     this.camPitch = Math.max(-1.2, Math.min(1.0, this.camPitch));
@@ -449,7 +485,7 @@ export class Game {
     if (input.wheel) { if (u.rockets > 0) u.weapon = u.weapon === 0 ? 1 : 0; input.wheel = 0; }
     if (input.reloadPressed) { input.reloadPressed = false; if (u.weapon === 0) this.startReload(u); }
     u.fireT -= dt;
-    if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = RIFLE.mag; }
+    if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; }
     else if (input.fire && u.fireT <= 0 && !sprint) this.playerFire();
     this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
     // regen after 5 s without damage
@@ -519,14 +555,14 @@ export class Game {
     // rockets
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const r = this.rockets[i]; r.t -= dt;
-      r.v.y -= 2 * dt;
+      r.v.y -= r.gad.grav * dt;
       const step = r.v.length() * dt; const dir = tmpV.copy(r.v).normalize();
       const wt = rayHitWorld(r.m.position, dir, step);
       const hu = this.rayUnits(r.m.position, dir, step, r.team);
       if (wt < step || hu.unit || r.t <= 0) {
         const t = hu.unit ? Math.min(hu.t, wt) : wt;
         const p = r.m.position.clone().addScaledVector(dir, Math.min(t, step));
-        this.explode(p, r.owner);
+        this.explode(p, r.owner, r.gad);
         this.scene.remove(r.m); this.rockets.splice(i, 1); continue;
       }
       r.m.position.addScaledVector(dir, step);
@@ -566,7 +602,7 @@ export class Game {
     const g = height(cam.x, cam.z) + 0.4;
     if (cam.y < g) cam.y = g;
     this.camera.lookAt(cam.x + fx * 10, cam.y + sy * 10, cam.z + fz * 10);
-    const fov = 70 - z * 22;
+    const fov = 70 - z * (70 - (u.weapon === 0 ? u.prim.zoomFov : 50));
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     // hide own robot when the camera is inside it
     u.model.root.visible = u.alive;

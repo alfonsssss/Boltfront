@@ -41,6 +41,7 @@ export interface RobotModel {
   kneeL: THREE.Group; kneeR: THREE.Group;
   armL: THREE.Group; armR: THREE.Group;
   muzzle: THREE.Object3D;
+  gun: THREE.Group;
   parts: THREE.Mesh[];
 }
 
@@ -87,7 +88,7 @@ export function buildRobot(team: number): RobotModel {
     return [l, k] as const;
   };
   const [legL, kneeL] = mkLeg(-1), [legR, kneeR] = mkLeg(1);
-  return { root, body, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, parts };
+  return { root, body, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts };
 }
 
 /** Walk cycle + aim pitch. phase in radians, amount 0..1 */
@@ -100,3 +101,6 @@ export function animateRobot(m: RobotModel, phase: number, amount: number, pitch
   m.armR.rotation.x = -1.5 - pitch; m.armL.rotation.x = -1.2 - pitch;
   m.head.rotation.x = -pitch * 0.6;
 }
+
+/** Stretch the held gun to suggest the weapon type (long rail, stubby scatter, short SMG). */
+export function setGun(m: RobotModel, len: number, w: number) { m.gun.scale.set(w, w, len); }
