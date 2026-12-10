@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER } from './terrain';
 import { buildRobot, animateRobot, setGun, setRobotFade, RobotModel, TEAM_COLORS } from './robot';
+import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
 import { sfx } from './audio';
@@ -19,12 +20,20 @@ export interface Weapon {
   id: string; name: string; desc: string; mag: number; rate: number; dmg: number; pellets: number; reload: number; spread: number;
   range: number; falloff: number; zoomFov: number; recoil: number; head: number;
   botRate: number; botDmg: number; botRange: number; gunLen: number; gunW: number;
+  mode: 'auto' | 'semi' | 'burst'; burst?: number; burstCd?: number; // burst: rounds per trigger pull + pause after
+  kick: number; // camera kick per shot (radians, recovers)
+  bloom: number; // extra spread added per shot (first shot is accurate)
+  spin?: number; // seconds to reach full fire rate (Heavy Repeater)
+  botW: number; // how often bots pick it
 }
 export const PRIMARIES: Weapon[] = [
-  { id: 'rifle', name: 'PULSE RIFLE', desc: 'All-round automatic', mag: 32, rate: 9.5, dmg: 21, pellets: 1, reload: 1.6, spread: 0.012, range: 260, falloff: 90, zoomFov: 48, recoil: 0.35, head: 2, botRate: 7.5, botDmg: 16, botRange: 95, gunLen: 1, gunW: 1 },
-  { id: 'smg', name: 'STORM SMG', desc: 'Very fast, short range', mag: 45, rate: 15, dmg: 13, pellets: 1, reload: 1.4, spread: 0.022, range: 200, falloff: 45, zoomFov: 52, recoil: 0.22, head: 1.6, botRate: 12, botDmg: 10, botRange: 60, gunLen: 0.7, gunW: 1.1 },
-  { id: 'scatter', name: 'SCATTER CANNON', desc: 'Huge damage up close', mag: 6, rate: 1.4, dmg: 13, pellets: 9, reload: 2.2, spread: 0.065, range: 70, falloff: 18, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.4, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.8 },
-  { id: 'rail', name: 'RAIL LANCE', desc: 'Sniper: one hit to the head', mag: 5, rate: 1.1, dmg: 80, pellets: 1, reload: 2.4, spread: 0.002, range: 400, falloff: 999, zoomFov: 20, recoil: 1.5, head: 1.8, botRate: 0.8, botDmg: 45, botRange: 130, gunLen: 1.6, gunW: 0.9 },
+  { id: 'rifle', name: 'PULSE RIFLE', desc: 'All-round automatic', mode: 'auto', mag: 32, rate: 9.5, dmg: 21, pellets: 1, reload: 1.6, spread: 0.008, bloom: 0.0025, kick: 0.006, range: 260, falloff: 90, zoomFov: 48, recoil: 0.35, head: 2, botRate: 7.5, botDmg: 16, botRange: 95, gunLen: 1, gunW: 1, botW: 30 },
+  { id: 'smg', name: 'STORM SMG', desc: 'Very fast, short range', mode: 'auto', mag: 45, rate: 15, dmg: 13, pellets: 1, reload: 1.4, spread: 0.016, bloom: 0.002, kick: 0.004, range: 200, falloff: 45, zoomFov: 52, recoil: 0.22, head: 1.6, botRate: 12, botDmg: 10, botRange: 60, gunLen: 0.7, gunW: 1.1, botW: 16 },
+  { id: 'carbine', name: 'TRIDENT CARBINE', desc: '3-round burst, precise', mode: 'burst', burst: 3, burstCd: 0.3, mag: 30, rate: 16, dmg: 26, pellets: 1, reload: 1.7, spread: 0.005, bloom: 0.0015, kick: 0.007, range: 280, falloff: 110, zoomFov: 44, recoil: 0.3, head: 2, botRate: 6.5, botDmg: 18, botRange: 105, gunLen: 1, gunW: 1, botW: 14 },
+  { id: 'lmg', name: 'HEAVY REPEATER', desc: '90-round drum, spins up', mode: 'auto', spin: 0.7, mag: 90, rate: 12, dmg: 17, pellets: 1, reload: 3.2, spread: 0.014, bloom: 0.0012, kick: 0.005, range: 240, falloff: 80, zoomFov: 50, recoil: 0.3, head: 1.6, botRate: 9, botDmg: 12, botRange: 85, gunLen: 1, gunW: 1.3, botW: 10 },
+  { id: 'scatter', name: 'SCATTER CANNON', desc: 'Huge damage up close', mode: 'semi', mag: 6, rate: 1.4, dmg: 13, pellets: 9, reload: 2.2, spread: 0.065, bloom: 0, kick: 0.05, range: 70, falloff: 18, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.4, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.8, botW: 14 },
+  { id: 'dmr', name: 'VOLT MARKSMAN', desc: 'Semi-auto, hits hard', mode: 'semi', mag: 12, rate: 4, dmg: 44, pellets: 1, reload: 2.0, spread: 0.003, bloom: 0.004, kick: 0.022, range: 340, falloff: 160, zoomFov: 30, recoil: 0.8, head: 2, botRate: 1.8, botDmg: 32, botRange: 115, gunLen: 1.2, gunW: 1, botW: 8 },
+  { id: 'rail', name: 'RAIL LANCE', desc: 'Sniper: one hit to the head', mode: 'semi', mag: 5, rate: 1.1, dmg: 80, pellets: 1, reload: 2.4, spread: 0.002, bloom: 0, kick: 0.06, range: 400, falloff: 999, zoomFov: 20, recoil: 1.5, head: 1.8, botRate: 0.8, botDmg: 45, botRange: 130, gunLen: 1.6, gunW: 0.9, botW: 8 },
 ];
 export interface Gadget { id: string; name: string; desc: string; count: number; speed: number; grav: number; radius: number; dmg: number; vMul: number }
 export const GADGETS: Gadget[] = [
@@ -33,6 +42,7 @@ export const GADGETS: Gadget[] = [
 ];
 export const SHELL: Gadget = { id: 'shell', name: 'SHELL', desc: '', count: 0, speed: 120, grav: 5, radius: 7, dmg: 220, vMul: 1.6 };
 export const RIFLE = PRIMARIES[0];
+const BOT_W = PRIMARIES.reduce((a, w) => a + w.botW, 0);
 export const ROCKETS_MAX = 3;
 
 export interface Unit {
@@ -59,6 +69,7 @@ const BOT_NAMES = ['Rivet', 'Sprocket', 'Volt', 'Gasket', 'Torque', 'Piston', 'R
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpN = new THREE.Vector3();
 
 export class Game {
+  static PRIMS = PRIMARIES;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   fx: FX;
@@ -75,6 +86,7 @@ export class Game {
   killer: Unit | null = null;
   playerSpawnPoint = -1; // -1 = base
   camYaw = 0; camPitch = 0; aimZoom = 0;
+  kickP = 0; kickY = 0; bloomV = 0; spinT = 0; burstLeft = 0; trigHeld = false; viewKick = 0; viewGunId = '';
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
   playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0];
@@ -98,11 +110,8 @@ export class Game {
     this.fx = new FX(scene);
     scene.add(this.worldRoot);
     this.buildPoints();
-    this.viewGun = new THREE.Group();
-    const gm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.6), new THREE.MeshLambertMaterial({ color: '#5d6b78', flatShading: true }));
-    const gb = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6), new THREE.MeshLambertMaterial({ color: '#d7e0e4' })); gb.rotation.x = Math.PI / 2; gb.position.z = -0.42;
-    const gs = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.25), new THREE.MeshLambertMaterial({ color: '#19c9d6' })); gs.position.set(0, 0.08, -0.05);
-    this.viewGun.add(gm, gb, gs); this.viewGun.visible = false;
+    this.viewGun = new THREE.Group(); this.viewGun.visible = false;
+    this.setViewGun('rifle');
     camera.add(this.viewGun); if (!camera.parent) scene.add(camera);
     let id = 0, nameI = 0;
     for (let team = 0; team < 2; team++) {
@@ -255,7 +264,7 @@ export class Game {
     u.yaw = Math.atan2(-x, -z); // face map centre
     u.pitch = 0;
     if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
-    else { const r = Math.random(); u.prim = PRIMARIES[r < 0.45 ? 0 : r < 0.7 ? 1 : r < 0.88 ? 2 : 3]; u.gad = GADGETS[0]; }
+    else { let r = Math.random() * BOT_W; let k = 0; while (k < PRIMARIES.length - 1 && (r -= PRIMARIES[k].botW) > 0) k++; u.prim = PRIMARIES[k]; u.gad = GADGETS[0]; }
     u.hp = 100; u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
     u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0; u.vehicle = null; u.claim = null;
     if (!u.squad && !u.isPlayer && spot.pi < 0 && !initial || !u.isPlayer && initial && Math.random() < 0.5) {
@@ -264,7 +273,7 @@ export class Game {
     }
     if (!u.model.root.parent) this.scene.add(u.model.root); // same model is reused (debris are pooled copies)
     u.model.uni.uFlash.value = 0; u.model.kick = 0;
-    setGun(u.model, u.prim.gunLen, u.prim.gunW);
+    setGun(u.model, u.prim.id);
     u.model.root.visible = !u.isPlayer || true;
     if (u.isPlayer) { this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; }
   }
@@ -272,7 +281,7 @@ export class Game {
   equipPlayer() {
     const u = this.player; u.prim = this.playerPrim; u.gad = this.playerGad;
     u.mag = u.prim.mag; u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0;
-    setGun(u.model, u.prim.gunLen, u.prim.gunW);
+    setGun(u.model, u.prim.id); this.setViewGun(u.prim.id);
   }
 
   // ---------- damage ----------
@@ -326,12 +335,26 @@ export class Game {
     return { unit: best, t: bestT, head };
   }
 
+  setViewGun(id: string) {
+    if (this.viewGunId === id) return;
+    this.viewGun.clear();
+    const g = buildGun(id, '#8ff8ff', false); g.rotation.y = Math.PI; g.scale.setScalar(0.62); // camera looks down -Z
+    this.viewGun.add(g); this.viewGunId = id;
+    const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(0.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);
+  }
+
   muzzlePos(u: Unit, out: THREE.Vector3) {
-    u.model.muzzle.getWorldPosition(out);
+    if (u.isPlayer && this.firstPerson && this.viewGun.visible) { this.viewGun.getObjectByName('muzzle')!.getWorldPosition(out); return out; }
+    // pose the robot for this exact frame first, so the flash sits on the barrel even while moving/turning
+    const m = u.model;
+    if (!u.vehicle) { m.root.position.copy(u.pos); m.root.rotation.y = u.yaw; animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time); }
+    m.muzzle.getWorldPosition(out);
     return out;
   }
 
-  playerFire() {
+  reduceShake() { return this.fx.reduceMotion; }
+
+  playerFire(rateMul = 1) {
     const u = this.player;
     const camDir = tmpN; this.camera.getWorldDirection(camDir);
     if (u.weapon === 1) {
@@ -351,10 +374,12 @@ export class Game {
     }
     if (u.mag <= 0) { this.startReload(u); return; }
     const w = u.prim;
-    u.mag--; u.fireT = 1 / w.rate; this.stats.shots++;
+    u.mag--; u.fireT = 1 / (w.rate * rateMul); this.stats.shots++;
     const moving = u.moveAmt > 0.2 ? 1 : 0;
-    const aimK = this.aimZoom > 0.5 ? (w.id === 'rail' ? 0 : w.id === 'scatter' ? 0.75 : 0.35) : (w.id === 'rail' ? 6 : 1);
-    const spread = w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.recoil * 0.01 * (w.id === 'scatter' ? 0 : 1);
+    const aimK = this.aimZoom > 0.5 ? (w.id === 'rail' ? 0 : w.id === 'scatter' ? 0.75 : w.id === 'dmr' ? 0.15 : 0.35) : (w.id === 'rail' ? 6 : w.id === 'dmr' ? 2.5 : 1);
+    // first shot is accurate; holding the trigger blooms the spread
+    const spread = w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.bloomV * (this.aimZoom > 0.5 ? 0.6 : 1);
+    this.bloomV = Math.min(0.035, this.bloomV + w.bloom);
     const o = this.camera.position.clone();
     const from = this.muzzlePos(u, new THREE.Vector3());
     let anyHit = false, head = false;
@@ -382,10 +407,13 @@ export class Game {
     }
     for (const [unit, dmg] of dmgTo) this.damage(unit, dmg, u, false, camDir.clone().multiplyScalar(w.pellets > 1 ? 9 : 5));
     if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; sfx.hit(); }
-    this.fx.flash(from, w.id as FlashKind, camDir); u.model.kick = 1;
+    this.fx.flash(from, w.id as FlashKind, camDir, true, this.firstPerson ? 0.3 : 1); u.model.kick = 1;
     this.recoil = Math.min(1.6, this.recoil + w.recoil);
-    this.camPitch += 0.004 * (w.recoil / 0.35); this.camYaw += (Math.random() - 0.5) * 0.003;
-    sfx.shoot(0);
+    // camera kick that recovers (crosshair climbs a little while firing, then settles)
+    const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1);
+    this.kickP += kk; this.kickY += (Math.random() - 0.5) * kk * 0.7; this.viewKick = 1;
+    if (!this.reduceShake()) this.fx.shake = Math.min(0.5, this.fx.shake + kk * 4);
+    sfx.shoot(0, w.id);
     if (u.mag <= 0) this.startReload(u);
   }
 
@@ -451,7 +479,7 @@ export class Game {
     const pdx = from.distanceToSquared(this.camera.position);
     this.fx.flash(from, w.id as FlashKind, tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1;
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
-    if (pd < 90 && Math.random() < 0.6) sfx.shoot(pd);
+    if (pd < 90 && Math.random() < 0.6) sfx.shoot(pd, w.id);
     if (hit) { this.damage(t, w.botDmg * (t.isPlayer && !this.autopilot ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot'); }
     u.mag--; if (u.mag <= 0) { u.reloadT = w.reload + 0.4; }
   }
@@ -550,7 +578,7 @@ export class Game {
       this.fx.impact(end, 'robot');
     } else { end = o.clone().addScaledVector(d, Math.min(wt, 220)); if (wt < 220) this.fx.impact(end, 'ground'); }
     this.fx.tracer(from, end, u.team, 'rifle'); this.fx.flash(from, 'mg', d, u.isPlayer);
-    const pd = this.player.pos.distanceTo(from); if (u.isPlayer || Math.random() < 0.5) sfx.shoot(pd);
+    const pd = this.player.pos.distanceTo(from); if (u.isPlayer || Math.random() < 0.5) sfx.shoot(pd, 'mg');
   }
 
   updateBotVehicle(u: Unit, dt: number) {
@@ -816,8 +844,24 @@ export class Game {
     if (input.wheel) { if (u.rockets > 0) u.weapon = u.weapon === 0 ? 1 : 0; input.wheel = 0; }
     if (input.reloadPressed) { input.reloadPressed = false; if (u.weapon === 0) this.startReload(u); }
     u.fireT -= dt;
-    if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; }
-    else if (input.fire && u.fireT <= 0 && !sprint) this.playerFire();
+    const w = u.prim, pressed = input.fire && !this.trigHeld;
+    if (w.spin && input.fire && u.weapon === 0 && u.reloadT <= 0) this.spinT = Math.min(w.spin, this.spinT + dt); else this.spinT = Math.max(0, this.spinT - dt * 2);
+    if (u.reloadT > 0) { u.reloadT -= dt; this.burstLeft = 0; if (u.reloadT <= 0) u.mag = u.prim.mag; }
+    else if (sprint) this.burstLeft = 0;
+    else if (u.weapon === 1) { if (input.fire && u.fireT <= 0) this.playerFire(); }
+    else if (w.mode === 'auto') { if (input.fire && u.fireT <= 0) this.playerFire(w.spin ? 0.45 + 0.55 * (this.spinT / w.spin) : 1); }
+    else if (w.mode === 'semi') { if (u.fireT <= 0 && (pressed || (input.fire && u.fireT <= -0.6 / w.rate))) this.playerFire(); }
+    else { // burst
+      if (this.burstLeft > 0 && u.fireT <= 0) { this.playerFire(); if (--this.burstLeft <= 0 || u.mag <= 0) { this.burstLeft = 0; u.fireT = w.burstCd ?? 0.3; } }
+      else if (input.fire && u.fireT <= 0 && this.burstLeft === 0) { this.burstLeft = w.burst ?? 3; this.playerFire(); if (--this.burstLeft <= 0) u.fireT = w.burstCd ?? 0.3; }
+    }
+    if (pressed && u.weapon === 0 && u.mag <= 0 && u.reloadT <= 0) sfx.dry();
+    this.trigHeld = input.fire;
+    // recoil recovery
+    const rec = Math.min(1, dt * 7);
+    this.kickP -= this.kickP * rec; this.kickY -= this.kickY * rec;
+    if (!input.fire) this.bloomV = Math.max(0, this.bloomV - dt * 0.08); else this.bloomV = Math.max(0, this.bloomV - dt * 0.015);
+    this.viewKick = Math.max(0, this.viewKick - dt * 9);
     this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
     // regen after 5 s without damage
     if (this.time - u.lastHurt > 5 && u.hp < 100) u.hp = Math.min(100, u.hp + 18 * dt);
@@ -956,9 +1000,10 @@ export class Game {
     let back = u.alive ? 4.6 - z * 2.3 : 7, side = 1.35 - z * 0.4, up = 0.45 - z * 0.15;
     if (u.alive && u.vehicle) { back = u.vehicle.spec.camBack * (1 - z * 0.45); side = 0; up = 0.6; }
     else if (u.alive && this.firstPerson) { back = -0.35; side = 0.0; up = 0.12; }
-    const cy = Math.cos(this.camPitch), sy = Math.sin(this.camPitch);
-    const fx = Math.sin(this.camYaw) * cy, fz = Math.cos(this.camYaw) * cy;
-    const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw);
+    const vp = this.camPitch + this.kickP, vy = this.camYaw + this.kickY;
+    const cy = Math.cos(vp), sy = Math.sin(vp);
+    const fx = Math.sin(vy) * cy, fz = Math.cos(vy) * cy;
+    const rx = -Math.cos(vy), rz = Math.sin(vy);
     const cam = this.camera.position;
     cam.set(target.x - fx * back + rx * side, target.y + up - sy * back, target.z - fz * back + rz * side);
     const g = height(cam.x, cam.z) + 0.4;
@@ -979,7 +1024,12 @@ export class Game {
     // hide own robot when the camera is inside it
     u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
     this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson;
-    if (this.viewGun.visible) { const k = this.recoil * 0.05; this.viewGun.position.set(0.28, -0.26 + Math.sin(u.walk * 0.5) * 0.012 * u.moveAmt, -0.55 + k); this.viewGun.scale.set(u.prim.gunW, u.prim.gunW, u.prim.gunLen); this.viewGun.position.x = 0.28 - z * 0.28; }
+    if (this.viewGun.visible) {
+      const k = this.viewKick * (0.06 + u.prim.kick * 1.2), rl = u.reloadT > 0 ? Math.sin(Math.min(1, 1 - u.reloadT / u.prim.reload) * Math.PI) : 0;
+      const bob = Math.sin(u.walk * 0.5) * 0.012 * u.moveAmt;
+      this.viewGun.position.set(0.2 - z * 0.2, -0.19 + z * 0.06 + bob - rl * 0.12, -0.3 + k);
+      this.viewGun.rotation.set(this.viewKick * u.prim.kick * 6 - rl * 0.6, 0, rl * 0.5);
+    }
   }
 }
 

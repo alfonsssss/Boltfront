@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { height, normalAt, WATER } from './terrain';
 
 // Everything here is pooled: no Mesh/Material is created per shot or explosion.
-export type FlashKind = 'rifle' | 'smg' | 'scatter' | 'rail' | 'cannon' | 'mg';
+export type FlashKind = 'rifle' | 'smg' | 'scatter' | 'rail' | 'cannon' | 'mg' | 'carbine' | 'lmg' | 'dmr';
 export type BoomKind = 'rocket' | 'grenade' | 'vehicle' | 'shell';
 
 const C = (c: string, k = 1) => new THREE.Color(c).multiplyScalar(k);
@@ -166,7 +166,7 @@ export class FX {
     const t = this.tracers.find((x) => !x.on); if (!t) return;
     const tm = (this as any).tmats as THREE.Material[];
     t.m.material = kind === 'rail' ? tm[2] : tm[team];
-    t.w = kind === 'rail' ? 0.22 : kind === 'cannon' ? 0.2 : kind === 'scatter' ? 0.08 : 0.12;
+    t.w = kind === 'rail' ? 0.22 : kind === 'cannon' ? 0.2 : kind === 'scatter' ? 0.08 : kind === 'dmr' || kind === 'lmg' ? 0.15 : 0.12;
     t.speed = kind === 'rail' ? 2000 : 420;
     t.seg = kind === 'rail' ? len : Math.min(len, 6);
     t.from.copy(from); t.dir.copy(to).sub(from).normalize(); t.len = len; t.d = 0; t.on = true;
@@ -174,20 +174,21 @@ export class FX {
   }
 
   /** Muzzle flash: additive star + short light. dir = firing direction. */
-  flash(p: THREE.Vector3, kind: FlashKind = 'rifle', dir?: THREE.Vector3, light = true) {
+  flash(p: THREE.Vector3, kind: FlashKind = 'rifle', dir?: THREE.Vector3, light = true, sc = 1) {
     const rot = Math.random() * 3;
-    const col = kind === 'rail' ? this.tc.set('#a8c4ff').multiplyScalar(4) : this.tc.set('#ffe7a8').multiplyScalar(4);
-    const size = kind === 'smg' ? 0.45 : kind === 'scatter' ? 0.9 : kind === 'rail' ? 0.7 : kind === 'cannon' ? 2.2 : 0.62;
+    const col = kind === 'rail' || kind === 'dmr' ? this.tc.set('#a8c4ff').multiplyScalar(4) : this.tc.set('#ffe7a8').multiplyScalar(4);
+    const size = sc * (kind === 'smg' ? 0.45 : kind === 'scatter' ? 0.9 : kind === 'rail' ? 0.7 : kind === 'cannon' ? 2.2 : kind === 'lmg' ? 0.75 : kind === 'dmr' ? 0.7 : 0.62);
     this.add.emit(p, 0, 0, 0, 0.06, size, size * 1.15, col, col, 1, 0, 0, 1 + rot);
     if (dir) {
       // forward cone: smaller discs along the barrel line (wide cone for the scatter cannon)
       const n = kind === 'scatter' ? 5 : kind === 'cannon' ? 4 : 2;
       for (let i = 1; i <= n; i++) {
         const k = i / n, sp = kind === 'scatter' ? 0.55 : 0.18;
-        this.tv.copy(p).addScaledVector(dir, k * (kind === 'cannon' ? 2.2 : kind === 'scatter' ? 1.0 : 0.55));
+        this.tv.copy(p).addScaledVector(dir, sc * k * (kind === 'cannon' ? 2.2 : kind === 'scatter' ? 1.0 : 0.55));
         this.add.emit(this.tv, dir.x * 2, dir.y * 2, dir.z * 2, 0.07, size * (0.7 - k * 0.3 + sp * k), size * 0.6, col, this.tc2.set('#ff8a3a').multiplyScalar(2), 0.8, 0, 0, 0);
       }
-      if (kind === 'rail') this.ring(p, 0.2, 1.4, 0.25, dir);
+      if (kind === 'rail' && sc >= 1) this.ring(p, 0.2, 1.4, 0.25, dir);
+      if (kind === 'dmr' && sc >= 1) this.ring(p, 0.1, 0.6, 0.15, dir);
     }
     if (light && this.lightsOn && !this.reduceMotion) {
       const i = this.mlI = (this.mlI + 1) % this.muzzleLights.length; const l = this.muzzleLights[i];

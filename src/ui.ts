@@ -11,6 +11,9 @@ export const ICON: Record<string, string> = {
   smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
   scatter: '<path d="M2 12h44v6H32l-3 6h-7l2-6H2zM46 13h12v4H46z"/>',
   rail: '<path d="M0 14h52v3H38l-2 2H26l-3 5h-5l2-5H8l-2 3H2zM20 9h14v3H20z"/>',
+  carbine: '<path d="M4 14h42l3-3h9v4H48l-2 2H34l2 5-4 1-3-6h-4l-3 7h-6l2-7H4zM24 9h8v3h-8z"/>',
+  lmg: '<path d="M2 13h50l2-2h4v5h-6l-2 2H30v3a5 5 0 0 1-10 0v-3H2zM22 8h16v3H22z"/>',
+  dmr: '<path d="M0 14h56v3H40l-2 2H28l-3 5h-5l2-5H10l-3 3H2zM22 9h16v3H22zM34 17h3v4h-3z"/>',
   rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
   grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
   tank: '<path d="M8 16h44l4 6H4zM18 10h18v6H18zM36 12h20v2H36z"/>',
@@ -123,7 +126,7 @@ export class HUD {
       bi.style.width = ((s.ctl + 1) / 2) * 100 + '%';
     } else cap.classList.remove('show');
     // crosshair spread
-    const spread = (p.prim.id === 'scatter' ? 26 : p.prim.id === 'smg' ? 12 : 8) + p.moveAmt * 8 + g.recoil * 10 - g.aimZoom * 5;
+    const spread = (p.prim.id === 'scatter' ? 26 : p.prim.id === 'smg' || p.prim.id === 'lmg' ? 11 : p.prim.id === 'rail' || p.prim.id === 'dmr' ? 6 : 8) + p.moveAmt * 8 + g.bloomV * 500 + g.viewKick * 4 - g.aimZoom * 5;
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
     $('.cross', r).style.display = p.alive && !scoped ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);

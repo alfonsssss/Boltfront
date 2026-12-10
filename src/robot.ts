@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { buildGun } from './guns';
 
 export const TEAM_COLORS = ['#19c9d6', '#ff7a1f'];
 export const TEAM_NAMES = ['TIDE CORPS', 'EMBER LEGION'];
@@ -55,8 +56,6 @@ const G = {
   shin: rb(0.19, 0.42, 0.21, 0.04),
   shinStrip: new THREE.BoxGeometry(0.03, 0.22, 0.02),
   foot: rb(0.24, 0.1, 0.36, 0.03),
-  gun: rb(0.12, 0.16, 0.8, 0.03),
-  barrel: new THREE.CylinderGeometry(0.035, 0.035, 0.35, 6),
   pack: rb(0.48, 0.42, 0.22, 0.06),
   packLight: new THREE.BoxGeometry(0.06, 0.2, 0.02),
   cape: new THREE.BoxGeometry(0.56, 0.75, 0.03).translate(0, -0.375, 0),
@@ -77,6 +76,7 @@ export interface RobotModel {
   kick: number; // arm recoil 0..1
   fade: number; // 1 = fully visible
   mats: THREE.MeshLambertMaterial[];
+  team: number; gunId: string; gunModel: THREE.Group | null;
 }
 
 export function buildRobot(team: number, isPlayer = false): RobotModel {
@@ -124,9 +124,7 @@ export function buildRobot(team: number, isPlayer = false): RobotModel {
   const armL = mkArm(-1), armR = mkArm(1);
   // rifle held forward in the right arm
   const gun = new THREE.Group(); gun.position.set(0, -0.52, 0.1); gun.rotation.x = Math.PI / 2; armR.add(gun);
-  box(G.gun, joint, gun, 0, 0, 0.1);
-  const brl = box(G.barrel, light, gun, 0, 0.02, 0.62); brl.rotation.x = Math.PI / 2;
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, 0.8); gun.add(muzzle);
+  const muzzle = new THREE.Object3D(); gun.add(muzzle);
   armR.rotation.x = -1.5; armL.rotation.x = -1.2; armL.rotation.z = 0.5;
   const mkLeg = (s: number) => {
     const l = new THREE.Group(); l.position.set(0.16 * s, -0.08, 0); body.add(l);
@@ -140,7 +138,9 @@ export function buildRobot(team: number, isPlayer = false): RobotModel {
     return [l, k] as const;
   };
   const [legL, kneeL] = mkLeg(-1), [legR, kneeR] = mkLeg(1);
-  return { root, body, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts, uni, cape, kick: 0, fade: 1, mats };
+  const m: RobotModel = { root, body, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts, uni, cape, kick: 0, fade: 1, mats, team, gunId: '', gunModel: null };
+  setGun(m, 'rifle');
+  return m;
 }
 
 /** Walk cycle + aim pitch + recoil kick. phase in radians, amount 0..1 */
@@ -167,5 +167,13 @@ export function setRobotFade(m: RobotModel, f: number) {
   m.root.visible = f > 0.05;
 }
 
-/** Stretch the held gun to suggest the weapon type (long rail, stubby scatter, short SMG). */
-export function setGun(m: RobotModel, len: number, w: number) { m.gun.scale.set(w, w, len); }
+/** Put the weapon model in the robot's hands (muzzle moves to the model's barrel end). */
+export function setGun(m: RobotModel, id: string) {
+  if (m.gunId === id) return;
+  if (m.gunModel) { m.gun.remove(m.gunModel); for (const c of m.gunModel.children) { const i = m.parts.indexOf(c as THREE.Mesh); if (i >= 0) m.parts.splice(i, 1); } }
+  const g = buildGun(id, PAL[m.team].glow);
+  g.scale.setScalar(1.15); g.position.set(0, 0.02, 0.05);
+  m.gun.add(g); m.gunModel = g; m.gunId = id;
+  m.parts.push(g.children[0] as THREE.Mesh);
+  m.muzzle.position.copy(g.userData.muzzle).multiplyScalar(1.15).add(g.position);
+}

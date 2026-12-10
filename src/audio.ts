@@ -37,7 +37,22 @@ function tone(f0: number, f1: number, dur: number, vol: number, type: Oscillator
 const att = (d: number) => Math.max(0, 1 - d / 120) ** 1.6;
 
 export const sfx = {
-  shoot(dist = 0) { const a = att(dist); if (a < 0.02) return; noise(0.09, 1800, 0.9, 0.5 * a); tone(900, 180, 0.08, 0.12 * a, 'sawtooth'); },
+  shoot(dist = 0, id = 'rifle') {
+    const a = att(dist); if (a < 0.02) return;
+    const near = dist < 3; // own gun: add a low punch
+    switch (id) {
+      case 'smg': noise(0.06, 2600, 1.1, 0.42 * a); tone(1300, 300, 0.05, 0.09 * a, 'square'); break;
+      case 'carbine': noise(0.1, 1500, 0.8, 0.55 * a); tone(700, 140, 0.09, 0.14 * a, 'sawtooth'); break;
+      case 'lmg': noise(0.12, 900, 0.7, 0.6 * a); tone(420, 70, 0.11, 0.16 * a, 'sawtooth'); break;
+      case 'scatter': noise(0.35, 500, 0.5, 1.0 * a, 'lowpass'); noise(0.12, 2400, 0.7, 0.4 * a); tone(160, 40, 0.25, 0.3 * a, 'sine'); break;
+      case 'dmr': noise(0.16, 2000, 0.7, 0.7 * a); tone(1800, 200, 0.14, 0.14 * a, 'sawtooth'); tone(220, 60, 0.18, 0.18 * a, 'sine'); break;
+      case 'rail': tone(2400, 120, 0.32, 0.22 * a, 'sawtooth'); noise(0.25, 3500, 0.9, 0.5 * a); tone(90, 40, 0.3, 0.3 * a, 'sine'); break;
+      case 'mg': noise(0.08, 1200, 0.8, 0.45 * a); tone(600, 120, 0.07, 0.12 * a, 'sawtooth'); break;
+      default: noise(0.09, 1800, 0.9, 0.5 * a); tone(900, 180, 0.08, 0.12 * a, 'sawtooth');
+    }
+    if (near && id !== 'scatter' && id !== 'rail') tone(150, 50, 0.07, 0.18, 'sine');
+  },
+  dry() { tone(1200, 1000, 0.03, 0.08, 'square'); },
   boom(dist = 0) { const a = att(dist * 0.6); if (a < 0.02) return; noise(0.7, 260, 0.6, 1.0 * a, 'lowpass'); tone(120, 35, 0.5, 0.4 * a, 'sine'); },
   rocket() { noise(0.35, 700, 0.8, 0.35, 'bandpass'); tone(300, 90, 0.3, 0.12, 'sawtooth'); },
   hit() { tone(1400, 1100, 0.05, 0.13, 'square'); },
