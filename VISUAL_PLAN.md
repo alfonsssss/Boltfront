@@ -51,3 +51,13 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Kamera: riktig over-the-shoulder (1.0 m höger, 2.7 m bakom, sikte = tät zoom 1.45 m), kamerakollision mot terräng och hinder via rayHitWorld.
 - Lagkamrater nära kameran: dither-fade (screen door) i robotshadern, glöddelar släcks helt medan de tonas, helt dolda under 1.5 m.
 - Beslut: spelaren valde tidigare "alltid förstaperson". Därför är förstaperson standard och V växlar till den nya axelkameran (beslutskort skickat till användaren).
+
+## Fas 3 – Vapen: design och känsla
+- guns.ts omskriven: 7 primärvapen + raketgevär + arc-granat, 30–60 delar var (kylfenor, mynningsbromsar, rails med tänder, ventilationsslitsar, skruvar, kablar, greppskal, magasin/celler). All statisk geometri per vapen = EN PBR-mesh (MeshStandardMaterial; färg + metalness/roughness i vertexattribut, borstad struktur i shadern), lagfärg som accentpaneler, pulserande energiceller. Miljöljus: liten PMREM av solnedgångshimmel (gfx.buildEnv).
+- Rörliga delar (animateGun): Pulse Rifle-spole laddas med värme, Trident tre burst-lysdioder, Heavy Repeater roterande sexpipigt kluster kopplat till spinT, Scatter-pump som rör sig vid skott, Volt Marksman linsreflex, Rail Lance blå båge mellan skenorna + ånga efter skott, magasin/cell ut och in vid omladdning, raketgeväret visar raketen.
+- Tredjeperson: vapnen 1.15 → 1.45 i skala. Förstaperson: viewmodel med sway, gång/sprint-gungning, sprintpose, omladdningsrörelse, rekyl i modellen.
+- Rekylmönster: vertikal klättring + sidodrift (sinus över salvan) + brus; återhämtning långsam medan avtryckaren hålls, snabb när man släpper. Skada/eldhastighet/magasin/räckvidd orörda (tools/weapons.cjs samma resultat).
+- Hylsor/celler/hagelpatroner: poolade InstancedMesh med studs och toning (fx.shell), även från botar inom 30 m.
+- Hårkorset visar faktisk spridning (game.spreadNow() i pixlar vid aktuell FOV). Träffljud + eget headshot-ljud, flytande skadesiffror (kan stängas av i inställningar), "+100 KILL"-popup.
+- Loadout: varje kort visar en live-renderad roterande 3D-modell (preview.ts, en liten egen renderer) och staplar för skada, eldhastighet, räckvidd och kontroll.
+- Avvikelse: "kill = delar flyger isär med fysik" fanns redan (fx.breakApart); robotens nya delar kommer i Fas 4.

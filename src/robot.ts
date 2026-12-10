@@ -179,11 +179,11 @@ export function setRobotFade(m: RobotModel, f: number) {
 export function setGun(m: RobotModel, id: string) {
   if (m.gunId === id) return;
   if (m.gunModel) { m.gun.remove(m.gunModel); for (const c of m.gunModel.children) { const i = m.parts.indexOf(c as THREE.Mesh); if (i >= 0) m.parts.splice(i, 1); } }
-  const g = buildGun(id, PAL[m.team].glow);
-  g.scale.setScalar(1.15); g.position.set(0, 0.02, 0.05);
+  const g = buildGun(id, PAL[m.team].glow, true, TEAM_COLORS[m.team]);
+  g.scale.setScalar(1.45); g.position.set(0, 0.02, 0.05); // ~30 % bigger than before so the silhouette reads in third person
   m.gun.add(g); m.gunModel = g; m.gunId = id;
   m.parts.push(g.children[0] as THREE.Mesh);
-  m.muzzle.position.copy(g.userData.muzzle).multiplyScalar(1.15).add(g.position);
+  m.muzzle.position.copy(g.userData.muzzle).multiplyScalar(1.45).add(g.position);
 }
 
 // ---------- LOD: one merged box mesh for robots far from the camera ----------

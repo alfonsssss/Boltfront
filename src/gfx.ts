@@ -145,3 +145,17 @@ export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
 export function glowMat(color: THREE.ColorRepresentation, k = 3) {
   return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), toneMapped: true });
 }
+
+/** Image-based light for PBR parts (guns, later robots): a tiny sunset sky + warm ground baked into a PMREM. */
+export function buildEnv(renderer: THREE.WebGLRenderer, top = '#4a5a8a', horizon = '#f0b07a', ground = '#5a4a3c') {
+  const sc = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(10, 24, 12); const col: number[] = []; const p = geo.attributes.position; const c = new THREE.Color();
+  const t = new THREE.Color(top), h = new THREE.Color(horizon), gr = new THREE.Color(ground);
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10; if (y > 0) c.copy(h).lerp(t, Math.pow(y, 0.6)); else c.copy(h).lerp(gr, Math.min(1, -y * 4)); col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  sc.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const sunD = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd7a0').multiplyScalar(12) }));
+  sunD.position.copy(SUN_SKY_DIR).multiplyScalar(9); sc.add(sunD);
+  const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(sc, 0.02); pm.dispose();
+  return rt.texture;
+}

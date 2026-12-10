@@ -214,3 +214,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .reticle.iron i{width:3px;height:3px;border-radius:50%;background:rgba(255,220,120,.85);box-shadow:0 0 3px rgba(0,0,0,.8)}
 .scope.dmr i{background:radial-gradient(circle at center,#ff8a1e 0 3px,rgba(255,138,30,.35) 4px,transparent 6px),linear-gradient(#14100c,#14100c) center bottom/6px 38% no-repeat,linear-gradient(#14100c,#14100c) left center/38% 6px no-repeat,linear-gradient(#14100c,#14100c) right center/38% 6px no-repeat,linear-gradient(#14100c,#14100c) center bottom/2px 50% no-repeat,linear-gradient(#14100c,#14100c) center/100% 2px no-repeat;opacity:.95}
 .scope::after{content:"";position:absolute;left:50%;top:50%;width:min(76vh,76vw);height:min(76vh,76vw);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 38% 34%,rgba(160,220,255,.10),transparent 45%),radial-gradient(circle,transparent 62%,rgba(0,0,0,.45) 100%);pointer-events:none}
+.pops{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.dmgn{position:absolute;left:0;top:0;font:700 calc(15px * var(--u,1) + 6px) 'Chakra Petch',sans-serif;color:#fff;text-shadow:0 1px 0 #000,0 0 6px rgba(0,0,0,.7);will-change:transform}
+.dmgn.head{color:#ffcf3a;font-size:calc(19px * var(--u,1) + 7px)}
+.xpf{position:absolute;left:50%;top:calc(50% + 46px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+.xpp{font:600 13px 'Chakra Petch',sans-serif;color:#e8eef2;letter-spacing:.06em;text-shadow:0 1px 2px #000;animation:xpin .18s ease-out;transition:opacity .35s,transform .35s}
+.xpp b{color:#ffd23f;font-size:15px}
+.xpp.out{opacity:0;transform:translateY(-8px)}
+@keyframes xpin{from{opacity:0;transform:scale(1.5)}to{opacity:1;transform:scale(1)}}
+.wpn canvas{display:block;width:100%;height:2.5em;object-fit:contain;margin:-.25em 0 0}
+.wpn .stats{margin-top:.3em;display:grid;grid-template-columns:1fr 1fr;gap:2px .5em}
+.wpn .stats div{display:block;font-size:.56em;font-weight:700;letter-spacing:.05em;opacity:.8;line-height:1.1}
+.wpn .stats span{display:block;margin:0 0 1px;font-size:1em;opacity:1}
+.wpn .stats i{display:block;height:3px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
+.wpn .stats em{display:block;height:100%;background:linear-gradient(90deg,#3fd2df,#a6f3ff)}
+.wpn.sel .stats em{background:linear-gradient(90deg,#ffb52e,#ffe08a)}
+.panel .big.go{position:sticky;bottom:-.2em;z-index:2;box-shadow:0 -.8em 1.2em rgba(24,20,28,.9)}

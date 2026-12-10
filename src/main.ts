@@ -3,16 +3,17 @@ import './style.css';
 import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
-import { buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
+import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
 import { buildTerrain, POINTS, BASES } from './terrain';
-import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts } from './game';
+import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
+import { GunPreview } from './preview';
 import { buildNav } from './nav';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { gfx?: number; rm?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
@@ -44,6 +45,7 @@ async function boot() {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(HAZE.clone(), 120, 430);
   scene.background = HAZE.clone();
+  scene.environment = buildEnv(renderer); (scene as any).environmentIntensity = 0.8;
   const sky = buildSky();
   scene.add(sky);
   const { sun } = buildLights(scene, quality);
@@ -58,7 +60,7 @@ async function boot() {
   initInput(canvas, touch);
   if (touch) buildTouchControls(uiRoot);
 
-  let game: Game;
+  let game: Game; let preview: GunPreview | null = null;
   const applyLoadout = () => {
     if (!game) return;
     game.playerPrim = PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0];
@@ -70,16 +72,19 @@ async function boot() {
     { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
     { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
   ];
-  const gfxHtml = () => `<div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
+  const gfxHtml = () => `<div class="seg dn"><span>Damage numbers</span><div>${['On', 'Off'].map((t, i) => `<button data-dn="${i}" class="${(save.dn !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
   const applyMotion = () => { if (game) game.fx.reduceMotion = !!save.rm; hud.reduceMotion = !!save.rm; document.body.classList.toggle('rm', !!save.rm); };
   const bindRm = () => overlay.querySelectorAll<HTMLElement>('.rm button').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation(); sfx.click(); save.rm = b.dataset.rm === '1'; persist(); applyMotion();
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   }));
-  const bindGfx = () => bindRm();
+  const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.dn button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); sfx.click(); save.dn = b.dataset.dn === '0'; persist(); if (game) game.dmgNumbers = save.dn;
+    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+  })); };
   const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
   const bindSettings = () => {
-    overlay.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.addEventListener('click', (e) => {
+    overlay.querySelectorAll<HTMLElement>('.seg button[data-k]').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click();
       const k = b.dataset.k as keyof BattleOpts; const raw = b.dataset.v!;
       (save.opts as any)[k] = raw === 'true' ? true : raw === 'false' ? false : +raw;
@@ -88,11 +93,15 @@ async function boot() {
       newGame(); // rebuild the battle behind the menu with the new settings
     }));
   };
+  // stat bars on the weapon cards (relative to the best primary in each stat)
+  const st = (w: Weapon) => ({ dmg: w.dmg * w.pellets, rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
+  const mx = { dmg: 0, rate: 0, range: 0, ctl: 0 }; for (const w of PRIMARIES) { const s = st(w); for (const k of Object.keys(mx) as (keyof typeof mx)[]) mx[k] = Math.max(mx[k], s[k]); }
+  const statBars = (w: Weapon) => { const s = st(w); return `<div class="stats">${([['dmg', 'DAMAGE'], ['rate', 'FIRE RATE'], ['range', 'RANGE'], ['ctl', 'CONTROL']] as const).map(([k, l]) => `<div><span>${l}</span><i><em style="width:${Math.round((s[k] / mx[k]) * 100)}%"></em></i></div>`).join('')}</div>`; };
   const loadoutHtml = () => `<div class="load">
       <div class="lt">PRIMARY WEAPON</div>
-      <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''}" data-p="${w.id}"><svg viewBox="0 0 60 28" fill="currentColor">${ICON[w.id]}</svg><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
+      <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''}" data-p="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}</button>`).join('')}</div>
       <div class="lt">GADGET</div>
-      <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''}" data-g="${w.id}"><svg viewBox="0 0 60 28" fill="currentColor">${ICON[w.id]}</svg><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
+      <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''}" data-g="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
     </div>`;
   const bindLoadout = () => {
     overlay.querySelectorAll<HTMLElement>('.wpn').forEach((b) => b.addEventListener('click', (e) => {
@@ -112,7 +121,7 @@ async function boot() {
       game.dispose();
     }
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
-    game.sensitivity = save.sens;
+    game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
     applyLoadout();
     hud.g = game;
@@ -321,6 +330,7 @@ async function boot() {
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
     sky.position.copy(camera.position);
     hud.update(dt);
+    if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
     post!.composer.render(dt);
   };
   requestAnimationFrame(loop);

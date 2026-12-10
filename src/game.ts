@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER } from './terrain';
+import { animateGun } from './guns';
 import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, RobotModel, TEAM_COLORS } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
@@ -69,7 +70,7 @@ const BOT_NAMES = ['Rivet', 'Sprocket', 'Volt', 'Gasket', 'Torque', 'Piston', 'R
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpN = new THREE.Vector3();
 
 export class Game {
-  static PRIMS = PRIMARIES;
+  static PRIMS = PRIMARIES; static GADS = GADGETS;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   fx: FX;
@@ -87,6 +88,7 @@ export class Game {
   playerSpawnPoint = -1; // -1 = base
   camYaw = 0; camPitch = 0; aimZoom = 0;
   kickP = 0; kickY = 0; bloomV = 0; spinT = 0; burstLeft = 0; trigHeld = false; viewKick = 0; viewGunId = '';
+  heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
   playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0];
@@ -315,7 +317,7 @@ export class Game {
     const w = attacker.vehicle ? (attacker.vehicle.spec.kind === 'tank' ? 'tank' : 'buggy') : rocket ? attacker.gad.id : attacker.prim.id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
-    if (attacker.isPlayer) { this.stats.kills++; sfx.kill(); this.killMark = 1; this.events.push({ type: 'kill', data: victim.name }); }
+    if (attacker.isPlayer) { this.stats.kills++; sfx.kill(); this.killMark = 1; this.events.push({ type: 'kill', data: victim.name }); this.events.push({ type: 'xp', data: { n: 100, label: 'KILL' } }); }
     if (victim.isPlayer) { this.stats.deaths++; this.killer = attacker; this.events.push({ type: 'died', data: attacker.name }); }
   }
 
@@ -339,8 +341,10 @@ export class Game {
   setViewGun(id: string) {
     if (this.viewGunId === id) return;
     this.viewGun.clear();
-    const g = buildGun(id, '#8ff8ff', false); g.rotation.y = Math.PI; g.scale.setScalar(0.62); // camera looks down -Z
-    this.viewGun.add(g); this.viewGunId = id;
+    const g = buildGun(id, '#8ff8ff', false, TEAM_COLORS[0]); g.rotation.y = Math.PI; g.scale.setScalar(0.62); // camera looks down -Z
+    g.traverse((o) => { (o as THREE.Mesh).renderOrder = 5; });
+    this.viewGun.add(g); this.viewGunId = id; this.viewGunGrp = g;
+    const ej = new THREE.Object3D(); ej.position.copy(g.userData.eject).multiplyScalar(0.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); ej.name = 'eject'; this.viewGun.add(ej);
     const sg = g.userData.sight; this.sightType = sg.type; this.sightY = sg.y * 0.62; this.sightZ = sg.z * 0.62;
     const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(0.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);
   }
@@ -355,6 +359,14 @@ export class Game {
   }
 
   reduceShake() { return this.fx.reduceMotion; }
+
+  /** Current cone half-width of the next shot (same formula playerFire uses), for the crosshair. */
+  spreadNow() {
+    const u = this.player, w = u.prim; if (u.weapon === 1) return 0.01;
+    const moving = u.moveAmt > 0.2 ? 1 : 0;
+    const aimK = this.aimZoom > 0.5 ? (w.id === 'rail' ? 0 : w.id === 'scatter' ? 0.75 : w.id === 'dmr' ? 0.15 : 0.35) : (w.id === 'rail' ? 6 : w.id === 'dmr' ? 2.5 : 1);
+    return w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.bloomV * (this.aimZoom > 0.5 ? 0.6 : 1);
+  }
 
   playerFire(rateMul = 1) {
     const u = this.player;
@@ -407,13 +419,21 @@ export class Game {
       }
       if (k < 4 || w.pellets === 1) this.fx.tracer(from, end, 0, w.id as FlashKind);
     }
-    for (const [unit, dmg] of dmgTo) this.damage(unit, dmg, u, false, camDir.clone().multiplyScalar(w.pellets > 1 ? 9 : 5));
-    if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; sfx.hit(); }
+    for (const [unit, dmg] of dmgTo) {
+      if (this.dmgNumbers) this.events.push({ type: 'dmg', data: { p: unit.pos.clone().setY(unit.pos.y + 2.1), n: Math.round(dmg), head } });
+      this.damage(unit, dmg, u, false, camDir.clone().multiplyScalar(w.pellets > 1 ? 9 : 5));
+    }
+    if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; if (head) sfx.headshot(); else sfx.hit(); }
     this.fx.flash(from, w.id as FlashKind, camDir, true, this.firstPerson ? 0.3 : 1); u.model.kick = 1;
     this.recoil = Math.min(1.6, this.recoil + w.recoil);
     // camera kick that recovers (crosshair climbs a little while firing, then settles)
     const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1);
-    this.kickP += kk; this.kickY += (Math.random() - 0.5) * kk * 0.7; this.viewKick = 1;
+    // recoil pattern: steady vertical climb + a lateral drift that sways left/right over the spray, plus a little noise
+    this.shotN++;
+    this.kickP += kk; this.kickY += (Math.sin(this.shotN * 0.55) * 0.45 + (Math.random() - 0.5) * 0.6) * kk; this.viewKick = 1;
+    this.heat = Math.min(1, this.heat + 0.09 + w.recoil * 0.1);
+    this.ejectShell(u);
+    if (w.id === 'rail') this.steamT = 1.2;
     if (!this.reduceShake()) this.fx.shake = Math.min(0.5, this.fx.shake + kk * 4);
     sfx.shoot(0, w.id);
     if (u.mag <= 0) this.startReload(u);
@@ -479,7 +499,7 @@ export class Game {
     }
     this.fx.tracer(from, end, u.team, w.id as FlashKind);
     const pdx = from.distanceToSquared(this.camera.position);
-    this.fx.flash(from, w.id as FlashKind, tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1;
+    this.fx.flash(from, w.id as FlashKind, tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1; if (pdx < 900) this.ejectShell(u);
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 90 && Math.random() < 0.6) sfx.shoot(pd, w.id);
     if (hit) { this.damage(t, w.botDmg * (t.isPlayer && !this.autopilot ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot'); }
@@ -777,6 +797,7 @@ export class Game {
     const v = u.vehicle!;
     const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? 0.5 : 1);
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
+    this.swayX += input.lookX * sens * 0.6; this.swayY += input.lookY * sens * 0.6;
     input.lookX = 0; input.lookY = 0;
     this.camPitch = Math.max(-0.6, Math.min(0.6, this.camPitch));
     const k = input.keys;
@@ -825,6 +846,7 @@ export class Game {
     if (input.usePressed) { input.usePressed = false; if (this.nearVehicle) { const v = this.nearVehicle; if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; } this.enterVehicle(u, v); this.nearVehicle = null; return; } }
     const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? (u.prim.id === 'rail' ? 0.3 : 0.6) : 1);
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
+    this.swayX += input.lookX * sens * 0.6; this.swayY += input.lookY * sens * 0.6;
     input.lookX = 0; input.lookY = 0;
     this.camPitch = Math.max(-1.2, Math.min(1.0, this.camPitch));
     u.yaw = this.camYaw; u.pitch = this.camPitch;
@@ -861,8 +883,12 @@ export class Game {
     if (pressed && u.weapon === 0 && u.mag <= 0 && u.reloadT <= 0) sfx.dry();
     this.trigHeld = input.fire;
     // recoil recovery
-    const rec = Math.min(1, dt * 7);
+    const rec = Math.min(1, dt * (input.fire && u.weapon === 0 ? 1.6 : 8));
     this.kickP -= this.kickP * rec; this.kickY -= this.kickY * rec;
+    if (!input.fire) this.shotN = 0;
+    this.heat = Math.max(0, this.heat - dt * 0.9);
+    this.sprinting = sprint && u.moveAmt > 0.5;
+    if (this.steamT > 0) { this.steamT -= dt; if (Math.random() < dt * 14) this.fx.steam(this.muzzlePos(u, tmpV2)); }
     if (!input.fire) this.bloomV = Math.max(0, this.bloomV - dt * 0.08); else this.bloomV = Math.max(0, this.bloomV - dt * 0.015);
     this.viewKick = Math.max(0, this.viewKick - dt * 9);
     this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
@@ -1038,23 +1064,52 @@ export class Game {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     // hide own robot when the camera is inside it
     u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
+    // which weapon is in the hands (gadget swaps the model too)
+    if (u.alive) { this.setViewGun(u.weapon === 1 ? u.gad.id : u.prim.id); setGun(u.model, u.weapon === 1 ? u.gad.id : u.prim.id); }
     this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson;
+    const w = u.prim, gad = u.weapon === 1;
+    const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.id === 'grenade' ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
+    const anim = { dt, fire: this.viewKick, spin: w.spin ? this.spinT / w.spin : 0, leds: this.burstLeft > 0 ? this.burstLeft : u.fireT <= 0 && u.mag > 0 ? 3 : 0, reload: reloadK, charge: w.id === 'rail' ? (u.fireT <= 0 ? 1 : Math.max(0, 1 - u.fireT * w.rate)) : w.id === 'dmr' ? 0.3 + z * 0.7 : this.heat };
+    if (this.viewGunGrp) animateGun(this.viewGunGrp, anim);
+    if (u.model.gunModel) animateGun(u.model.gunModel, anim);
+    this.sprintA += ((this.sprinting && z < 0.3 ? 1 : 0) - this.sprintA) * Math.min(1, dt * 8);
+    this.swayX *= Math.max(0, 1 - dt * 9); this.swayY *= Math.max(0, 1 - dt * 9);
     if (this.viewGun.visible) {
-      const k = this.viewKick * (0.06 + u.prim.kick * 1.2), rl = u.reloadT > 0 ? Math.sin(Math.min(1, 1 - u.reloadT / u.prim.reload) * Math.PI) : 0;
-      const bob = Math.sin(u.walk * 0.5) * 0.012 * u.moveAmt;
+      const k = this.viewKick * (0.05 + (gad ? 0.06 : w.kick * 1.4)), rl = reloadK >= 0 ? Math.sin(reloadK * Math.PI) : 0;
+      const sp = this.sprintA, mv = u.onGround ? u.moveAmt : 0.15;
+      const bobF = sp > 0.5 ? 0.75 : 0.5, bobA = (0.012 + sp * 0.018) * mv;
+      const bobY = Math.abs(Math.sin(u.walk * bobF)) * bobA * -1.2, bobX = Math.sin(u.walk * bobF) * bobA;
+      const idle = Math.sin(this.time * 1.6) * 0.003;
       // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
-      const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2';
-      const hx = 0.2, hy = -0.19 + bob - rl * 0.12, hz = -0.3 + k;
+      const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none';
+      const hx = 0.2 + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.04, hy = -0.19 + bobY + idle - rl * 0.035 - sp * 0.05 - this.swayY * 0.4, hz = -0.3 + k;
       const eye = this.sightType === 'iron' ? 0.24 : scoped ? 0.16 : 0.3;
-      const ax = 0, ay = -this.sightY + bob * 0.2, az = -eye + this.sightZ + k * 0.6;
+      const ax = noSight ? 0.14 : bobX * 0.15, ay = noSight ? -0.16 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : -eye + this.sightZ + k * 0.6;
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
-      this.viewGun.rotation.set((this.viewKick * u.prim.kick * 6) * (1 - a * 0.7) - rl * 0.6, 0, rl * 0.5 + (1 - a) * 0.02);
+      // pitch: recoil + reload tilt + sprint lowered; yaw/roll: sway and sprint cant
+      this.viewGun.rotation.set(
+        (this.viewKick * (gad ? 0.05 : w.kick * 6)) * (1 - a * 0.7) + rl * 0.25 - sp * 0.35 + this.swayY * 1.2 * (1 - a),
+        this.swayX * 1.4 * (1 - a) + sp * 0.5,
+        rl * 0.6 + (1 - a) * 0.02 + bobX * 2 + sp * 0.35);
       this.viewGun.visible = !(scoped && z > 0.8); // the scope overlay takes over
     }
   }
+
+  /** Throw a casing / spent cell out of the ejection port (first-person view gun or robot gun). */
+  ejectShell(u: Unit) {
+    const g = u.isPlayer && this.firstPerson ? this.viewGunGrp : u.model.gunModel; if (!g) return;
+    const kind = g.userData.shell as 'brass' | 'cell' | 'shell' | 'none'; if (kind === 'none') return;
+    const p = tmpV3.copy(g.userData.eject); g.localToWorld(p);
+    if (u.isPlayer && this.firstPerson) { const ej = this.viewGun.getObjectByName('eject'); if (ej) ej.getWorldPosition(p); }
+    const right = tmpV4.set(Math.cos(u.yaw), 0, -Math.sin(u.yaw)); // robot's right
+    if (u.isPlayer && this.firstPerson) right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const v = right.multiplyScalar(2.2 + Math.random()).add(tmpV5.set((Math.random() - 0.5) * 0.6, 2 + Math.random(), (Math.random() - 0.5) * 0.6));
+    if (!u.isPlayer) v.add(u.vel);
+    this.fx.shell(p, v, kind, u.isPlayer && this.firstPerson ? 0.5 : 1);
+  }
 }
 
-const camDir = new THREE.Vector3();
+const camDir = new THREE.Vector3(), tmpV3 = new THREE.Vector3(), tmpV4 = new THREE.Vector3(), tmpV5 = new THREE.Vector3();
 const robotSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
 export function angDiff(a: number, b: number) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function turn(a: number, b: number, max: number) { const d = angDiff(a, b); return a + Math.max(-max, Math.min(max, d)); }

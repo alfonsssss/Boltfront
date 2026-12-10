@@ -122,6 +122,8 @@ export class FX {
   muzzleLights: THREE.PointLight[] = []; mlT: number[] = []; mlI = 0;
   boomLight = new THREE.PointLight('#ffa64d', 0, 30, 1.6); boomT = 0;
   shake = 0; reduceMotion = false; partMul = 1; lightsOn = true;
+  // ejected casings / spent energy cells: pooled instanced meshes with bounce physics, fade by shrinking
+  shellMesh: Record<'brass' | 'cell' | 'shell', THREE.InstancedMesh> = {} as any; shells: { k: 'brass' | 'cell' | 'shell'; sz: number; p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; av: THREE.Vector3; t: number }[] = [];
   camPos = new THREE.Vector3();
   private tv = new THREE.Vector3(); private tc = new THREE.Color(); private tc2 = new THREE.Color(); private tm = new THREE.Matrix4(); private tq = new THREE.Quaternion();
 
@@ -149,6 +151,30 @@ export class FX {
     this.flakeP = new Float32Array(NF * 3); this.flakeV = new Float32Array(NF * 3); this.flakeT = new Float32Array(NF); this.flakeR = new Float32Array(NF);
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight('#ffd27a', 0, 14, 1.8); this.root.add(l); this.muzzleLights.push(l); this.mlT.push(0); }
     this.root.add(this.boomLight);
+    const sgeo = { brass: new THREE.CylinderGeometry(0.012, 0.012, 0.05, 6), cell: new THREE.BoxGeometry(0.03, 0.03, 0.06), shell: new THREE.CylinderGeometry(0.022, 0.022, 0.08, 8) };
+    const smat = { brass: new THREE.MeshStandardMaterial({ color: '#d8a64e', metalness: 0.9, roughness: 0.3 }), cell: new THREE.MeshStandardMaterial({ color: '#59d6e6', emissive: new THREE.Color('#2bbfd0'), emissiveIntensity: 0.8, metalness: 0.4, roughness: 0.4 }), shell: new THREE.MeshStandardMaterial({ color: '#b8352a', metalness: 0.3, roughness: 0.5 }) };
+    for (const k of ['brass', 'cell', 'shell'] as const) { const m = new THREE.InstancedMesh(sgeo[k], smat[k], 48); m.count = 0; m.frustumCulled = false; this.root.add(m); this.shellMesh[k] = m; }
+  }
+  /** eject a casing from p with velocity v (world space) */
+  shell(p: THREE.Vector3, v: THREE.Vector3, k: 'brass' | 'cell' | 'shell', sz = 1) {
+    if (this.shells.length >= 90) this.shells.shift();
+    this.shells.push({ k, sz, p: p.clone(), v: v.clone(), r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), av: new THREE.Vector3(Math.random() * 20 - 10, Math.random() * 20 - 10, Math.random() * 10), t: 0 });
+  }
+  /** rail gun: hot vents steam for a moment */
+  steam(p: THREE.Vector3) { this.soft.emit(p, (Math.random() - 0.5) * 0.3, 0.6 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.4, 0.06, 0.35, this.tc.set('#d8e2ea'), this.tc2.set('#9aa6b0'), 0.32, -0.4, 1.2, 0, 0.15); }
+  private updateShells(dt: number) {
+    const cnt = { brass: 0, cell: 0, shell: 0 } as Record<string, number>;
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const s = this.shells[i]; s.t += dt;
+      if (s.t > 3) { this.shells.splice(i, 1); continue; }
+      s.v.y -= 14 * dt; s.p.addScaledVector(s.v, dt); s.r.x += s.av.x * dt; s.r.y += s.av.y * dt;
+      const gh = height(s.p.x, s.p.z) + 0.02;
+      if (s.p.y < gh) { s.p.y = gh; s.v.y = Math.abs(s.v.y) * 0.35; s.v.x *= 0.5; s.v.z *= 0.5; s.av.multiplyScalar(0.5); if (s.v.y < 0.4) { s.v.set(0, 0, 0); s.av.set(0, 0, 0); } }
+      const m = this.shellMesh[s.k]; const n = cnt[s.k]++; if (n >= 48) continue;
+      const sc = s.sz * (s.t < 2.2 ? 1 : Math.max(0.01, 1 - (s.t - 2.2) / 0.8));
+      this.tq.setFromEuler(s.r); this.tm.compose(s.p, this.tq, this.tv.set(sc, sc, sc)); m.setMatrixAt(n, this.tm);
+    }
+    for (const k of ['brass', 'cell', 'shell'] as const) { const m = this.shellMesh[k]; m.count = Math.min(48, cnt[k]); m.instanceMatrix.needsUpdate = true; }
   }
 
   dispose() { this.scene.remove(this.root); }
@@ -186,7 +212,7 @@ export class FX {
     }
     if (light && this.lightsOn && !this.reduceMotion) {
       const i = this.mlI = (this.mlI + 1) % this.muzzleLights.length; const l = this.muzzleLights[i];
-      l.color.set(kind === 'rail' ? '#8fb0ff' : '#ffc870'); l.position.copy(p); l.intensity = kind === 'cannon' ? 40 : 8; this.mlT[i] = 0.06;
+      l.color.set(kind === 'rail' ? '#8fb0ff' : '#ffc870'); l.position.copy(p); if (sc < 1 && dir) l.position.addScaledVector(dir, 1.4); l.intensity = kind === 'cannon' ? 40 : sc < 1 ? 3 : 8; this.mlT[i] = 0.06;
     }
   }
 
@@ -303,7 +329,7 @@ export class FX {
     }
     for (let i = 0; i < this.muzzleLights.length; i++) if (this.mlT[i] > 0) { this.mlT[i] -= dt; if (this.mlT[i] <= 0) this.muzzleLights[i].intensity = 0; }
     if (this.boomT > 0) { this.boomT -= dt; this.boomLight.intensity *= Math.max(0, 1 - dt * 8); if (this.boomT <= 0) this.boomLight.intensity = 0; }
-    this.add.update(dt); this.soft.update(dt);
+    this.add.update(dt); this.soft.update(dt); this.updateShells(dt);
     for (const g of this.rings) {
       if (!g.on) continue; g.t += dt; const k = g.t / g.life;
       if (k >= 1) { g.on = false; g.m.visible = false; continue; }

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Game } from './game';
 import { POINTS, MAP, height, WATER } from './terrain';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
@@ -52,6 +53,7 @@ export class HUD {
       <div class="reticle"><i></i></div>
       <div class="cross"><i></i><i></i><i></i><i></i></div>
       <div class="hitm"></div>
+      <div class="pops"></div><div class="xpf"></div>
       <div class="hurt"></div><div class="hdir"><i></i></div>
       <div class="sq"></div>
       <div class="hp"><div class="lbl">ARMOR</div><div class="bar"><i></i></div></div>
@@ -130,7 +132,9 @@ export class HUD {
       bi.style.width = ((s.ctl + 1) / 2) * 100 + '%';
     } else cap.classList.remove('show');
     // crosshair spread
-    const spread = (p.prim.id === 'scatter' ? 26 : p.prim.id === 'smg' || p.prim.id === 'lmg' ? 11 : p.prim.id === 'rail' || p.prim.id === 'dmr' ? 6 : 8) + p.moveAmt * 8 + g.bloomV * 500 + g.viewKick * 4 - g.aimZoom * 5;
+    // the crosshair gap shows the real cone of the next shot (radians -> pixels at the current fov)
+    const ph = innerHeight / 2 / Math.tan((g.camera.fov * Math.PI) / 360);
+    const spread = Math.max(3, g.spreadNow() * ph * 1.15 + g.viewKick * 3);
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
     $('.cross', r).style.display = p.alive && ads < 0.6 ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);
@@ -142,7 +146,7 @@ export class HUD {
     const ord = g.squadOrder === 'follow' ? 'FOLLOWING YOU' : g.squadOrder === 'hold' ? 'HOLDING POSITION' : `ATTACKING ${POINTS[g.squadPoint]?.name ?? ''}`;
     const sqHtml = `<div class="st">SQUAD <b>${ord}</b>${input.touch ? '' : ' <kbd>T</kbd>'}</div>` + g.squad.map((u) => `<span class="${u.alive ? '' : 'dead'}"><i style="width:${u.alive ? (u.vehicle ? 100 : Math.max(0, u.hp)) : 0}%"></i>${u.name}</span>`).join('');
     const sq = $('.sq', r); if (sq.innerHTML !== sqHtml) sq.innerHTML = sqHtml;
-    this.drawMini();
+    this.drawMini(); this.updatePops(dt);
     // events
     for (const e of g.events.splice(0)) {
       if (e.type === 'captured') this.toast(e.data.team === 0 ? `POINT ${e.data.point} CAPTURED` : `POINT ${e.data.point} LOST`, TEAM_COLORS[e.data.team]);
@@ -150,6 +154,8 @@ export class HUD {
       if (e.type === 'kill') this.toast(`DESTROYED ${String(e.data).toUpperCase()}`, '', true);
       if (e.type === 'order') this.toast(e.data, '', true);
       if (e.type === 'vkill') this.toast(`ENEMY ${e.data} DESTROYED`, '#ffcf6a', true);
+      if (e.type === 'dmg') this.dmgPop(e.data.p, e.data.n, e.data.head);
+      if (e.type === 'xp') this.xpPop(e.data.n, e.data.label);
       if (e.type === 'died' || e.type === 'over') this.onEvent?.(e);
     }
     const hint = $('.hint', r), hm2 = $('.hintm', r);
@@ -159,6 +165,31 @@ export class HUD {
     hint.classList.toggle('show', this.hintT > 0 && !input.touch); hm2.classList.toggle('show', this.hintT > 0 && input.touch);
   }
   onEvent?: (e: { type: string; data?: any }) => void;
+  pops: { el: HTMLElement; p: THREE.Vector3; t: number; dx: number }[] = [];
+  /** floating damage number at a world position */
+  dmgPop(p: THREE.Vector3, n: number, head: boolean) {
+    const el = document.createElement('div'); el.className = 'dmgn' + (head ? ' head' : ''); el.textContent = String(n);
+    $('.pops', this.root).appendChild(el); this.pops.push({ el, p, t: 0, dx: (Math.random() - 0.5) * 30 });
+    if (this.pops.length > 14) { const o = this.pops.shift()!; o.el.remove(); }
+  }
+  /** "+100 KILL" style XP popup under the crosshair */
+  xpPop(n: number, label: string) {
+    const el = document.createElement('div'); el.className = 'xpp'; el.innerHTML = `<b>+${n}</b> ${label}`;
+    const box = $('.xpf', this.root); box.prepend(el); while (box.children.length > 4) box.lastElementChild!.remove();
+    setTimeout(() => el.classList.add('out'), 1300); setTimeout(() => el.remove(), 1700);
+  }
+  updatePops(dt: number) {
+    const cam = this.g.camera, v = new THREE.Vector3();
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const o = this.pops[i]; o.t += dt;
+      if (o.t > 0.9) { o.el.remove(); this.pops.splice(i, 1); continue; }
+      v.copy(o.p); v.y += o.t * 1.2; v.project(cam);
+      if (v.z > 1) { o.el.style.opacity = '0'; continue; }
+      const x = (v.x * 0.5 + 0.5) * innerWidth + o.dx * o.t, y = (-v.y * 0.5 + 0.5) * innerHeight;
+      o.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${o.t < 0.1 ? 1.4 - o.t * 4 : 1})`;
+      o.el.style.opacity = String(o.t < 0.6 ? 1 : 1 - (o.t - 0.6) / 0.3);
+    }
+  }
 
   /** Pre-rendered height map (north-up, same transform as drawMini). */
   renderTerrain(W: number) {
