@@ -135,7 +135,7 @@ export function gunGeo(id: string) { let g = cache.get(id); if (!g) { g = build(
 const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const glassMat = new THREE.MeshBasicMaterial({ color: '#9fe6ff', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
 const glowMats = new Map<string, THREE.MeshBasicMaterial>();
-function glowMat(c: string) { let m = glowMats.get(c); if (!m) { m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3.2) }); glowMats.set(c, m); } return m; }
+function glowMat(c: string) { let m = glowMats.get(c); if (!m) { m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.9) }); glowMats.set(c, m); } return m; }
 
 /** A ready-to-use gun group; userData.muzzle = local muzzle position. */
 export function buildGun(id: string, glowColor: string, shadow = true) {

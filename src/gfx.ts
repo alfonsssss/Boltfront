@@ -69,13 +69,13 @@ export function buildSky() {
 }
 
 export function buildLights(scene: THREE.Scene, q: Quality) {
-  const hemi = new THREE.HemisphereLight('#9aa4e6', '#7a5266', 0.95);
+  const hemi = new THREE.HemisphereLight('#8fa8dc', '#6a5a4a', 0.9);
   scene.add(hemi);
   // cool fill from the side opposite the sun so backlit robots keep their team colours
-  const fill = new THREE.DirectionalLight('#9fb0ff', 0.7);
+  const fill = new THREE.DirectionalLight('#8fb0ff', 0.75);
   fill.position.set(-SUN_LIGHT_DIR.x, 0.5, -SUN_LIGHT_DIR.z).multiplyScalar(100);
   scene.add(fill);
-  const sun = new THREE.DirectionalLight('#ffb47c', 3.0);
+  const sun = new THREE.DirectionalLight('#ffc27a', 3.2);
   sun.castShadow = true;
   scene.add(sun); scene.add(sun.target);
   setShadowQuality(sun, q);
@@ -134,7 +134,7 @@ export interface Post { composer: EffectComposer; bloom: UnrealBloomPass; grade:
 export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): Post {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 1.05);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.35, 1.6);
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader); composer.addPass(grade);
   const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); // MSAA is off with the composer: FXAA on the final image

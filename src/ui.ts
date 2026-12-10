@@ -23,7 +23,7 @@ export const CONTROLS_HTML = `
   <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
   <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
-  <div class="row"><kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
+  <div class="row"><kbd>T</kbd> Squad order <kbd>V</kbd> Camera <kbd>H</kbd> Help</div>`;
 
 export const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Commander', 'Warlord'];
 export const rankXp = (i: number) => Math.round(400 * i * (1 + i * 0.35));

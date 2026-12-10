@@ -43,3 +43,11 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Bloom körs redan i halv upplösning (UnrealBloomPass första mip = w/2). Max 3 dynamiska punktljus (2 mynning + 1 explosion).
 - Avvikelse: sammanslagning av statisk geometri görs i Fas 5 när ön byggs om (126 statiska meshar idag, robotarna var de stora bovarna).
 - Mätning (tools/fps.cjs, SwiftShader, 28 robotar): före Medium 300 ms/bild, efter full kvalitet 300 ms/bild. (SwiftShader är CPU-rendering; siffrorna är bara relativa.)
+
+## Fas 2 – Ljus, exponering och kamera
+- Bloom: threshold 1.05 → 1.6, styrka 0.55 → 0.42, radie 0.5 → 0.35. Robotlister/visir 3x → 1.5x, vapenlister 3.2x → 1.9x, robotarnas rim-glöd nästan borttagen (0.22 i stället för 1.6 + 0.25).
+- Explosion: kärnblixt 1.1r → 0.45r och svagare, eldklot mindre/mörkare, chockringen gick från ljus vit platta till dov orange. Ljusa pixlar (>220) på explosionsbilden 2.3 % → 1.3 %.
+- Gradering i samma pass som tonmappningen: magenta dras ur mellantonerna, gulddragna högdagrar, blå skuggor, mycket svag kromatisk aberration i kanterna och filmkorn. Ljus: varmare sol (#ffc27a), hemisfär-mark brun i stället för lila.
+- Kamera: riktig over-the-shoulder (1.0 m höger, 2.7 m bakom, sikte = tät zoom 1.45 m), kamerakollision mot terräng och hinder via rayHitWorld.
+- Lagkamrater nära kameran: dither-fade (screen door) i robotshadern, glöddelar släcks helt medan de tonas, helt dolda under 1.5 m.
+- Beslut: spelaren valde tidigare "alltid förstaperson". Därför är förstaperson standard och V växlar till den nya axelkameran (beslutskort skickat till användaren).

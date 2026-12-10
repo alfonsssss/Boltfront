@@ -811,6 +811,7 @@ export class Game {
 
   updatePlayer(u: Unit, dt: number) {
     if (input.orderPressed) { input.orderPressed = false; this.orderSquad(this.squadOrder === 'follow' ? 'attack' : this.squadOrder === 'attack' ? 'hold' : 'follow'); }
+    if (input.viewPressed) { this.firstPerson = !this.firstPerson; this.events.push({ type: 'view', data: this.firstPerson ? 1 : 0 }); }
     input.viewPressed = false;
     if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
     // nearest enterable vehicle
@@ -1005,7 +1006,8 @@ export class Game {
       this.camYaw = turn(this.camYaw, want, dt * 3); this.camPitch += (-0.15 - this.camPitch) * dt * 3;
     } else target = tmpV.copy(u.pos).setY(u.pos.y + 1.5);
     const z = this.aimZoom;
-    let back = u.alive ? 4.6 - z * 2.3 : 7, side = 1.35 - z * 0.4, up = 0.45 - z * 0.15;
+    // over-the-shoulder: camera 0.7 m right and close, robot stands left of the crosshair; aiming = tight zoom over the shoulder
+    let back = u.alive ? 2.7 - z * 1.25 : 7, side = u.alive ? 1.0 - z * 0.2 : 1.35, up = u.alive ? 0.22 - z * 0.08 : 0.45;
     if (u.alive && u.vehicle) { back = u.vehicle.spec.camBack * (1 - z * 0.45); side = 0; up = 0.6; }
     else if (u.alive && this.firstPerson) { back = -0.35; side = 0.0; up = 0.12; }
     const vp = this.camPitch + this.kickP, vy = this.camYaw + this.kickY;
@@ -1014,6 +1016,11 @@ export class Game {
     const rx = -Math.cos(vy), rz = Math.sin(vy);
     const cam = this.camera.position;
     cam.set(target.x - fx * back + rx * side, target.y + up - sy * back, target.z - fz * back + rz * side);
+    if (back > 0) { // camera collision: pull in toward the robot when terrain or a wall is between
+      camDir.subVectors(cam, target); const len = camDir.length(); camDir.multiplyScalar(1 / len);
+      const hit = rayHitWorld(target, camDir, len + 0.3);
+      if (hit < len + 0.3) cam.copy(target).addScaledVector(camDir, Math.max(0.3, hit - 0.35));
+    }
     const g = height(cam.x, cam.z) + 0.4;
     if (cam.y < g) cam.y = g;
     const sh = this.fx.shake;
@@ -1025,7 +1032,7 @@ export class Game {
       if (o.isPlayer || !o.alive || o.vehicle) continue;
       const dx = o.pos.x - cam.x, dy = o.pos.y + 1.1 - cam.y, dz = o.pos.z - cam.z;
       const d2 = dx * dx + dy * dy + dz * dz;
-      setRobotFade(o.model, d2 > 9 ? 1 : Math.max(0.12, (Math.sqrt(d2) - 1) / 2));
+      setRobotFade(o.model, d2 > 16 ? 1 : d2 < 2.25 ? 0 : (Math.sqrt(d2) - 1.5) / 2.5); // dither out, fully hidden under 1.5 m
     }
     const fov = 70 - z * (70 - (u.vehicle ? 40 : u.weapon === 0 ? u.prim.zoomFov : 50));
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
@@ -1047,6 +1054,7 @@ export class Game {
   }
 }
 
+const camDir = new THREE.Vector3();
 const robotSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
 export function angDiff(a: number, b: number) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function turn(a: number, b: number, max: number) { const d = angDiff(a, b); return a + Math.max(-max, Math.min(max, d)); }

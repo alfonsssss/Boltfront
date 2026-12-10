@@ -30,6 +30,7 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
     if (e.code === 'KeyR') input.reloadPressed = true;
     if (e.code === 'KeyF') input.usePressed = true;
     if (e.code === 'KeyT') input.orderPressed = true;
+    if (e.code === 'KeyV') input.viewPressed = true;
     if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyE') input.switchPressed = true;
     if (e.code === 'KeyQ') input.qAim = true;
   });

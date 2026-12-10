@@ -224,7 +224,7 @@ export class FX {
     g.on = true; g.t = 0; g.life = life; g.r = r1; g.m.visible = true; g.m.position.copy(p);
     if (dir) g.m.quaternion.setFromUnitVectors(this.tv.set(0, 1, 0), dir); else g.m.quaternion.identity();
     g.m.scale.setScalar(r0);
-    (g.m.material as THREE.MeshBasicMaterial).color.copy(dir ? this.tc.set('#a8c4ff').multiplyScalar(3) : this.tc.set('#ffd8a0').multiplyScalar(2));
+    (g.m.material as THREE.MeshBasicMaterial).color.copy(dir ? this.tc.set('#a8c4ff').multiplyScalar(2) : this.tc.set('#c89060').multiplyScalar(0.6));
   }
 
   breakApart(parts: THREE.Mesh[], vel: THREE.Vector3, push: THREE.Vector3) {
@@ -242,12 +242,12 @@ export class FX {
   explosion(p: THREE.Vector3, r: number, kind: BoomKind = 'rocket') {
     const M = this.partMul, arc = kind === 'grenade';
     // 1. bright core flash
-    if (!this.reduceMotion) this.add.emit(p, 0, 0, 0, 0.12, r * 1.1, r * 1.6, this.tc.setRGB(4, 3.6, 3), this.tc2.setRGB(3, 2, 1), 1, 0, 0, 0);
+    if (!this.reduceMotion) this.add.emit(p, 0, 0, 0, 0.09, r * 0.45, r * 0.7, this.tc.setRGB(2.2, 1.5, 0.8), this.tc2.setRGB(1.4, 0.6, 0.2), 0.8, 0, 0, 0);
     // 2. expanding fireball (orange -> red)
-    const f0 = arc ? this.tc.setRGB(1.6, 2.4, 4) : this.tc.setRGB(3.2, 1.9, 0.7), f1 = arc ? this.tc2.setRGB(0.4, 0.6, 1.4) : this.tc2.setRGB(1.4, 0.3, 0.08);
+    const f0 = arc ? this.tc.setRGB(0.9, 1.4, 2.4) : this.tc.setRGB(1.9, 0.85, 0.25), f1 = arc ? this.tc2.setRGB(0.2, 0.35, 0.9) : this.tc2.setRGB(0.7, 0.14, 0.04);
     for (let i = 0; i < Math.round(9 * M); i++) {
       const a = Math.random() * 6.28, s = Math.random() * r * 0.8;
-      this.add.emit(this.tv.set(p.x + Math.cos(a) * s * 0.3, p.y + Math.random() * r * 0.2, p.z + Math.sin(a) * s * 0.3), Math.cos(a) * s * 1.6, 1 + Math.random() * 2.5, Math.sin(a) * s * 1.6, 0.45 + Math.random() * 0.3, r * 0.35, r * (0.8 + Math.random() * 0.4), f0, f1, 0.9, -1.5, 2.5, 0);
+      this.add.emit(this.tv.set(p.x + Math.cos(a) * s * 0.3, p.y + Math.random() * r * 0.2, p.z + Math.sin(a) * s * 0.3), Math.cos(a) * s * 1.6, 1 + Math.random() * 2.5, Math.sin(a) * s * 1.6, 0.45 + Math.random() * 0.3, r * 0.25, r * (0.5 + Math.random() * 0.25), f0, f1, 0.75, -1.5, 2.5, 0);
     }
     // 3. soft dark smoke that rises and fades
     const s0 = this.tc.set('#2e2522'), s1 = this.tc2.set('#7a6c64');
@@ -257,7 +257,7 @@ export class FX {
     }
     // 4. shock ring on the ground + sparks + flakes
     const gh = height(p.x, p.z);
-    if (p.y - gh < r) this.ring(this.tv.set(p.x, gh + 0.15, p.z), 0.4, r * 2.2, 0.45);
+    if (p.y - gh < r) this.ring(this.tv.set(p.x, gh + 0.15, p.z), 0.4, r * 1.7, 0.35);
     this.spark(p, 36, arc ? this.tc.set('#a9d8ff') : this.tc.set('#ffcf6a'), 16);
     for (let i = 0; i < Math.round(12 * M); i++) this.flake(p, 10);
     // 5. lingering scorch mark (fades after ~8 s)

@@ -13,17 +13,23 @@ const PAL = [
 ];
 
 /** Shared per-robot uniforms: hit flash (white) + team rim light. */
-export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color } }
+export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color }; uFade: { value: number } }
 
 function robotMat(color: string, u: RobotUniforms) {
   const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uFlash = u.uFlash; sh.uniforms.uRim = u.uRim;
+    sh.uniforms.uFlash = u.uFlash; sh.uniforms.uRim = u.uRim; sh.uniforms.uFade = u.uFade;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform vec3 uRim;')
+      .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform vec3 uRim; uniform float uFade;')
+      .replace('void main() {', `void main() {
+        if (uFade < 0.99) { // screen-door dither fade (no see-through glow)
+          vec2 q = mod(floor(gl_FragCoord.xy), 4.0);
+          float b = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x / 2.0) * 5.0, 16.0) / 16.0;
+          if (b >= uFade) discard;
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimF = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.5);
-        totalEmissiveRadiance += uRim * (rimF * 0.8 + 0.1) * diffuseColor.rgb * 1.6 + uRim * rimF * 0.25 + vec3(uFlash * 1.6);`);
+        totalEmissiveRadiance += uRim * rimF * 0.22 * diffuseColor.rgb + vec3(uFlash * 0.9);`);
   };
   m.customProgramCacheKey = () => 'robotRim';
   return m;
@@ -82,10 +88,10 @@ export interface RobotModel {
 
 export function buildRobot(team: number, isPlayer = false): RobotModel {
   const P = PAL[team];
-  const uni: RobotUniforms = { uFlash: { value: 0 }, uRim: { value: new THREE.Color(P.rim) } };
+  const uni: RobotUniforms = { uFlash: { value: 0 }, uRim: { value: new THREE.Color(P.rim) }, uFade: { value: 1 } };
   const armor = robotMat(P.armor, uni), armor2 = robotMat(P.armor2, uni), light = robotMat(P.light, uni), joint = robotMat(P.joint, uni);
   const mats = [armor, armor2, light, joint];
-  const gl = glow(P.glow), glowStrong = glow(isPlayer ? '#ffffff' : P.glow, isPlayer ? 4 : 3);
+  const gl = glow(P.glow, 1.5), glowStrong = glow(isPlayer ? '#ffffff' : P.glow, 2.2);
   const parts: THREE.Mesh[] = [];
   const box = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number, shadow = true) => {
     const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = shadow; parent.add(me); parts.push(me); return me;
@@ -163,8 +169,9 @@ export function animateRobot(m: RobotModel, phase: number, amount: number, pitch
 /** Fade a robot (camera too close). Switches its materials to transparent only while needed. */
 export function setRobotFade(m: RobotModel, f: number) {
   if (Math.abs(f - m.fade) < 0.01) return;
-  m.fade = f;
-  for (const mat of m.mats) { const t = f < 0.99; if (mat.transparent !== t) { mat.transparent = t; mat.depthWrite = !t; mat.needsUpdate = true; } mat.opacity = f; }
+  m.fade = f; m.uni.uFade.value = f;
+  // glow parts switch off completely while faded (no ghostly light strips)
+  for (const p of m.parts) if ((p.material as THREE.Material).type === 'MeshBasicMaterial') p.visible = f > 0.99;
   m.root.visible = f > 0.05;
 }
 
