@@ -4,13 +4,14 @@ export const input = {
   lookX: 0, lookY: 0,
   fire: false, aim: false, qAim: false,
   moveX: 0, moveY: 0, // touch stick
-  jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false,
+  jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false, slidePressed: false, dashPressed: false,
   locked: false,
   touch: false,
   wheel: 0,
 };
 
-let canvasEl: HTMLCanvasElement;
+let canvasEl: HTMLCanvasElement; let lastShift = -1e9;
+(window as any).__input = input; // test aid
 export let wantLock = true;
 export function setWantLock(v: boolean) { wantLock = v; if (!v && document.pointerLockElement) document.exitPointerLock(); }
 export function requestLock() {
@@ -32,6 +33,8 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
     if (e.code === 'KeyT') input.orderPressed = true;
     if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyE') input.switchPressed = true;
     if (e.code === 'KeyQ') input.qAim = true;
+    if (e.code === 'KeyC' || e.code === 'ControlLeft') input.slidePressed = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const now = performance.now(); if (now - lastShift < 300) input.dashPressed = true; lastShift = now; }
   });
   addEventListener('keyup', (e) => { input.keys.delete(e.code); if (e.code === 'KeyQ') input.qAim = false; });
   addEventListener('blur', () => { input.keys.clear(); input.fire = false; input.aim = false; input.qAim = false; });

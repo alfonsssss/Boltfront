@@ -230,3 +230,29 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .wpn .stats em{display:block;height:100%;background:linear-gradient(90deg,#3fd2df,#a6f3ff)}
 .wpn.sel .stats em{background:linear-gradient(90deg,#ffb52e,#ffe08a)}
 .panel .big.go{position:sticky;bottom:-.2em;z-index:2;box-shadow:0 -.8em 1.2em rgba(24,20,28,.9)}
+
+/* phase 7: radio, killcam, big banner, dash */
+.radio{position:absolute;left:1.2em;bottom:9.6em;display:flex;flex-direction:column;gap:.25em;font-size:.82em;max-width:24em;pointer-events:none}
+.radio div{background:rgba(16,20,26,.62);color:#e8eef2;padding:.25em .6em;border-left:3px solid var(--t0,#19c9d6);border-radius:2px}
+.radio b{color:#7ff6ff;margin-right:.35em;font-weight:700}
+.killcam{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);min-width:15em;text-align:center;background:rgba(16,20,26,.72);padding:.6em 1.2em .7em;border-radius:4px;opacity:0;transition:opacity .25s;pointer-events:none}
+.killcam.show{opacity:1}
+.killcam .kt{font-size:.72em;letter-spacing:.2em;color:#c8ccd0}
+.killcam .kn{font-size:1.5em;font-weight:800;letter-spacing:.04em}
+.killcam .kh{height:.4em;background:rgba(255,255,255,.15);margin:.35em 0 .3em;border-radius:2px;overflow:hidden}
+.killcam .kh i{display:block;height:100%;background:#ff8a3a}
+.killcam .kw{font-size:.75em;color:#d8dde0}
+.big-banner{position:absolute;top:30%;left:0;right:0;text-align:center;pointer-events:none;opacity:0;--bc:#ffcf6a}
+.big-banner .bt{font-size:2.4em;font-weight:900;letter-spacing:.14em;color:var(--bc);text-shadow:0 2px 0 rgba(0,0,0,.45),0 0 18px rgba(0,0,0,.35)}
+.big-banner .bs{font-size:.95em;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);margin-top:.2em}
+.big-banner.show{animation:bigBanner 3s ease-out}
+@keyframes bigBanner{0%{opacity:0;transform:scale(1.35)}8%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-.6em)}}
+.dash{position:absolute;right:1.2em;bottom:6.6em;width:5.5em;height:.32em;background:rgba(255,255,255,.18);border-radius:2px;overflow:hidden;pointer-events:none}
+.dash i{display:block;height:100%;background:#9fb8c8}
+.dash.ready i{background:#7ff6ff}
+.smap{position:relative;width:min(16em,46vh);aspect-ratio:1;margin:.4em auto .6em;border-radius:50%;overflow:hidden;box-shadow:0 0 0 3px rgba(20,16,24,.6)}
+.smap img{width:100%;height:100%;display:block}
+.smap .spot{position:absolute;transform:translate(-50%,-50%);min-width:2.3em;height:2.3em;border-radius:50%;padding:0;font-weight:800}
+.smap .spot.sel{box-shadow:0 0 0 3px #fff,0 0 12px #7ff6ff}
+.smap .enemy{position:absolute;transform:translate(-50%,-50%);width:1.6em;height:1.6em;border-radius:50%;display:grid;place-items:center;font-size:.8em;font-weight:800;color:#141018;opacity:.75}
+@media (prefers-reduced-motion: reduce){.big-banner.show{animation-duration:2.4s}}

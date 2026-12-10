@@ -23,11 +23,12 @@ export const ICON: Record<string, string> = {
 export const CONTROLS_HTML = `
   <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
-  <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
+  <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
+  <div class="row"><kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
   <div class="row"><kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
 
 export const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Commander', 'Warlord'];
-export const rankXp = (i: number) => Math.round(400 * i * (1 + i * 0.35));
+export const rankXp = (i: number) => Math.round(4000 * i * (1 + i * 0.35)); // XP scale matches the in-battle popups (+100 per kill)
 export function rankOf(xp: number) { let i = 0; while (i < RANKS.length - 1 && xp >= rankXp(i + 1)) i++; return i; }
 
 export class HUD {
@@ -56,6 +57,10 @@ export class HUD {
       <div class="pops"></div><div class="xpf"></div>
       <div class="hurt"></div><div class="hdir"><i></i></div>
       <div class="sq"></div>
+      <div class="radio"></div>
+      <div class="killcam"><div class="kt">KILLED BY</div><div class="kn"></div><div class="kh"><i></i></div><div class="kw"></div></div>
+      <div class="big-banner"><div class="bt"></div><div class="bs"></div></div>
+      <div class="dash"><i></i></div>
       <div class="hp"><div class="lbl">ARMOR</div><div class="bar"><i></i></div></div>
       <div class="ammo"><div class="wn"></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
       <div class="usep"></div>
@@ -155,9 +160,31 @@ export class HUD {
       if (e.type === 'order') this.toast(e.data, '', true);
       if (e.type === 'vkill') this.toast(`ENEMY ${e.data} DESTROYED`, '#ffcf6a', true);
       if (e.type === 'dmg') this.dmgPop(e.data.p, e.data.n, e.data.head);
-      if (e.type === 'xp') this.xpPop(e.data.n, e.data.label);
-      if (e.type === 'died' || e.type === 'over') this.onEvent?.(e);
+      if (e.type === 'xp') {
+        this.xpPop(e.data.n, e.data.label);
+        const before = rankOf(this.baseXp + g.stats.xp - e.data.n), after = rankOf(this.baseXp + g.stats.xp);
+        if (after > before) this.banner('PROMOTED', `Rank ${after + 1} · ${RANKS[after]}`, '#ffcf6a');
+      }
+      if (e.type === 'streak') this.banner(`${e.data} KILL STREAK`, e.data >= 8 ? 'Unstoppable' : e.data >= 5 ? 'Rampage' : 'On a roll', '#ffcf6a');
+      if (e.type === 'laststand') this.banner('LAST STAND', e.data === 0 ? 'Tide Corps is almost out. Hold the line!' : 'Ember Legion is breaking. Finish them!', e.data === 0 ? '#ff5a3a' : TEAM_COLORS[0]);
+      if (e.type === 'radio') this.radioMsg(e.data.name, e.data.text);
+      if (e.type === 'supply') this.toast('SUPPLIES  +ARMOR  +AMMO', '#9fe07a', true);
+      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand') this.onEvent?.(e);
     }
+    // killcam card: who got you and how much armor they have left
+    const kc = $('.killcam', r), kl = g.killer;
+    const showKc = !p.alive && !!kl && g.killcamT < 3.2;
+    kc.classList.toggle('show', showKc);
+    if (showKc && kl) {
+      $('.kn', kc).textContent = kl.name; $<HTMLElement>('.kn', kc).style.color = TEAM_COLORS[kl.team];
+      const khp = kl.vehicle ? (kl.vehicle.hp / kl.vehicle.spec.hp) * 100 : kl.hp;
+      $<HTMLElement>('.kh i', kc).style.width = Math.max(0, khp) + '%';
+      $('.kw', kc).textContent = (kl.vehicle ? kl.vehicle.spec.name : kl.prim.name) + ` · ${Math.max(0, Math.round(khp))}% armor`;
+    }
+    // dash charge
+    const dsh = $<HTMLElement>('.dash', r); dsh.style.display = p.alive && !p.vehicle && !input.touch ? '' : 'none';
+    $<HTMLElement>('.dash i', r).style.width = (1 - g.dashCd / 4) * 100 + '%'; dsh.classList.toggle('ready', g.dashCd <= 0);
+    this.updateRadio(dt);
     const hint = $('.hint', r), hm2 = $('.hintm', r);
     if (p.moveAmt > 0.3) this.moved = true; if (g.stats.shots > 0) this.shot = true; if (g.stats.caps > 0) this.capped = true;
     if (this.moved && this.shot && this.capped && this.hintT < 100) this.hintT = Math.min(this.hintT, 0.5);
@@ -165,6 +192,20 @@ export class HUD {
     hint.classList.toggle('show', this.hintT > 0 && !input.touch); hm2.classList.toggle('show', this.hintT > 0 && input.touch);
   }
   onEvent?: (e: { type: string; data?: any }) => void;
+  baseXp = 0; // saved XP at the start of the battle (for rank-up during play)
+  /** big centre banner (kill streaks, last stand, rank up) */
+  banner(title: string, sub: string, color: string) {
+    const b = $('.big-banner', this.root); $('.bt', b).textContent = title; $('.bs', b).textContent = sub;
+    b.style.setProperty('--bc', color); b.classList.remove('show'); void (b as HTMLElement).offsetWidth; b.classList.add('show');
+  }
+  radioLog: { el: HTMLElement; t: number }[] = [];
+  radioMsg(name: string, text: string) {
+    const el = document.createElement('div'); el.innerHTML = `<b>${name}</b> ${text}`; $('.radio', this.root).appendChild(el);
+    this.radioLog.push({ el, t: 0 }); if (this.radioLog.length > 4) this.radioLog.shift()!.el.remove();
+  }
+  updateRadio(dt: number) {
+    for (let i = this.radioLog.length - 1; i >= 0; i--) { const o = this.radioLog[i]; o.t += dt; if (o.t > 7) { o.el.remove(); this.radioLog.splice(i, 1); } else o.el.style.opacity = String(o.t > 6 ? 7 - o.t : 1); }
+  }
   pops: { el: HTMLElement; p: THREE.Vector3; t: number; dx: number }[] = [];
   /** floating damage number at a world position */
   dmgPop(p: THREE.Vector3, n: number, head: boolean) {

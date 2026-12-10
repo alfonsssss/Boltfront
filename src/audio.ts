@@ -53,6 +53,9 @@ export const sfx = {
     if (near && id !== 'scatter' && id !== 'rail') tone(150, 50, 0.07, 0.18, 'sine');
   },
   dry() { tone(1200, 1000, 0.03, 0.08, 'square'); },
+  slide() { noise(0.45, 900, 0.7, 0.18, 'bandpass'); },
+  dash() { noise(0.25, 1600, 0.8, 0.25, 'highpass'); tone(220, 90, 0.2, 0.12, 'sawtooth'); },
+  mantle() { tone(160, 110, 0.08, 0.12, 'square'); noise(0.12, 2500, 2, 0.1); },
   thunder(near = 0.5) { noise(2.6, 120, 0.9, 0.55 * near + 0.15, 'lowpass'); tone(55, 30, 2.0, 0.25 * near, 'sine'); },
   boom(dist = 0) { const a = att(dist * 0.6); if (a < 0.02) return; noise(0.7, 260, 0.6, 1.0 * a, 'lowpass'); tone(120, 35, 0.5, 0.4 * a, 'sine'); },
   rocket() { noise(0.35, 700, 0.8, 0.35, 'bandpass'); tone(300, 90, 0.3, 0.12, 'sawtooth'); },

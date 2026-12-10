@@ -37,6 +37,7 @@ export interface VariantCtx {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; sky: THREE.Mesh; sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; fill: THREE.DirectionalLight; post: () => Post | null;
 }
 let ctx: VariantCtx | null = null; let cur: VariantId = 'sunset'; let look = LOOKS.sunset;
+let lastK = 0, lastTarget = 0; const tmpC = new THREE.Color();
 let flashT = 0, nextBolt = 8, thunderT = -1, flashK = 0;
 
 export function currentVariant() { return cur; }
@@ -64,8 +65,18 @@ export function applyVariant(id: VariantId, c: VariantCtx) {
 
 export function refreshPostLook(p: Post) { p.grade.uniforms.uExposure.value = look.exposure; p.grade.uniforms.uWarm.value = look.warm; p.bloom.strength = look.bloom; }
 
+/** last stand: sky, haze and sun drift toward an angry red (0 = normal, 1 = full) */
+export function setLastStand(k: number) { lastTarget = k; if (k === 0) { lastK = 0; if (ctx) applyRed(0); } }
+function applyRed(k: number) {
+  if (!ctx) return; const L = look, u = (ctx.sky.material as THREE.ShaderMaterial).uniforms; const red = tmpC;
+  const mix = (target: THREE.Color, base: string, r: string, f = 1) => target.set(base).lerp(red.set(r), k * f);
+  mix(u.mid.value, L.mid, '#8a2a20'); mix(u.low.value, L.low, '#e0502a'); mix(u.haze.value, L.haze, '#c8603e', 0.7); mix(u.top.value, L.top, '#2a0e14', 0.6); mix(u.cloudB.value, L.cloudB, '#ff5a2a');
+  const fog = ctx.scene.fog as THREE.Fog; fog.color.copy(u.haze.value); (ctx.scene.background as THREE.Color).copy(u.haze.value);
+  mix(ctx.sun.color, L.sun, '#ff7a4a', 0.6);
+}
 /** storm lightning: sky + ambient flash, thunder a moment later */
 export function updateVariant(dt: number) {
+  if (ctx && Math.abs(lastK - lastTarget) > 0.001) { lastK += Math.sign(lastTarget - lastK) * Math.min(Math.abs(lastTarget - lastK), dt * 0.15); applyRed(lastK); }
   if (!ctx || cur !== 'storm') return;
   nextBolt -= dt;
   if (nextBolt <= 0) { nextBolt = 7 + Math.random() * 10; flashT = 0.45; flashK = 0.6 + Math.random() * 0.4; thunderT = 0.4 + Math.random() * 1.6; }

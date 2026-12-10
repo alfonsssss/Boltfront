@@ -4,17 +4,17 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, POINTS, BASES, height, world } from './terrain';
+import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
 import { GunPreview } from './preview';
 import { buildNav } from './nav';
-import { applyVariant, pickVariant, updateVariant, refreshPostLook, VariantId } from './variants';
+import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
@@ -28,6 +28,7 @@ async function boot() {
   Platform.loadingStart();
   await Platform.init();
   save = loadSave();
+  if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
   const touch = Platform.device !== 'desktop';
   document.body.classList.toggle('is-touch', touch);
 
@@ -127,10 +128,10 @@ async function boot() {
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
     applyLoadout();
-    hud.g = game;
+    hud.g = game; hud.baseXp = save.xp; setLastStand(0);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height;
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles;
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
 
   const applySound = () => setMuted(!save.sound || Platform.muted);
@@ -199,7 +200,10 @@ async function boot() {
     overlay.querySelector('.go')!.addEventListener('click', () => startPlay());
     overlay.querySelector('.quit')!.addEventListener('click', () => { newGame(); startPlay(); });
   };
-  let deployT = 0;
+  let deployT = 0, deathPending: string | null = null, deathT = 0;
+  let mapCache = '';
+  const mapUrl = () => (mapCache ||= ((hud as any).terrainImg ?? hud.renderTerrain(300)).toDataURL());
+  const smx = (x: number) => 50 - (x / (MAP * 2)) * 100, smz = (z: number) => 50 - (z / (MAP * 2)) * 100;
   const showDeath = (killer: string) => {
     state = 'dead';
     deployT = 5;
@@ -207,7 +211,10 @@ async function boot() {
     show(`<div class="panel death">
       <h2>DESTROYED</h2><div class="by">by <b style="color:${TEAM_COLORS[1]}">${killer}</b></div>
       <div class="sp-title">CHOOSE DEPLOY POINT</div>
-      <div class="spots">${spots.map((s) => `<button class="spot ${s.pi === game.playerSpawnPoint ? 'sel' : ''}" data-pi="${s.pi}">${s.pi < 0 ? 'BASE' : POINTS[s.pi].name}</button>`).join('')}</div>
+      <div class="smap"><img alt="" src="${mapUrl()}">
+        ${POINTS.map((p, i) => game.points[i].owner === 0 && !game.points[i].contested ? '' : `<div class="enemy" style="left:${smx(p.x)}%;top:${smz(p.z)}%;background:${game.points[i].owner === 1 ? TEAM_COLORS[1] : '#e8e2d4'}">${p.name}</div>`).join('')}
+        ${spots.map((s) => `<button class="spot ${s.pi === game.playerSpawnPoint ? 'sel' : ''}" data-pi="${s.pi}" style="left:${smx(s.x)}%;top:${smz(s.z)}%">${s.pi < 0 ? 'HQ' : POINTS[s.pi].name}</button>`).join('')}
+      </div>
       ${loadoutHtml()}
       <button class="big go">DEPLOY <span class="cd"></span></button>
     </div>`);
@@ -234,7 +241,7 @@ async function boot() {
     state = 'over';
     Platform.gameplayStop();
     const s = game.stats;
-    const xp = s.kills * 10 + s.caps * 30 + (winner === 0 ? 150 : 50);
+    const xp = s.xp + (winner === 0 ? 1500 : 500);
     const before = rankOf(save.xp), xpBefore = save.xp;
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
     persist();
@@ -266,7 +273,8 @@ async function boot() {
   };
 
   hud.onEvent = (e) => {
-    if (e.type === 'died') { document.exitPointerLock?.(); showDeath(e.data); }
+    if (e.type === 'died') { document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'over') { orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
@@ -302,7 +310,8 @@ async function boot() {
       if (state === 'start') { input.lookX = input.lookY = 0; game.camYaw += dt * 0.05; game.player.protectT = 1; }
       game.update(dt);
     }
-    if (state === 'dead') {
+    if (state === 'dead' && deathPending !== null) { if (now >= deathT || game.killcamT >= 3.2) { const k = deathPending; deathPending = null; showDeath(k); } }
+    if (state === 'dead' && deathPending === null) {
       const cd = overlay.querySelector('.cd'); const left = Math.max(0, game.player.respawnT);
       if (cd) cd.textContent = left > 0.01 ? `(${Math.ceil(left)})` : '';
       overlay.querySelector('.go')?.classList.toggle('wait', left > 0.01);

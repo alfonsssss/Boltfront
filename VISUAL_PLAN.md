@@ -92,3 +92,14 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Stridsvagn: 6 bärhjul + drivhjul/spännhjul per sida, rullande band, pansarkjolar, två svajande antenner, vagnchef i luckan, eldrörsrekyl och rykande eldrör efter skott. Buggy: individuell fjädring per hjul med synliga armar/fjädrar, antenn, synlig förare i sätet. Fordonen har nu PBR-material (metall/råhet).
 - Skadelägen: rök under 50 %, eld från motordäcket under 25 %, explosion med två eldbollar → brinnande vrak (eld ~9 s, sedan rök) tills fordonet återuppstår.
 - Verktyg: tools/fxshots.cjs (explosionssekvens 12 m, stridsvagn hel/brinnande/vrak, buggy).
+
+## Fas 7 – Spelkänsla och spelflöde
+- Balans: vapenvärden och matchlängd orörda. Sim före: 300 s → 207 kills; efter fas 7: 300 s → 213 kills, biljetter 93/102 (liknande kurva, jämn match).
+- Rörelse (spelaren): **glid** (spring + C, även vänster Ctrl) med sänkt kamera och lätt lutning, går att skjuta under glidet; **klättra över** (Space framför en låg mur/sten 0.5–2.4 m hög, landar på andra sidan); **thruster-dash** (dubbeltryck Shift, 1 laddning, 4 s nedkylning, mätare ovanför ammo). Avvikelse: Ctrl+W stänger fliken i webbläsare och kan inte blockeras, så C är den tangent som visas i hjälpen.
+- Bot-AI: söker skydd bakom murar/stenar mellan sig och målet och lutar ut för att skjuta (gömmer sig och laddar om däremellan), en del av en grupp på väg mot samma punkt flankerar i en båge, kastar granat mot klungor (≥2 fiender inom 5 m, 1 per liv, påfylls vid förrådslåda), vänder sig mot den som skjuter på dem. Träffsäkerhet per svårighetsgrad fanns redan (DIFF) och är kvar.
+- Killstreak-banderoller (3/5/8/12/16/20), XP-popups: +100 KILL, +50 HEADSHOT, +150 CAPTURE, +50 ASSIST. Strids-XP = summan av popuparna + 1500 vid seger / 500 vid förlust; rangtrösklar ×10 och sparad XP migreras ×10 en gång, så ingen tappar rang. "PROMOTED"-banderoll mitt i striden när man går upp i rang.
+- Killcam: 3 s långsam bana runt den som dödade dig, med namn, vapen och kvarvarande pansar. Sedan dödsskärm med **karta** där man klickar på egen punkt eller HQ (fiendepunkter visas men går inte att välja).
+- Last stand när ett lag har < 30 biljetter: stor banderoll, himlen/disen glider mot rött under ~7 s, radiomeddelande. (Musiken kopplas i fas 8.)
+- Lagradio: korta textmeddelanden från lagkamrater (punkt tagen/förlorad/anfallen, last stand), max 4, tonas ut.
+- Förrådslåda vid varje punkt (lampa i ägarlagets färg): spelaren får full gadget, +50 pansar och fullt magasin (12 s nedkylning); botar fyller raketer/granat.
+- Verktyg: tools/p7.cjs (glid, dash, klättring, banderoll+radio, killcam, kartval, last stand).
