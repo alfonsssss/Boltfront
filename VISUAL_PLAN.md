@@ -121,3 +121,13 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Segerskärm: MVP-kort med robotmodell, statistik (kills, deaths, captures, träffsäkerhet), XP-uppdelning rad för rad, rangmätare, konfetti.
 - Läsbarhet 800×450: alla texter har en minsta storlek (max()-golv). På 800×450 scrollar högerkolumnen i menyn; Deploy-knappen syns alltid.
 - Verktyg: tools/menu.cjs (meny, HUD, segerskärm i 1280×720 och 800×450).
+
+## Slutkontroll (runda 2)
+- Skärmdumpar: shots/r2-after (7 jämförelsevyer + robots/, points/, variants/, fx/, flow/ med killcam och spawnkarta, guns/ med närbilder och siktesbilder). Före/efter sida vid sida: shots/r2-compare (tools/compare.cjs).
+- Jämförelsevyerna tas nu i Sunset-varianten (?map=sunset) så att de liknar det gamla ljuset; fordonsbilden återställer fordonet till basen först, och punktbilden flyttades 3.5 m eftersom en glasbarrikad nu står på den gamla platsen.
+- Justerat efter granskning: Sunset fick mer fyll-/himmelsljus (stenar i motljus var nästan svarta), MVP-kortet visar hela roboten, HUD:en göms bakom startmenyn.
+- Bygge: inga fel. Inga sidfel i något testskript (enda konsolfelet är CrazyGames SDK-skriptet som inte kan laddas i testmiljön).
+- Vapen: tools/weapons.cjs ger samma värden som före rundan. Sim 300 s: 192 kills, biljetter 94/98 (före: ~207 kills, liknande kurva).
+- Storlek: dist 0.8 MB, zip 0.26 MB (gräns 8 MB). Inget ljud- eller bildfiler, allt procedurellt.
+- CrazyGames: ingen egen helskärmsknapp, ingen Escape, inga externa länkar, all fysik med delta-tid, text läsbar i 800×450.
+- Kvarstående avvikelse: renderingen är tyngre än före runda 2 (mest terräng och skuggor); dynamisk upplösning (0.6–1.0) tar hand om det på svagare datorer.

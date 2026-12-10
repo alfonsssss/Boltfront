@@ -17,9 +17,9 @@ interface Look {
 }
 const LOOKS: Record<VariantId, Look> = {
   sunset: {
-    sunEl: 0.55, sunSkyEl: 0.1, sun: '#ffbf78', sunI: 3.2, hemiS: '#93a9d6', hemiG: '#6a5a4a', hemiI: 0.9, fill: '#8fb0ff', fillI: 0.75,
+    sunEl: 0.55, sunSkyEl: 0.1, sun: '#ffbf78', sunI: 3.2, hemiS: '#93a9d6', hemiG: '#6a5a4a', hemiI: 1.15, fill: '#a8b8f0', fillI: 1.05,
     top: '#263a6a', mid: '#b88470', low: '#f2a868', haze: '#f0b88e', cloudA: '#7a6a6c', cloudB: '#ffb070', sunCol: '#ff9a50', stars: 1, cloud: 1, disc: 1,
-    fogNear: 120, fogFar: 430, env: ['#4a5a8a', '#f0b07a', '#5a4a3c'], envI: 0.8, exposure: 0.95, warm: 1, bloom: 0.42, water: '#8a86a8', wet: 0, rain: false,
+    fogNear: 120, fogFar: 430, env: ['#4a5a8a', '#f0b07a', '#5a4a3c'], envI: 1.05, exposure: 0.95, warm: 1, bloom: 0.42, water: '#8a86a8', wet: 0, rain: false,
   },
   fog: {
     sunEl: 0.72, sunSkyEl: 0.32, sun: '#fff0d6', sunI: 2.5, hemiS: '#b9c8da', hemiG: '#7a7262', hemiI: 1.15, fill: '#a8bcd8', fillI: 0.5,
