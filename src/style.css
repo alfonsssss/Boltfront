@@ -204,3 +204,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .rm .overfull .otitle{animation:none}
 @media (max-height:500px){.overfull .otitle{font-size:4em}.overfull .stats b{font-size:1.8em}}
 .battle-over .hud{opacity:0;transition:opacity .6s}
+
+.reticle{position:absolute;left:50%;top:50%;opacity:0;transition:opacity .1s;pointer-events:none}
+.reticle.show{opacity:1}
+.reticle i{position:absolute;transform:translate(-50%,-50%)}
+.reticle.dot i{width:5px;height:5px;border-radius:50%;background:#ff3b2f;box-shadow:0 0 6px 2px rgba(255,60,40,.7)}
+.reticle.holo i{width:26px;height:26px;border-radius:50%;border:2px solid rgba(90,255,220,.9);box-shadow:0 0 6px rgba(90,255,220,.6),inset 0 0 6px rgba(90,255,220,.4)}
+.reticle.holo i::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(120,255,230,1);box-shadow:0 0 5px rgba(90,255,220,.9)}
+.reticle.iron i{width:3px;height:3px;border-radius:50%;background:rgba(255,220,120,.85);box-shadow:0 0 3px rgba(0,0,0,.8)}
+.scope.dmr i{background:radial-gradient(circle at center,#ff8a1e 0 3px,rgba(255,138,30,.35) 4px,transparent 6px),linear-gradient(#14100c,#14100c) center bottom/6px 38% no-repeat,linear-gradient(#14100c,#14100c) left center/38% 6px no-repeat,linear-gradient(#14100c,#14100c) right center/38% 6px no-repeat,linear-gradient(#14100c,#14100c) center bottom/2px 50% no-repeat,linear-gradient(#14100c,#14100c) center/100% 2px no-repeat;opacity:.95}
+.scope::after{content:"";position:absolute;left:50%;top:50%;width:min(76vh,76vw);height:min(76vh,76vw);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 38% 34%,rgba(160,220,255,.10),transparent 45%),radial-gradient(circle,transparent 62%,rgba(0,0,0,.45) 100%);pointer-events:none}

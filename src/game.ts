@@ -101,7 +101,8 @@ export class Game {
   stats = { kills: 0, deaths: 0, caps: 0, shots: 0, hits: 0 };
   vehicles: Vehicle[] = [];
   nearVehicle: Vehicle | null = null;
-  firstPerson = false;
+  firstPerson = true; // always first person on foot (vehicles use a chase camera)
+  sightType = 'iron'; sightY = 0.15; sightZ = 0.1;
   viewGun: THREE.Group;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
@@ -340,6 +341,7 @@ export class Game {
     this.viewGun.clear();
     const g = buildGun(id, '#8ff8ff', false); g.rotation.y = Math.PI; g.scale.setScalar(0.62); // camera looks down -Z
     this.viewGun.add(g); this.viewGunId = id;
+    const sg = g.userData.sight; this.sightType = sg.type; this.sightY = sg.y * 0.62; this.sightZ = sg.z * 0.62;
     const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(0.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);
   }
 
@@ -809,7 +811,7 @@ export class Game {
 
   updatePlayer(u: Unit, dt: number) {
     if (input.orderPressed) { input.orderPressed = false; this.orderSquad(this.squadOrder === 'follow' ? 'attack' : this.squadOrder === 'attack' ? 'hold' : 'follow'); }
-    if (input.viewPressed) { input.viewPressed = false; this.firstPerson = !this.firstPerson; }
+    input.viewPressed = false;
     if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
     // nearest enterable vehicle
     this.nearVehicle = null;
@@ -1027,8 +1029,14 @@ export class Game {
     if (this.viewGun.visible) {
       const k = this.viewKick * (0.06 + u.prim.kick * 1.2), rl = u.reloadT > 0 ? Math.sin(Math.min(1, 1 - u.reloadT / u.prim.reload) * Math.PI) : 0;
       const bob = Math.sin(u.walk * 0.5) * 0.012 * u.moveAmt;
-      this.viewGun.position.set(0.2 - z * 0.2, -0.19 + z * 0.06 + bob - rl * 0.12, -0.3 + k);
-      this.viewGun.rotation.set(this.viewKick * u.prim.kick * 6 - rl * 0.6, 0, rl * 0.5);
+      // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
+      const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2';
+      const hx = 0.2, hy = -0.19 + bob - rl * 0.12, hz = -0.3 + k;
+      const eye = this.sightType === 'iron' ? 0.24 : scoped ? 0.16 : 0.3;
+      const ax = 0, ay = -this.sightY + bob * 0.2, az = -eye + this.sightZ + k * 0.6;
+      this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
+      this.viewGun.rotation.set((this.viewKick * u.prim.kick * 6) * (1 - a * 0.7) - rl * 0.6, 0, rl * 0.5 + (1 - a) * 0.02);
+      this.viewGun.visible = !(scoped && z > 0.8); // the scope overlay takes over
     }
   }
 }

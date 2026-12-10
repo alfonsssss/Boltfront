@@ -23,7 +23,7 @@ export const CONTROLS_HTML = `
   <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
   <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
-  <div class="row"><kbd>T</kbd> Squad order <kbd>V</kbd> First person <kbd>H</kbd> Help</div>`;
+  <div class="row"><kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
 
 export const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Commander', 'Warlord'];
 export const rankXp = (i: number) => Math.round(400 * i * (1 + i * 0.35));
@@ -49,6 +49,7 @@ export class HUD {
       <div class="feed"></div>
       <div class="toast"><span></span></div>
       <div class="scope"><i></i></div>
+      <div class="reticle"><i></i></div>
       <div class="cross"><i></i><i></i><i></i><i></i></div>
       <div class="hitm"></div>
       <div class="hurt"></div><div class="hdir"><i></i></div>
@@ -112,8 +113,11 @@ export class HUD {
     $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${p.prim.mag}` : ` / ${p.gad.count}`;
     $('.ammo .rk', r).innerHTML = Array.from({ length: p.gad.count }, (_, i) => `<i class="${i < p.rockets ? 'on' : ''}"></i>`).join('');
     }
-    const scoped = p.alive && !veh && p.weapon === 0 && p.prim.id === 'rail' && g.aimZoom > 0.75;
-    $('.scope', r).classList.toggle('show', scoped);
+    const onFoot = p.alive && !veh && p.weapon === 0;
+    const st = g.sightType, ads = onFoot ? g.aimZoom : 0;
+    const scoped = onFoot && (st === 'scope' || st === 'scope2') && ads > 0.8;
+    const sc = $('.scope', r); sc.classList.toggle('show', scoped); sc.classList.toggle('dmr', st === 'scope2');
+    const ret = $('.reticle', r); ret.className = 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
     // capture progress if standing in a point
     let inPt = -1;
     POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
@@ -128,7 +132,7 @@ export class HUD {
     // crosshair spread
     const spread = (p.prim.id === 'scatter' ? 26 : p.prim.id === 'smg' || p.prim.id === 'lmg' ? 11 : p.prim.id === 'rail' || p.prim.id === 'dmr' ? 6 : 8) + p.moveAmt * 8 + g.bloomV * 500 + g.viewKick * 4 - g.aimZoom * 5;
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
-    $('.cross', r).style.display = p.alive && !scoped ? '' : 'none';
+    $('.cross', r).style.display = p.alive && ads < 0.6 ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);
     $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * (this.reduceMotion ? 0.35 : 0.8) + (p.alive && p.hp < 35 ? 0.35 : 0));
     const hd = $<HTMLElement>('.hdir', r); hd.style.opacity = String(g.hurtFlash); hd.style.transform = `translate(-50%,-50%) rotate(${-g.hurtDir}rad)`;
