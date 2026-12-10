@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
+import { buildDecor } from './decor';
 
 // Deterministic value noise so the map is the same every match.
 function hash(x: number, y: number) {
@@ -141,57 +143,168 @@ export function rayHitWorld(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   return best;
 }
 
-const C_SAND = new THREE.Color('#e3b77c');
-const C_GRASS = new THREE.Color('#9aa35a');
-const C_DRY = new THREE.Color('#c99a5b');
-const C_ROCK = new THREE.Color('#b8613d');
-const C_ROCK2 = new THREE.Color('#8f4a35');
-const C_WET = new THREE.Color('#c79560');
+
+/** Terrain heights packed in a texture (for water depth colour). */
+function heightTexture() {
+  if (!grid) buildGrid();
+  const data = new Uint8Array(ROW * ROW);
+  for (let i = 0; i < data.length; i++) data[i] = Math.max(0, Math.min(255, Math.round(((grid![i] + 20) / 60) * 255)));
+  const t = new THREE.DataTexture(data, ROW, ROW, THREE.RedFormat, THREE.UnsignedByteType);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+
+const GLSL_NOISE = `
+  float th21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+  float tn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(th21(i), th21(i + vec2(1,0)), f.x), mix(th21(i + vec2(0,1)), th21(i + vec2(1,1)), f.x), f.y); }
+  float tfbm(vec2 p){ return tn2(p) * 0.55 + tn2(p * 2.1 + 7.3) * 0.3 + tn2(p * 4.3 + 1.7) * 0.15; }
+`;
+
+function terrainMaterial() {
+  const m = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = shared.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uTime;\n' + GLSL_NOISE)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
+        vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
+        float ny = abs(fn.y), h = vWP.y;
+        vec2 xz = vWP.xz;
+        float n = tfbm(xz * 0.045), n2 = tfbm(xz * 0.35);
+        vec3 sand = vec3(0.86, 0.66, 0.44), wet = vec3(0.52, 0.36, 0.26), dry = vec3(0.74, 0.47, 0.27);
+        vec3 grass = vec3(0.50, 0.55, 0.25), grass2 = vec3(0.38, 0.47, 0.21), rock = vec3(0.70, 0.38, 0.25), rock2 = vec3(0.50, 0.27, 0.20);
+        vec3 col = mix(dry, mix(grass, grass2, n2), smoothstep(0.40, 0.56, n + (h < 11.0 ? 0.06 : -0.18)));
+        col = mix(col, mix(dry, rock, 0.35), smoothstep(12.0, 18.0, h + n2 * 2.0) * 0.6);
+        col = mix(col, sand, 1.0 - smoothstep(1.6, 2.8, h + (n2 - 0.5) * 1.0));
+        col = mix(col, wet, 1.0 - smoothstep(0.5, 1.5, h));
+        float rk = 1.0 - smoothstep(0.66, 0.82, ny + (n2 - 0.5) * 0.08);
+        col = mix(col, mix(rock2, rock, n2) * (0.9 + 0.2 * smoothstep(0.0, 1.0, n)), rk);
+        col *= 0.93 + 0.14 * n2;
+        // animated foam line where the island meets the sea
+        float wave = 0.12 * sin(uTime * 1.3 + xz.x * 0.07 + xz.y * 0.05);
+        float foam = 1.0 - smoothstep(0.0, 0.22, abs(h - 0.12 - wave));
+        foam *= 0.55 + 0.45 * tn2(xz * 1.6 + uTime * 0.6);
+        col = mix(col, vec3(1.0, 0.97, 0.92), clamp(foam, 0.0, 1.0) * 0.85);
+        vec4 diffuseColor = vec4(col, opacity);`);
+  };
+  return m;
+}
+
+function waterMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, fog: true, depthWrite: false,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      uTime: { value: 0 }, uH: { value: null }, uSize: { value: SIZE }, uSun: { value: SUN_LIGHT_DIR.clone() }, uSky: { value: new THREE.Color('#9d7bb0') }, uHaze: { value: HAZE.clone() },
+    }]),
+    vertexShader: `
+      uniform float uTime; varying vec3 vWP; varying vec3 vN;
+      #include <fog_pars_vertex>
+      float wv(vec2 p){ return sin(p.x * 0.11 + uTime * 0.9) * 0.18 + sin(p.y * 0.17 - uTime * 1.1) * 0.12 + sin((p.x + p.y) * 0.31 + uTime * 1.7) * 0.06; }
+      void main(){
+        vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
+        float e = 0.6; float h = wv(p.xz);
+        vN = normalize(vec3(wv(p.xz - vec2(e, 0.0)) - wv(p.xz + vec2(e, 0.0)), 2.0 * e, wv(p.xz - vec2(0.0, e)) - wv(p.xz + vec2(0.0, e))));
+        p.y += h; vWP = p;
+        vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime, uSize; uniform sampler2D uH; uniform vec3 uSun, uSky, uHaze; varying vec3 vWP; varying vec3 vN;
+      #include <fog_pars_fragment>
+      ${GLSL_NOISE}
+      void main(){
+        vec2 uv = vWP.xz / uSize + 0.5;
+        float th = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture2D(uH, uv).r * 60.0 - 20.0 : -30.0;
+        float depth = clamp(-th, 0.0, 30.0);
+        vec3 N = normalize(vN + vec3(tn2(vWP.xz * 0.8 + uTime * 0.3) - 0.5, 0.0, tn2(vWP.zx * 0.8 - uTime * 0.25) - 0.5) * 0.25);
+        vec3 V = normalize(cameraPosition - vWP);
+        vec3 shallow = vec3(0.30, 0.78, 0.72), mid = vec3(0.12, 0.45, 0.55), deep = vec3(0.10, 0.24, 0.42);
+        vec3 col = mix(shallow, mid, smoothstep(0.0, 3.5, depth));
+        col = mix(col, deep, smoothstep(4.0, 22.0, depth));
+        float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+        col = mix(col, mix(uSky, uHaze, 0.5), fres * 0.75);
+        vec3 R = reflect(-V, N);
+        float sp = pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 220.0);
+        float glit = step(0.72, tn2(vWP.xz * 3.0 + uTime * 1.5));
+        col += vec3(3.0, 2.2, 1.4) * sp * (0.4 + glit);
+        col += vec3(0.9, 0.55, 0.35) * pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 12.0) * 0.18;
+        float shore = 1.0 - smoothstep(0.0, 0.7, depth);
+        col = mix(col, vec3(0.95, 0.95, 0.9), shore * (0.5 + 0.5 * tn2(vWP.xz * 1.4 + uTime)));
+        float a = mix(0.62, 0.94, smoothstep(0.0, 4.0, depth));
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
+}
+
+let waterMat: THREE.ShaderMaterial | null = null;
 
 export function buildTerrain(scene: THREE.Scene) {
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)));
-  const g2 = geo.toNonIndexed();
-  g2.computeVertexNormals();
-  const p2 = g2.attributes.position as THREE.BufferAttribute;
-  const n2 = g2.attributes.normal as THREE.BufferAttribute;
-  const cols = new Float32Array(p2.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < p2.count; i += 3) {
-    const y = (p2.getY(i) + p2.getY(i + 1) + p2.getY(i + 2)) / 3;
-    const x = (p2.getX(i) + p2.getX(i + 1) + p2.getX(i + 2)) / 3;
-    const z = (p2.getZ(i) + p2.getZ(i + 1) + p2.getZ(i + 2)) / 3;
-    const ny = n2.getY(i);
-    const n = noise(x * 0.08, z * 0.08);
-    if (y < 1.2) c.copy(C_WET);
-    else if (y < 2.6) c.copy(C_SAND);
-    else if (ny < 0.72) c.copy(n > 0.5 ? C_ROCK : C_ROCK2);
-    else if (y > 13) c.copy(C_DRY).lerp(C_ROCK, 0.3);
-    else c.copy(n > 0.45 ? C_GRASS : C_DRY);
-    c.offsetHSL(0, 0, (hash(Math.round(x * 3), Math.round(z * 3)) - 0.5) * 0.04);
-    for (let k = 0; k < 3; k++) { cols[(i + k) * 3] = c.r; cols[(i + k) * 3 + 1] = c.g; cols[(i + k) * 3 + 2] = c.b; }
-  }
-  g2.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const mesh = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, terrainMaterial());
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  // sea
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: '#2b8f9a', transparent: true, opacity: 0.88 }));
-  water.rotation.x = -Math.PI / 2; water.position.y = WATER;
-  scene.add(water);
+  // sea: dense grid near the island for waves, coarse plane beyond
+  waterMat = waterMaterial();
+  waterMat.uniforms.uH.value = heightTexture();
+  waterMat.uniforms.uTime = shared.uTime;
+  const near = new THREE.Mesh(new THREE.PlaneGeometry(SIZE + 260, SIZE + 260, 180, 180), waterMat);
+  near.rotation.x = -Math.PI / 2; near.position.y = WATER;
+  scene.add(near);
+  const ring = new THREE.Mesh(new THREE.RingGeometry((SIZE + 250) * 0.5, 2400, 48, 1), waterMat);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = WATER - 0.05;
+  scene.add(ring);
 
   buildProps(scene);
+}
+
+/** Toggle detail layers for the graphics setting. */
+export function setDetail(scene: THREE.Scene, q: number) {
+  scene.traverse((o) => {
+    if (o.userData.detail === 'grass') o.visible = q > 0;
+    if (o.userData.detail === 'small') o.visible = q > 0;
+    if (o.userData.detail === 'tree') o.castShadow = q > 0;
+  });
+}
+
+function rockMaterial(color: string) {
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSun = { value: SUN_LIGHT_DIR };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWN; varying float vLY; varying vec3 vWP2;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWN = normalize(mat3(modelMatrix) * objectNormal); vLY = position.y; vWP2 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWN; varying float vLY; varying vec3 vWP2; uniform vec3 uSun;\n' + GLSL_NOISE)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
+        vec3 wn = normalize(cross(dFdx(vWP2), dFdy(vWP2)));
+        vec3 c = diffuse;
+        c *= 1.0 + 0.18 * max(dot(wn, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
+        c = mix(c, vec3(0.88, 0.70, 0.50), smoothstep(0.55, 0.85, wn.y + (tn2(vWP2.xz * 2.0) - 0.5) * 0.2) * 0.7);
+        c *= mix(0.55, 1.0, smoothstep(-0.9, 0.3, vLY));
+        vec4 diffuseColor = vec4(c, opacity);`);
+  };
+  return m;
 }
 
 function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 
 function buildProps(scene: THREE.Scene) {
   const r = rng(1234);
-  const rockMat = new THREE.MeshLambertMaterial({ color: '#a2553a', flatShading: true });
-  const rockMat2 = new THREE.MeshLambertMaterial({ color: '#c47a4f', flatShading: true });
+  const rockMat = rockMaterial('#b25d3c');
+  const rockMat2 = rockMaterial('#cf8152');
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
   const tooClose = (x: number, z: number, d: number) =>
     POINTS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + d) || BASES.some((b) => Math.hypot(b.x - x, b.z - z) < 18 + d);
@@ -213,19 +326,15 @@ function buildProps(scene: THREE.Scene) {
     place(-x, -z, sc, sy, rx + 1, ry + 2, mat);
   }
   // spiky desert shrubs (decor only)
-  const shrubGeo = new THREE.ConeGeometry(0.5, 1.4, 5);
-  const shrubMat = new THREE.MeshLambertMaterial({ color: '#6f7f3a', flatShading: true });
-  const shrubs = new THREE.InstancedMesh(shrubGeo, shrubMat, 500);
-  const mtx = new THREE.Matrix4(); const q = new THREE.Quaternion(); let n = 0;
-  for (let i = 0; i < 1400 && n < 500; i++) {
+  // (this loop's random draws are kept exactly so the cover walls below stay where they were)
+  const bushSpots: { x: number; z: number; s: number; ry: number }[] = [];
+  for (let i = 0; i < 1400 && bushSpots.length < 500; i++) {
     const x = (r() * 2 - 1) * MAP, z = (r() * 2 - 1) * MAP;
     const h = height(x, z); if (h < 2.8 || normalAt(x, z).y < 0.85) continue;
     const s = 0.6 + r() * 0.9;
-    q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.4));
-    mtx.compose(new THREE.Vector3(x, h + 0.5 * s, z), q, new THREE.Vector3(s, s, s));
-    shrubs.setMatrixAt(n++, mtx);
+    r(); const ry = r() * 6; r();
+    bushSpots.push({ x, z, s, ry });
   }
-  shrubs.count = n; scene.add(shrubs);
 
   // cover walls around capture points (concrete barriers)
   const wallMat = new THREE.MeshLambertMaterial({ color: '#d9cdb4', flatShading: true });
@@ -253,4 +362,5 @@ function buildProps(scene: THREE.Scene) {
       wall(-x, -z, a + Math.PI);
     }
   }
+  buildDecor(scene, bushSpots);
 }

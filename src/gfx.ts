@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+/** Shared animated uniforms for every custom shader (wind, waves, clouds). */
+export const shared = { uTime: { value: 0 } };
+export type Quality = 0 | 1 | 2; // Low, Medium, High
+
+// One sun direction for both the light and the sky disc (same azimuth, the disc sits lower for the sunset look).
+export const SUN_AZ = new THREE.Vector3(-0.92, 0, 0.4).normalize();
+export const SUN_LIGHT_DIR = new THREE.Vector3(SUN_AZ.x, 0.55, SUN_AZ.z).normalize();
+export const SUN_SKY_DIR = new THREE.Vector3(SUN_AZ.x, 0.1, SUN_AZ.z).normalize();
+export const HAZE = new THREE.Color('#f3a77e');
+
+export function buildSky() {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      uTime: shared.uTime,
+      top: { value: new THREE.Color('#1c2152') }, mid: { value: new THREE.Color('#7a4f8c') }, low: { value: new THREE.Color('#e9827a') }, haze: { value: HAZE.clone() },
+      sun: { value: SUN_SKY_DIR },
+    },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
+    fragmentShader: `
+      uniform vec3 top, mid, low, haze, sun; uniform float uTime; varying vec3 vP;
+      float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
+      float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ s += n2(p) * a; p *= 2.07; a *= 0.5; } return s; }
+      void main(){
+        vec3 d = normalize(vP); float h = d.y;
+        vec3 c = mix(low, mid, smoothstep(0.02, 0.28, h));
+        c = mix(c, top, smoothstep(0.28, 0.85, h));
+        // horizon haze, thicker toward the sun
+        float sd = max(dot(d, sun), 0.0);
+        c = mix(c, haze, (1.0 - smoothstep(-0.02, 0.16, h)) * (0.75 + 0.25 * sd));
+        if (h < 0.0) c = mix(haze, haze * 0.85, smoothstep(0.0, -0.3, h));
+        // stars high up
+        vec2 sp = d.xz / (d.y + 1.0) * 220.0;
+        float st = step(0.996, h21(floor(sp))) * smoothstep(0.35, 0.8, h) * (0.6 + 0.4 * sin(uTime * 2.0 + h21(floor(sp)) * 40.0));
+        c += vec3(st) * 0.9;
+        // cloud bands: three slow layers of stretched noise
+        vec2 q = d.xz / max(d.y + 0.12, 0.05);
+        float cl = 0.0;
+        cl += smoothstep(0.55, 0.85, fbm(q * vec2(0.6, 2.4) + vec2(uTime * 0.004, 0.0))) * 0.7;
+        cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
+        cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
+        cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
+        vec3 cloudCol = mix(vec3(0.55, 0.32, 0.5), vec3(1.0, 0.62, 0.42), pow(sd, 3.0) * 0.8 + 0.2);
+        c = mix(c, cloudCol, clamp(cl, 0.0, 0.85));
+        // sun disc + glow (HDR so it blooms)
+        c += vec3(1.0, 0.55, 0.28) * pow(sd, 6.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(sd, 60.0) * 0.8;
+        c += vec3(4.0, 3.0, 1.9) * smoothstep(0.9993, 0.9997, sd);
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat);
+  sky.renderOrder = -1; sky.frustumCulled = false;
+  return sky;
+}
+
+export function buildLights(scene: THREE.Scene, q: Quality) {
+  const hemi = new THREE.HemisphereLight('#9aa4e6', '#7a5266', 0.95);
+  scene.add(hemi);
+  // cool fill from the side opposite the sun so backlit robots keep their team colours
+  const fill = new THREE.DirectionalLight('#9fb0ff', 0.7);
+  fill.position.set(-SUN_LIGHT_DIR.x, 0.5, -SUN_LIGHT_DIR.z).multiplyScalar(100);
+  scene.add(fill);
+  const sun = new THREE.DirectionalLight('#ffb47c', 3.0);
+  sun.castShadow = true;
+  scene.add(sun); scene.add(sun.target);
+  setShadowQuality(sun, q);
+  return { hemi, sun };
+}
+
+export function setShadowQuality(sun: THREE.DirectionalLight, q: Quality) {
+  const size = q === 2 ? 2048 : 1024;
+  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); (sun.shadow as any).map = null; }
+  const sc = sun.shadow.camera; const r = 40;
+  sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix();
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.045; sun.shadow.radius = 3;
+}
+
+const tmp = new THREE.Vector3();
+/** Keep the tight shadow box centred on the player and snapped to shadow texels (no shimmering). */
+export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
+  const texel = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
+  // snap in light space: project centre onto the light's right/up axes
+  const fwd = tmp.copy(SUN_LIGHT_DIR).negate();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+  const rx = Math.round(center.dot(right) / texel) * texel, uy = Math.round(center.dot(up) / texel) * texel, fz = center.dot(fwd);
+  const c = right.multiplyScalar(rx).add(up.multiplyScalar(uy)).add(fwd.clone().multiplyScalar(fz));
+  sun.target.position.copy(c);
+  sun.position.copy(c).addScaledVector(SUN_LIGHT_DIR, 120);
+}
+
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.32 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig; varying vec2 vUv;
+    void main(){
+      vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb;
+      // gentle grade: warm highlights, cool shadows, a touch more saturation
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 1.1);
+      c += vec3(0.025, 0.008, -0.02) * smoothstep(0.35, 0.9, l) + vec3(-0.012, -0.004, 0.028) * (1.0 - smoothstep(0.05, 0.4, l));
+      vec2 d = vUv - 0.5; c *= 1.0 - uVig * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+      gl_FragColor = vec4(c, t.a);
+    }`,
+};
+
+export interface Post { composer: EffectComposer; bloom: UnrealBloomPass; setSize(w: number, h: number): void }
+export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): Post {
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 1.05);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass(GradeShader));
+  return { composer, bloom, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); } };
+}
+
+/** Make an unlit material glow: HDR colour (above the bloom threshold). */
+export function glowMat(color: THREE.ColorRepresentation, k = 3) {
+  return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), toneMapped: true });
+}

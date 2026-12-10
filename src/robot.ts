@@ -9,7 +9,7 @@ function mat(color: string, emissive = false) {
   let m = mats.get(k);
   if (!m) {
     m = emissive
-      ? new THREE.MeshBasicMaterial({ color })
+      ? new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(3) })
       : new THREE.MeshLambertMaterial({ color, flatShading: true });
     mats.set(k, m);
   }

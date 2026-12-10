@@ -24,7 +24,7 @@ export interface Vehicle {
 }
 
 const mats = new Map<string, THREE.Material>();
-const mat = (c: string, basic = false) => { const k = c + basic; let m = mats.get(k); if (!m) { m = basic ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c, flatShading: true }); mats.set(k, m); } return m; };
+const mat = (c: string, basic = false) => { const k = c + basic; let m = mats.get(k); if (!m) { m = basic ? new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3) }) : new THREE.MeshLambertMaterial({ color: c, flatShading: true }); mats.set(k, m); } return m; };
 
 export function buildVehicle(kind: VKind, team: number) {
   const tc = TEAM_COLORS[team];

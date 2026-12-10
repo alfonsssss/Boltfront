@@ -11,21 +11,23 @@ export class FX {
   booms: { m: THREE.Mesh; t: number; r: number }[] = [];
   smokes: { m: THREE.Mesh; v: THREE.Vector3; t: number; life: number }[] = [];
   tracerGeo = new THREE.BoxGeometry(0.05, 0.05, 1);
-  tracerMat = [new THREE.MeshBasicMaterial({ color: '#b5fbff' }), new THREE.MeshBasicMaterial({ color: '#ffd27a' })];
+  tracerMat = [new THREE.MeshBasicMaterial({ color: new THREE.Color('#b5fbff').multiplyScalar(4) }), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd27a').multiplyScalar(4) })];
   flashGeo = new THREE.OctahedronGeometry(0.22, 0);
-  flashMat = new THREE.MeshBasicMaterial({ color: '#fff3c4' });
+  flashMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3c4').multiplyScalar(6) });
   boomGeo = new THREE.IcosahedronGeometry(1, 1);
   smokeGeo = new THREE.DodecahedronGeometry(1, 0);
-  smokeMat = new THREE.MeshLambertMaterial({ color: '#6b5a52', transparent: true, opacity: 0.6, flatShading: true });
+  smokeMat = new THREE.MeshLambertMaterial({ color: '#9a8478', transparent: true, opacity: 0.5, flatShading: true });
 
+  light = new THREE.PointLight('#ffa64d', 0, 26, 1.6); lightT = 0;
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    scene.add(this.light);
     const N = 600;
     this.sparkPos = new Float32Array(N * 3); this.sparkVel = new Float32Array(N * 3); this.sparkLife = new Float32Array(N); this.sparkCol = new Float32Array(N * 3);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.sparkCol, 3));
-    this.sparks = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.18, vertexColors: true, sizeAttenuation: true }));
+    this.sparks = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.2, vertexColors: true, sizeAttenuation: true, color: new THREE.Color(2.5, 2.5, 2.5) }));
     this.sparks.frustumCulled = false;
     for (let i = 0; i < N; i++) this.sparkPos[i * 3 + 1] = -999;
     scene.add(this.sparks);
@@ -64,10 +66,11 @@ export class FX {
     if (this.debris.length > 500) for (const d of this.debris.splice(0, this.debris.length - 500)) this.scene.remove(d.m);
   }
   explosion(p: THREE.Vector3, r: number) {
-    const m = new THREE.Mesh(this.boomGeo, new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.95 }));
+    const m = new THREE.Mesh(this.boomGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a3c').multiplyScalar(2.2), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.copy(p); this.scene.add(m); this.booms.push({ m, t: 0, r });
+    this.light.position.copy(p).y += 1.5; this.light.intensity = 60 * r; this.lightT = 0.35;
     this.spark(p, 40, new THREE.Color('#ffcf6a'), 16);
-    for (let i = 0; i < 6; i++) this.smoke(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * r, Math.random() * r * 0.5, (Math.random() - 0.5) * r)), 1.2 + Math.random());
+    for (let i = 0; i < 6; i++) this.smoke(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * r, Math.random() * r * 0.5, (Math.random() - 0.5) * r)), 0.8 + Math.random() * 0.6);
   }
   smoke(p: THREE.Vector3, s: number) {
     const m = new THREE.Mesh(this.smokeGeo, this.smokeMat.clone()); m.position.copy(p); m.scale.setScalar(s);
@@ -75,6 +78,7 @@ export class FX {
   }
 
   update(dt: number) {
+    if (this.lightT > 0) { this.lightT -= dt; this.light.intensity *= Math.max(0, 1 - dt * 9); if (this.lightT <= 0) this.light.intensity = 0; }
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const t = this.tracers[i]; t.d += dt * 320;
       if (t.d >= t.len) { this.scene.remove(t.line); this.tracers.splice(i, 1); continue; }
@@ -105,8 +109,8 @@ export class FX {
     }
     for (let i = this.booms.length - 1; i >= 0; i--) {
       const b = this.booms[i]; b.t += dt;
-      const k = b.t / 0.35; b.m.scale.setScalar(b.r * (0.3 + k * 0.9));
-      (b.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.95 * (1 - k));
+      const k = b.t / 0.5; b.m.scale.setScalar(b.r * (0.25 + Math.sqrt(k) * 0.65));
+      (b.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 * (1 - k) * (1 - k));
       if (k >= 1) { this.scene.remove(b.m); (b.m.material as THREE.Material).dispose(); this.booms.splice(i, 1); }
     }
     for (let i = this.smokes.length - 1; i >= 0; i--) {

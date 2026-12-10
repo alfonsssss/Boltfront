@@ -3,7 +3,8 @@ import './style.css';
 import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
-import { buildTerrain, POINTS, BASES } from './terrain';
+import { buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
+import { buildTerrain, setDetail, POINTS, BASES } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts } from './game';
 import { buildNav } from './nav';
 import { HUD, RANKS, rankOf, rankXp } from './ui';
@@ -11,7 +12,7 @@ import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { gfx?: number; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
@@ -33,33 +34,18 @@ async function boot() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, lowEnd ? 1.25 : 1.75));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.95;
+  let quality: Quality = (save.gfx ?? (lowEnd ? 1 : 2)) as Quality;
 
   const scene = new THREE.Scene();
-  const fogCol = new THREE.Color('#f2b48a');
-  scene.fog = new THREE.Fog(fogCol, 60, 330);
-  scene.background = fogCol;
-  // sky dome with a sunset gradient
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color('#3b4f8f') }, mid: { value: new THREE.Color('#d98a8a') }, bot: { value: new THREE.Color('#ffc58a') }, sun: { value: new THREE.Vector3(-0.55, 0.16, 0.82).normalize() } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sun; varying vec3 vP;
-      void main(){ float h = vP.y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.7, h)) : mix(bot, mid, smoothstep(-0.05, 0.12, h));
-      float s = max(dot(vP, sun), 0.0); c += vec3(1.0,0.85,0.6) * pow(s, 280.0) * 1.2 + vec3(1.0,0.6,0.35) * pow(s, 8.0) * 0.35;
-      gl_FragColor = vec4(c, 1.0); }`,
-  }));
+  scene.fog = new THREE.Fog(HAZE.clone(), 120, 430);
+  scene.background = HAZE.clone();
+  const sky = buildSky();
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight('#ffd9b8', '#6a4a5a', 1.25));
-  const sun = new THREE.DirectionalLight('#fff0d8', 2.1);
-  sun.castShadow = true;
-  const sm = lowEnd ? 1024 : 2048;
-  sun.shadow.mapSize.set(sm, sm);
-  const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 220;
-  sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
-  scene.add(sun); scene.add(sun.target);
-  const sunDir = new THREE.Vector3(-0.55, 0.62, 0.55).normalize();
+  const { sun } = buildLights(scene, quality);
 
   buildTerrain(scene);
   buildNav();
@@ -92,7 +78,12 @@ async function boot() {
     { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
     { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
   ];
-  const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+  const gfxHtml = () => `<div class="seg gfx"><span>Graphics</span><div>${['Low', 'Medium', 'High'].map((t, i) => `<button data-q="${i}" class="${quality === i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
+  const bindGfx = () => overlay.querySelectorAll<HTMLElement>('.gfx button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); sfx.click(); quality = +b.dataset.q! as Quality; save.gfx = quality; persist(); applyQuality();
+    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+  }));
+  const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
   const bindSettings = () => {
     overlay.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click();
@@ -140,13 +131,23 @@ async function boot() {
   const applySound = () => setMuted(!save.sound || Platform.muted);
   Platform.onMuteChange(applySound); applySound();
 
+  let post: Post | null = null;
+  const applyQuality = () => {
+    setShadowQuality(sun, quality);
+    renderer.shadowMap.type = quality === 0 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 0 ? 1 : quality === 1 ? 1.25 : 1.75));
+    if (quality > 0 && !post) post = buildPost(renderer, scene, camera, innerWidth, innerHeight);
+    if (post) post.setSize(innerWidth, innerHeight);
+    setDetail(scene, quality);
+  };
   const resize = () => {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false); canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     camera.aspect = w / h; camera.updateProjectionMatrix();
+    post?.setSize(w, h);
     document.documentElement.style.setProperty('--u', Math.min(w / 1280, h / 720) + '');
   };
-  addEventListener('resize', resize); resize();
+  addEventListener('resize', resize); applyQuality(); resize();
 
   // ---------- overlays ----------
   const rankBlock = () => {
@@ -174,7 +175,7 @@ async function boot() {
       ${settingsHtml()}
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
-    bindLoadout(); bindSettings();
+    bindLoadout(); bindSettings(); bindGfx();
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
   };
   const showPause = () => {
@@ -183,12 +184,14 @@ async function boot() {
     show(`<div class="panel pause">
       <h2>PAUSED</h2>
       <label class="opt">Sound <button class="tg snd">${save.sound ? 'ON' : 'OFF'}</button></label>
+      ${gfxHtml()}
       <label class="opt">Mouse sensitivity <input class="sens" type="range" min="0.3" max="2.5" step="0.05" value="${save.sens}"></label>
       <button class="big go">RESUME</button>
       <button class="sec quit">RESTART BATTLE</button>
     </div>`);
     overlay.querySelector('.snd')!.addEventListener('click', (e) => { e.preventDefault(); save.sound = !save.sound; persist(); applySound(); (e.target as HTMLElement).textContent = save.sound ? 'ON' : 'OFF'; });
     overlay.querySelector('.sens')!.addEventListener('input', (e) => { save.sens = +(e.target as HTMLInputElement).value; game.sensitivity = save.sens; persist(); });
+    bindGfx();
     overlay.querySelector('.go')!.addEventListener('click', () => startPlay());
     overlay.querySelector('.quit')!.addEventListener('click', () => { newGame(); startPlay(); });
   };
@@ -288,12 +291,11 @@ async function boot() {
       if (left <= 0.01 && deployT < -6) deploy(); // auto deploy if idle
     }
     game.updateCamera(dt);
-    const p = game.player.pos;
-    sun.position.set(p.x + sunDir.x * 100, p.y + sunDir.y * 100, p.z + sunDir.z * 100);
-    sun.target.position.copy(p);
+    shared.uTime.value += dt;
+    followSun(sun, game.player.alive ? game.player.pos : camera.position);
     sky.position.copy(camera.position);
     hud.update(dt);
-    renderer.render(scene, camera);
+    if (post && quality > 0) post.composer.render(dt); else renderer.render(scene, camera);
   };
   requestAnimationFrame(loop);
 
