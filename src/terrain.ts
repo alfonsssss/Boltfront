@@ -175,7 +175,7 @@ function terrainMaterial() {
         vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
         float ny = abs(fn.y), h = vWP.y;
         vec2 xz = vWP.xz;
-        float n = uLow > 0.5 ? tn2(xz * 0.045) : tfbm(xz * 0.045), n2 = uLow > 0.5 ? tn2(xz * 0.35) : tfbm(xz * 0.35);
+        float n = tfbm(xz * 0.045), n2 = tfbm(xz * 0.35);
         vec3 sand = vec3(0.86, 0.66, 0.44), wet = vec3(0.52, 0.36, 0.26), dry = vec3(0.74, 0.47, 0.27);
         vec3 grass = vec3(0.50, 0.55, 0.25), grass2 = vec3(0.38, 0.47, 0.21), rock = vec3(0.70, 0.38, 0.25), rock2 = vec3(0.50, 0.27, 0.20);
         vec3 col = mix(dry, mix(grass, grass2, n2), smoothstep(0.40, 0.56, n + (h < 11.0 ? 0.06 : -0.18)));
@@ -222,7 +222,7 @@ function waterMaterial() {
         vec2 uv = vWP.xz / uSize + 0.5;
         float th = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture2D(uH, uv).r * 60.0 - 20.0 : -30.0;
         float depth = clamp(-th, 0.0, 30.0);
-        vec3 N = uLow > 0.5 ? vN : normalize(vN + vec3(tn2(vWP.xz * 0.8 + uTime * 0.3) - 0.5, 0.0, tn2(vWP.zx * 0.8 - uTime * 0.25) - 0.5) * 0.25);
+        vec3 N = normalize(vN + vec3(tn2(vWP.xz * 0.8 + uTime * 0.3) - 0.5, 0.0, tn2(vWP.zx * 0.8 - uTime * 0.25) - 0.5) * 0.25);
         vec3 V = normalize(cameraPosition - vWP);
         vec3 shallow = vec3(0.30, 0.78, 0.72), mid = vec3(0.12, 0.45, 0.55), deep = vec3(0.10, 0.24, 0.42);
         vec3 col = mix(shallow, mid, smoothstep(0.0, 3.5, depth));
@@ -231,7 +231,7 @@ function waterMaterial() {
         col = mix(col, mix(uSky, uHaze, 0.5), fres * 0.75);
         vec3 R = reflect(-V, N);
         float sp = pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 220.0);
-        float glit = uLow > 0.5 ? 0.5 : step(0.72, tn2(vWP.xz * 3.0 + uTime * 1.5));
+        float glit = step(0.72, tn2(vWP.xz * 3.0 + uTime * 1.5));
         col += vec3(3.0, 2.2, 1.4) * sp * (0.4 + glit);
         col += vec3(0.9, 0.55, 0.35) * pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 12.0) * 0.18;
         float shore = 1.0 - smoothstep(0.0, 0.7, depth);
@@ -269,15 +269,6 @@ export function buildTerrain(scene: THREE.Scene) {
   scene.add(ring);
 
   buildProps(scene);
-}
-
-/** Toggle detail layers for the graphics setting. */
-export function setDetail(scene: THREE.Scene, q: number) {
-  scene.traverse((o) => {
-    if (o.userData.detail === 'grass') o.visible = q > 0;
-    if (o.userData.detail === 'small') o.visible = q > 0;
-    if (o.userData.detail === 'tree') o.castShadow = q > 0;
-  });
 }
 
 function rockMaterial(color: string) {

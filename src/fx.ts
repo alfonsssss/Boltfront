@@ -152,12 +152,6 @@ export class FX {
   }
 
   dispose() { this.scene.remove(this.root); }
-  setQuality(q: number) {
-    this.partMul = q === 0 ? 0.5 : 1;
-    this.lightsOn = q > 0;
-    for (const l of this.muzzleLights) l.visible = this.lightsOn;
-    this.boomLight.visible = this.lightsOn;
-  }
   setViewport(h: number, fov: number) { const s = h / (2 * Math.tan((fov * Math.PI) / 360)); (this.add.points.material as THREE.ShaderMaterial).uniforms.uScale.value = s; (this.soft.points.material as THREE.ShaderMaterial).uniforms.uScale.value = s; }
   private n(k: number) { return Math.max(1, Math.round(k * this.partMul)); }
 

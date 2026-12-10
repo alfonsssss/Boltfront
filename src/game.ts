@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER } from './terrain';
-import { buildRobot, animateRobot, setGun, setRobotFade, RobotModel, TEAM_COLORS } from './robot';
+import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, RobotModel, TEAM_COLORS } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
@@ -905,7 +905,9 @@ export class Game {
     }
   }
 
+  viewFrustum = new THREE.Frustum(); private projM = new THREE.Matrix4();
   update(dt: number) {
+    this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
     if (this.over) { this.fx.update(dt); return; }
     this.time += dt;
     for (const u of this.units) {
@@ -924,7 +926,11 @@ export class Game {
       m.root.position.copy(u.pos);
       m.root.rotation.y = u.yaw;
       m.kick = Math.max(0, m.kick - dt * 9); m.uni.uFlash.value = Math.max(0, m.uni.uFlash.value - dt * 7);
-      animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time);
+      // skip pose updates for robots outside the view (muzzlePos poses them itself when needed)
+      robotSphere.center.set(u.pos.x, u.pos.y + 1, u.pos.z);
+      const far = !u.isPlayer && robotSphere.center.distanceToSquared(this.camera.position) > 60 * 60;
+      setRobotLod(m, far);
+      if (!far && this.viewFrustum.intersectsSphere(robotSphere)) animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time);
     }
     // vehicles
     for (const v of this.vehicles) {
@@ -1041,5 +1047,6 @@ export class Game {
   }
 }
 
+const robotSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
 export function angDiff(a: number, b: number) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function turn(a: number, b: number, max: number) { const d = angDiff(a, b); return a + Math.max(-max, Math.min(max, d)); }

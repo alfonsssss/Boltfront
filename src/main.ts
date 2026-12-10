@@ -4,7 +4,7 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, setDetail, POINTS, BASES } from './terrain';
+import { buildTerrain, POINTS, BASES } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts } from './game';
 import { buildNav } from './nav';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
@@ -30,15 +30,16 @@ async function boot() {
   document.body.classList.toggle('is-touch', touch);
 
   const canvas = document.getElementById('gl') as HTMLCanvasElement;
-  const lowEnd = touch || (navigator.hardwareConcurrency || 4) <= 4;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowEnd, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lowEnd ? 1.25 : 1.75));
+  // Always full quality. Performance comes from dynamic resolution (renderScale 0.6-1.0), never from switching features off.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  const DPR = Math.min(devicePixelRatio, 1.5); let renderScale = 1;
+  renderer.setPixelRatio(DPR);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
-  let quality: Quality = (save.gfx ?? (lowEnd ? 1 : 2)) as Quality;
+  const quality: Quality = 2; if ('gfx' in save) { delete save.gfx; persist(); }
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(HAZE.clone(), 120, 430);
@@ -69,16 +70,13 @@ async function boot() {
     { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
     { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
   ];
-  const gfxHtml = () => `<div class="seg gfx"><span>Graphics</span><div>${['Low', 'Medium', 'High'].map((t, i) => `<button data-q="${i}" class="${quality === i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
+  const gfxHtml = () => `<div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
   const applyMotion = () => { if (game) game.fx.reduceMotion = !!save.rm; hud.reduceMotion = !!save.rm; document.body.classList.toggle('rm', !!save.rm); };
   const bindRm = () => overlay.querySelectorAll<HTMLElement>('.rm button').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation(); sfx.click(); save.rm = b.dataset.rm === '1'; persist(); applyMotion();
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   }));
-  const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.gfx button').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); sfx.click(); quality = +b.dataset.q! as Quality; save.gfx = quality; persist(); applyQuality();
-    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-  })); };
+  const bindGfx = () => bindRm();
   const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
   const bindSettings = () => {
     overlay.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.addEventListener('click', (e) => {
@@ -115,12 +113,12 @@ async function boot() {
     }
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens;
-    game.fx.setQuality(quality); applyMotion();
+    applyMotion();
     applyLoadout();
     hud.g = game;
   };
   newGame();
-  (window as any).__game = () => game;
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun;
 
   const applySound = () => setMuted(!save.sound || Platform.muted);
   Platform.onMuteChange(applySound); applySound();
@@ -128,13 +126,10 @@ async function boot() {
   let post: Post | null = null;
   const applyQuality = () => {
     setShadowQuality(sun, quality);
-    renderer.shadowMap.type = quality === 0 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 0 ? 1 : quality === 1 ? 1.25 : 1.75));
-    if (quality > 0 && !post) post = buildPost(renderer, scene, camera, innerWidth, innerHeight);
-    if (post) post.setSize(innerWidth, innerHeight);
-    setDetail(scene, quality);
-    game?.fx.setQuality(quality);
-    shared.uLow.value = quality === 0 ? 1 : 0;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(DPR * renderScale);
+    if (!post) post = buildPost(renderer, scene, camera, innerWidth, innerHeight);
+    post.setSize(innerWidth, innerHeight);
   };
   const resize = () => {
     const w = innerWidth, h = innerHeight;
@@ -282,7 +277,7 @@ async function boot() {
   Platform.onAdPause((p) => { if (p) Platform.gameplayStop(); });
 
   // ---------- loop ----------
-  let last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0;
+  let last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0, frameNo = 0;
   const noAuto = location.search.includes('noauto');
   const tmpCam = new THREE.Vector3();
   const loop = (now: number) => {
@@ -308,19 +303,25 @@ async function boot() {
       camera.position.lerp(tmpCam.set(Math.sin(orbitA) * 150, 70, Math.cos(orbitA) * 150), Math.min(1, dt * 1.2));
       camera.lookAt(0, 4, 0);
     }
-    // auto-lower graphics if the frame rate stays under 50 fps for 3 s
-    if (state === 'play' && !noAuto && quality > 0) {
-      fpsEma += ((now - prevNow) / 1000 - fpsEma) * 0.1;
-      slowT = fpsEma > 1 / 50 ? slowT + dt : Math.max(0, slowT - dt * 2);
-      if (slowT > 3) { quality = (quality - 1) as Quality; save.gfx = quality; persist(); applyQuality(); slowT = -4; hud.toast(`GRAPHICS SET TO ${['LOW', 'MEDIUM', 'HIGH'][quality]}`, '', true); }
+    // dynamic resolution: aim for 60 fps by scaling the render resolution (0.6-1.0), at most every 0.5 s, in small steps
+    if (!noAuto) {
+      fpsEma += (Math.min(0.1, (now - prevNow) / 1000) - fpsEma) * 0.08;
+      slowT += dt;
+      if (slowT > 0.5) {
+        slowT = 0;
+        const next = fpsEma > 1 / 55 ? Math.max(0.6, renderScale - 0.05) : fpsEma < 1 / 66 ? Math.min(1, renderScale + 0.05) : renderScale;
+        if (next !== renderScale) { renderScale = next; (window as any).__rs = next; renderer.setPixelRatio(DPR * renderScale); post?.setSize(innerWidth, innerHeight); }
+      }
     }
     prevNow = now;
     game.fx.setViewport(renderer.domElement.height, camera.fov);
     shared.uTime.value += dt;
     followSun(sun, game.player.alive ? game.player.pos : camera.position);
+    // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
+    sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
     sky.position.copy(camera.position);
     hud.update(dt);
-    if (post && quality > 0) post.composer.render(dt); else renderer.render(scene, camera);
+    post!.composer.render(dt);
   };
   requestAnimationFrame(loop);
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildGun } from './guns';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const TEAM_COLORS = ['#19c9d6', '#ff7a1f'];
 export const TEAM_NAMES = ['TIDE CORPS', 'EMBER LEGION'];
@@ -176,4 +177,42 @@ export function setGun(m: RobotModel, id: string) {
   m.gun.add(g); m.gunModel = g; m.gunId = id;
   m.parts.push(g.children[0] as THREE.Mesh);
   m.muzzle.position.copy(g.userData.muzzle).multiplyScalar(1.15).add(g.position);
+}
+
+// ---------- LOD: one merged box mesh for robots far from the camera ----------
+const lodCache = new Map<string, THREE.BufferGeometry>();
+const lodMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const _inv = new THREE.Matrix4(), _rel = new THREE.Matrix4(), _bb = new THREE.Box3(), _sz = new THREE.Vector3(), _c = new THREE.Vector3();
+function lodGeo(m: RobotModel, key: string) {
+  let g = lodCache.get(key); if (g) return g;
+  m.root.updateMatrixWorld(true); _inv.copy(m.root.matrixWorld).invert();
+  const geos: THREE.BufferGeometry[] = [];
+  m.root.traverse((o) => {
+    const me = o as THREE.Mesh; if (!me.isMesh || me.userData.lod || !me.visible) return;
+    if (!me.geometry.boundingBox) me.geometry.computeBoundingBox();
+    _bb.copy(me.geometry.boundingBox!); _bb.getSize(_sz); _bb.getCenter(_c);
+    if (_sz.x * _sz.y * _sz.z < 0.0004) return; // tiny details vanish at range
+    const b = new THREE.BoxGeometry(Math.max(_sz.x, 0.02), Math.max(_sz.y, 0.02), Math.max(_sz.z, 0.02)).toNonIndexed(); b.deleteAttribute('uv');
+    b.translate(_c.x, _c.y, _c.z);
+    _rel.multiplyMatrices(_inv, me.matrixWorld); b.applyMatrix4(_rel);
+    const mat = (Array.isArray(me.material) ? me.material[0] : me.material) as THREE.MeshLambertMaterial;
+    const col = mat.color ? mat.color.clone() : new THREE.Color('#888'); if (col.r > 1 || col.g > 1 || col.b > 1) col.multiplyScalar(1 / Math.max(col.r, col.g, col.b));
+    const n = b.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+    b.setAttribute('color', new THREE.BufferAttribute(a, 3)); geos.push(b);
+  });
+  g = mergeGeometries(geos)!; lodCache.set(key, g); return g;
+}
+/** Show the far LOD (true) or the full animated model (false). */
+export function setRobotLod(m: RobotModel & { lod?: THREE.Mesh; lodKey?: string }, far: boolean) {
+  if (far) {
+    const key = m.team + ':' + m.gunId + ':' + (m.cape ? 'p' : '');
+    if (!m.lod || m.lodKey !== key) {
+      if (m.lod) m.root.remove(m.lod);
+      const vis = m.body.visible; m.body.visible = true; animateRobot(m, 0, 0, 0);
+      const geo = lodGeo(m, key); m.body.visible = vis;
+      m.lod = new THREE.Mesh(geo, lodMat); m.lod.userData.lod = true; m.lod.castShadow = true; m.lodKey = key; m.root.add(m.lod);
+    }
+  }
+  m.body.visible = !far; if (m.lod) m.lod.visible = far;
 }

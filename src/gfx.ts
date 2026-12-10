@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 
 /** Shared animated uniforms for every custom shader (wind, waves, clouds). */
 export const shared = { uTime: { value: 0 }, uLow: { value: 0 } };
@@ -48,12 +48,9 @@ export function buildSky() {
         vec2 q = d.xz / max(d.y + 0.12, 0.05);
         float cl = 0.0;
         if (h > 0.02 && h < 0.75) {
-          if (uLow > 0.5) cl = smoothstep(0.45, 0.8, n2(q * vec2(0.9, 3.4) + vec2(uTime * 0.004, 0.0))) * 0.6; // Low: one cheap layer
-          else {
-            cl += smoothstep(0.55, 0.85, fbm(q * vec2(0.6, 2.4) + vec2(uTime * 0.004, 0.0))) * 0.7;
-            cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
-            cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
-          }
+          cl += smoothstep(0.55, 0.85, fbm(q * vec2(0.6, 2.4) + vec2(uTime * 0.004, 0.0))) * 0.7;
+          cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
+          cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
           cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
         }
         vec3 cloudCol = mix(vec3(0.55, 0.32, 0.5), vec3(1.0, 0.62, 0.42), pow(sd, 3.0) * 0.8 + 0.2);
@@ -108,29 +105,40 @@ export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.32 } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig; varying vec2 vUv;
+  // Tone mapping + sRGB output + grade + edge chromatic aberration + film grain in ONE pass (replaces OutputPass).
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure; varying vec2 vUv;
+    vec3 aces(vec3 x){ x *= uExposure; const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
+    float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main(){
-      vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb;
-      // gentle grade: warm highlights, cool shadows, a touch more saturation
-      float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.1);
-      c += vec3(0.025, 0.008, -0.02) * smoothstep(0.35, 0.9, l) + vec3(-0.012, -0.004, 0.028) * (1.0 - smoothstep(0.05, 0.4, l));
-      vec2 d = vUv - 0.5; c *= 1.0 - uVig * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
-      gl_FragColor = vec4(c, t.a);
+      vec2 d = vUv - 0.5; float r2 = dot(d, d);
+      vec2 off = d * r2 * 0.012 * uCA;
+      vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      c = aces(c);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      // pull pink/magenta out of the mid tones (sunset stays warm gold instead of candy pink)
+      float mag = clamp((c.r + c.b) * 0.5 - c.g, 0.0, 1.0);
+      c = mix(c, vec3(l) * vec3(1.06, 1.0, 0.92), mag * 0.45);
+      c = mix(vec3(l), c, 1.05);
+      // split tone: gold highlights, cool blue shadows
+      c += vec3(0.05, 0.025, -0.03) * smoothstep(0.45, 0.95, l) + vec3(-0.025, 0.0, 0.035) * (1.0 - smoothstep(0.03, 0.35, l));
+      c *= 1.0 - uVig * smoothstep(0.25, 0.85, r2 * 2.2);
+      c = pow(max(c, 0.0), vec3(1.0 / 2.2));
+      c += (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.035 * uGrain;
+      gl_FragColor = vec4(c, 1.0);
     }`,
 };
 
-export interface Post { composer: EffectComposer; bloom: UnrealBloomPass; setSize(w: number, h: number): void }
+export interface Post { composer: EffectComposer; bloom: UnrealBloomPass; grade: ShaderPass; setSize(w: number, h: number): void }
 export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): Post {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 1.05);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  composer.addPass(new ShaderPass(GradeShader));
-  return { composer, bloom, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); } };
+  const grade = new ShaderPass(GradeShader); composer.addPass(grade);
+  const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); // MSAA is off with the composer: FXAA on the final image
+  return { composer, bloom, grade, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (w2 * pr), 1 / (h2 * pr)); } };
 }
 
 /** Make an unlit material glow: HDR colour (above the bloom threshold). */

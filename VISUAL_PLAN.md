@@ -28,3 +28,18 @@ Before shots: `shots/before/` (tools/visual.cjs). After shots: `shots/after/`.
 - **Performance**: Low = no shadows/post/grass/point lights, half particles, DPR 1, cheaper sky/terrain/water shaders. Auto-lowers one quality level if FPS < 50 for 3 s. "Reduce motion" turns off camera shake, flashes and banner slides.
 - **Checks**: tsc + build pass, no console errors in the 7-view screenshot run, tools/weapons.cjs identical before/after, tools/sim.cjs battles end the same way (~5.5–6 min, ~250–300 kills). Real FPS with 4× CPU throttling could not be measured here (only a software GPU; throttling crashes it). Game logic costs ~0.6 ms/frame with 30 robots per team; in software rendering Low is about one frame step slower than before the upgrade (133 vs 117 ms).
 - **Build size**: before 0.59 MB (dist), after 0.69 MB; CrazyGames zip 0.22 MB.
+
+# Kvalitetsrunda 2 (2026-12-10)
+
+Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, arbetsträdet var redan rent så commit-steget blev en tagg).
+
+## Fas 1 – Alltid hög kvalitet
+- Graphics Low/Medium/High borttaget ur meny + paus, auto-sänkningen borttagen, `save.gfx` raderas vid start. `setDetail`, `fx.setQuality` och alla `uLow`-grenar i shaders är borttagna: ingen kod kan längre sänka kvaliteten. lowEnd/touch styr inga grafikfunktioner.
+- Alltid: skuggor (PCFSoft 2048), bloom, gräs/dekor, alla effekter, FXAA-pass (SMAA testades men kostade ~100 ms/bild i SwiftShader mot ~15 ms för FXAA).
+- Dynamisk upplösning: renderScale 0.6–1.0, steg 0.05, max var 0.5 s, mål 55–66 fps, DPR-tak 1.5.
+- Tonmappning + sRGB + gradering i ett och samma pass (OutputPass borttagen) = ett helskärmspass mindre.
+- Robotar > 60 m: LOD = en sammanslagen box-mesh per lag/vapen (draw calls 1195 → 509 per bild). Robotar utanför vyn animeras inte.
+- Skuggkartan täcker bara ~40 m runt spelaren och uppdateras varannan bild.
+- Bloom körs redan i halv upplösning (UnrealBloomPass första mip = w/2). Max 3 dynamiska punktljus (2 mynning + 1 explosion).
+- Avvikelse: sammanslagning av statisk geometri görs i Fas 5 när ön byggs om (126 statiska meshar idag, robotarna var de stora bovarna).
+- Mätning (tools/fps.cjs, SwiftShader, 28 robotar): före Medium 300 ms/bild, efter full kvalitet 300 ms/bild. (SwiftShader är CPU-rendering; siffrorna är bara relativa.)
