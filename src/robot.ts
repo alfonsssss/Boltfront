@@ -1,36 +1,65 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export const TEAM_COLORS = ['#19c9d6', '#ff7a1f'];
 export const TEAM_NAMES = ['TIDE CORPS', 'EMBER LEGION'];
 
-const mats = new Map<string, THREE.Material>();
-function mat(color: string, emissive = false) {
-  const k = color + emissive;
-  let m = mats.get(k);
-  if (!m) {
-    m = emissive
-      ? new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(3) })
-      : new THREE.MeshLambertMaterial({ color, flatShading: true });
-    mats.set(k, m);
-  }
+// Team armour is the dominant colour; light grey/white secondary; mid-grey joints (never near-black).
+const PAL = [
+  { armor: '#2ccfdc', armor2: '#14a3b1', light: '#e6ecef', joint: '#8794a0', glow: '#8ff8ff', rim: '#3cf0ff' },
+  { armor: '#ff7a1f', armor2: '#d4581a', light: '#ece4dc', joint: '#8f8580', glow: '#ffd36b', rim: '#ff8a2e' },
+];
+
+/** Shared per-robot uniforms: hit flash (white) + team rim light. */
+export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color } }
+
+function robotMat(color: string, u: RobotUniforms) {
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFlash = u.uFlash; sh.uniforms.uRim = u.uRim;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform vec3 uRim;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float rimF = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.5);
+        totalEmissiveRadiance += uRim * (rimF * 0.8 + 0.1) * diffuseColor.rgb * 1.6 + uRim * rimF * 0.25 + vec3(uFlash * 1.6);`);
+  };
+  m.customProgramCacheKey = () => 'robotRim';
+  return m;
+}
+const glowMats = new Map<string, THREE.MeshBasicMaterial>();
+function glow(color: string, k = 3) {
+  const key = color + k; let m = glowMats.get(key);
+  if (!m) { m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) }); glowMats.set(key, m); }
   return m;
 }
 
+const rb = (w: number, h: number, d: number, r = 0.04) => new RoundedBoxGeometry(w, h, d, 1, r);
 const G = {
-  torso: new THREE.BoxGeometry(0.78, 0.62, 0.5),
-  chest: new THREE.BoxGeometry(0.62, 0.3, 0.12),
-  pelvis: new THREE.BoxGeometry(0.5, 0.2, 0.36),
-  head: new THREE.BoxGeometry(0.42, 0.32, 0.4),
-  visor: new THREE.BoxGeometry(0.34, 0.09, 0.05),
-  antenna: new THREE.CylinderGeometry(0.02, 0.02, 0.3, 4),
-  shoulder: new THREE.BoxGeometry(0.28, 0.24, 0.34),
-  arm: new THREE.BoxGeometry(0.16, 0.5, 0.16),
-  thigh: new THREE.BoxGeometry(0.2, 0.42, 0.22),
-  shin: new THREE.BoxGeometry(0.18, 0.42, 0.2),
-  foot: new THREE.BoxGeometry(0.24, 0.1, 0.36),
-  gun: new THREE.BoxGeometry(0.12, 0.16, 0.8),
+  torso: rb(0.74, 0.6, 0.48, 0.08),
+  chest: rb(0.6, 0.32, 0.14, 0.05),
+  chestStrip: new THREE.BoxGeometry(0.42, 0.035, 0.02),
+  pelvis: rb(0.5, 0.2, 0.36, 0.05),
+  belt: new THREE.BoxGeometry(0.54, 0.06, 0.4),
+  head: rb(0.42, 0.32, 0.4, 0.07),
+  visor: new THREE.BoxGeometry(0.34, 0.08, 0.05),
+  crest: rb(0.08, 0.1, 0.32, 0.03),
+  antenna: new THREE.CylinderGeometry(0.018, 0.018, 0.34, 4),
+  antTip: new THREE.OctahedronGeometry(0.045, 0),
+  shoulder: rb(0.3, 0.24, 0.36, 0.06),
+  shoulderStrip: new THREE.BoxGeometry(0.02, 0.05, 0.28),
+  arm: rb(0.16, 0.5, 0.16, 0.03),
+  elbow: new THREE.CylinderGeometry(0.1, 0.1, 0.18, 6),
+  thigh: rb(0.2, 0.42, 0.22, 0.04),
+  knee: rb(0.22, 0.14, 0.12, 0.04),
+  kneeJ: new THREE.CylinderGeometry(0.09, 0.09, 0.24, 6),
+  shin: rb(0.19, 0.42, 0.21, 0.04),
+  shinStrip: new THREE.BoxGeometry(0.03, 0.22, 0.02),
+  foot: rb(0.24, 0.1, 0.36, 0.03),
+  gun: rb(0.12, 0.16, 0.8, 0.03),
   barrel: new THREE.CylinderGeometry(0.035, 0.035, 0.35, 6),
-  pack: new THREE.BoxGeometry(0.5, 0.42, 0.22),
+  pack: rb(0.48, 0.42, 0.22, 0.06),
+  packLight: new THREE.BoxGeometry(0.06, 0.2, 0.02),
+  cape: new THREE.BoxGeometry(0.56, 0.75, 0.03).translate(0, -0.375, 0),
 };
 
 export interface RobotModel {
@@ -43,63 +72,99 @@ export interface RobotModel {
   muzzle: THREE.Object3D;
   gun: THREE.Group;
   parts: THREE.Mesh[];
+  uni: RobotUniforms;
+  cape: THREE.Mesh | null;
+  kick: number; // arm recoil 0..1
+  fade: number; // 1 = fully visible
+  mats: THREE.MeshLambertMaterial[];
 }
 
-export function buildRobot(team: number): RobotModel {
-  const tc = TEAM_COLORS[team];
-  const dark = mat(team === 0 ? '#5d6b78' : '#2e2a2c');
-  const mid = mat(team === 0 ? '#d7e0e4' : '#4a4446');
-  const accent = mat(tc);
-  const glow = mat(team === 0 ? '#9ff9ff' : '#ffd36b', true);
+export function buildRobot(team: number, isPlayer = false): RobotModel {
+  const P = PAL[team];
+  const uni: RobotUniforms = { uFlash: { value: 0 }, uRim: { value: new THREE.Color(P.rim) } };
+  const armor = robotMat(P.armor, uni), armor2 = robotMat(P.armor2, uni), light = robotMat(P.light, uni), joint = robotMat(P.joint, uni);
+  const mats = [armor, armor2, light, joint];
+  const gl = glow(P.glow), glowStrong = glow(isPlayer ? '#ffffff' : P.glow, isPlayer ? 4 : 3);
   const parts: THREE.Mesh[] = [];
-  const box = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) => {
-    const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = true; parent.add(me); parts.push(me); return me;
+  const box = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number, shadow = true) => {
+    const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = shadow; parent.add(me); parts.push(me); return me;
   };
   const root = new THREE.Group();
   const body = new THREE.Group(); body.position.y = 0.92; root.add(body);
-  box(G.pelvis, dark, body, 0, 0, 0);
+  box(G.pelvis, joint, body, 0, 0, 0);
+  box(G.belt, armor2, body, 0, 0.08, 0, false);
   const torso = new THREE.Group(); torso.position.y = 0.42; body.add(torso);
-  box(G.torso, mid, torso, 0, 0, 0);
-  box(G.chest, accent, torso, 0, 0.06, 0.28);
-  box(G.pack, accent, torso, 0, 0.02, -0.34);
+  box(G.torso, armor, torso, 0, 0, 0);
+  box(G.chest, light, torso, 0, 0.06, 0.27);
+  box(G.chestStrip, gl, torso, 0, -0.06, 0.345, false);
+  box(G.pack, armor2, torso, 0, 0.02, -0.33);
+  box(G.packLight, gl, torso, -0.12, 0.02, -0.45, false);
+  box(G.packLight, gl, torso, 0.12, 0.02, -0.45, false);
   const head = new THREE.Group(); head.position.y = 0.5; torso.add(head);
-  box(G.head, dark, head, 0, 0, 0);
-  box(G.visor, glow, head, 0, 0.02, 0.21);
-  box(G.antenna, accent, head, 0.14, 0.28, -0.08);
+  box(G.head, light, head, 0, 0, 0);
+  box(G.crest, armor, head, 0, 0.19, -0.02);
+  box(G.visor, gl, head, 0, 0.02, 0.2, false);
+  box(G.antenna, joint, head, 0.14, 0.3, -0.08, false);
+  box(G.antTip, glowStrong, head, 0.14, 0.48, -0.08, false);
+  let cape: THREE.Mesh | null = null;
+  if (isPlayer) {
+    // the player's own robot: a second bright antenna and a short team cape
+    box(G.antenna, joint, head, -0.14, 0.3, -0.08, false);
+    box(G.antTip, glowStrong, head, -0.14, 0.48, -0.08, false);
+    cape = box(G.cape, armor2, torso, 0, 0.24, -0.46);
+  }
   const mkArm = (s: number) => {
     const a = new THREE.Group(); a.position.set(0.5 * s, 0.18, 0); torso.add(a);
-    box(G.shoulder, accent, a, 0.02 * s, 0.04, 0);
-    box(G.arm, mid, a, 0, -0.3, 0);
+    box(G.shoulder, armor, a, 0.03 * s, 0.05, 0);
+    box(G.shoulderStrip, gl, a, 0.185 * s, 0.05, 0, false);
+    box(G.arm, light, a, 0, -0.3, 0);
+    const el = box(G.elbow, joint, a, 0, -0.5, 0, false); el.rotation.z = Math.PI / 2;
     return a;
   };
   const armL = mkArm(-1), armR = mkArm(1);
   // rifle held forward in the right arm
   const gun = new THREE.Group(); gun.position.set(0, -0.52, 0.1); gun.rotation.x = Math.PI / 2; armR.add(gun);
-  box(G.gun, dark, gun, 0, 0, 0.1);
-  const brl = box(G.barrel, mid, gun, 0, 0.02, 0.62); brl.rotation.x = Math.PI / 2;
+  box(G.gun, joint, gun, 0, 0, 0.1);
+  const brl = box(G.barrel, light, gun, 0, 0.02, 0.62); brl.rotation.x = Math.PI / 2;
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, 0.8); gun.add(muzzle);
   armR.rotation.x = -1.5; armL.rotation.x = -1.2; armL.rotation.z = 0.5;
   const mkLeg = (s: number) => {
     const l = new THREE.Group(); l.position.set(0.16 * s, -0.08, 0); body.add(l);
-    box(G.thigh, mid, l, 0, -0.22, 0);
+    box(G.thigh, armor, l, 0, -0.22, 0);
     const k = new THREE.Group(); k.position.y = -0.44; l.add(k);
-    box(G.shin, dark, k, 0, -0.2, 0);
-    box(G.foot, accent, k, 0, -0.4, 0.05);
+    const kj = box(G.kneeJ, joint, k, 0, 0, 0, false); kj.rotation.z = Math.PI / 2;
+    box(G.knee, light, k, 0, 0.0, 0.1, false);
+    box(G.shin, armor2, k, 0, -0.2, 0);
+    box(G.shinStrip, gl, k, 0.0, -0.2, 0.11, false);
+    box(G.foot, light, k, 0, -0.4, 0.05);
     return [l, k] as const;
   };
   const [legL, kneeL] = mkLeg(-1), [legR, kneeR] = mkLeg(1);
-  return { root, body, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts };
+  return { root, body, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts, uni, cape, kick: 0, fade: 1, mats };
 }
 
-/** Walk cycle + aim pitch. phase in radians, amount 0..1 */
-export function animateRobot(m: RobotModel, phase: number, amount: number, pitch: number) {
+/** Walk cycle + aim pitch + recoil kick. phase in radians, amount 0..1 */
+export function animateRobot(m: RobotModel, phase: number, amount: number, pitch: number, time = 0) {
   const s = Math.sin(phase) * 0.7 * amount;
   m.legL.rotation.x = s; m.legR.rotation.x = -s;
   m.kneeL.rotation.x = Math.max(0, -Math.cos(phase)) * 0.9 * amount;
   m.kneeR.rotation.x = Math.max(0, Math.cos(phase)) * 0.9 * amount;
   m.body.position.y = 0.92 + Math.abs(Math.cos(phase)) * 0.06 * amount;
-  m.armR.rotation.x = -1.5 - pitch; m.armL.rotation.x = -1.2 - pitch;
+  m.body.rotation.z = Math.sin(phase) * 0.045 * amount; // weight shift in the gait
+  m.body.rotation.y = Math.sin(phase) * 0.06 * amount;
+  const k = m.kick;
+  m.armR.rotation.x = -1.5 - pitch + k * 0.28; m.armL.rotation.x = -1.2 - pitch + k * 0.18;
+  m.gun.position.z = 0.1 - k * 0.08;
   m.head.rotation.x = -pitch * 0.6;
+  if (m.cape) m.cape.rotation.x = 0.12 + amount * 0.35 + Math.sin(time * 6 + phase) * 0.06;
+}
+
+/** Fade a robot (camera too close). Switches its materials to transparent only while needed. */
+export function setRobotFade(m: RobotModel, f: number) {
+  if (Math.abs(f - m.fade) < 0.01) return;
+  m.fade = f;
+  for (const mat of m.mats) { const t = f < 0.99; if (mat.transparent !== t) { mat.transparent = t; mat.depthWrite = !t; mat.needsUpdate = true; } mat.opacity = f; }
+  m.root.visible = f > 0.05;
 }
 
 /** Stretch the held gun to suggest the weapon type (long rail, stubby scatter, short SMG). */

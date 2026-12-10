@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 /** Shared animated uniforms for every custom shader (wind, waves, clouds). */
-export const shared = { uTime: { value: 0 } };
+export const shared = { uTime: { value: 0 }, uLow: { value: 0 } };
 export type Quality = 0 | 1 | 2; // Low, Medium, High
 
 // One sun direction for both the light and the sky disc (same azimuth, the disc sits lower for the sunset look).
@@ -19,13 +19,13 @@ export function buildSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
-      uTime: shared.uTime,
+      uTime: shared.uTime, uLow: shared.uLow,
       top: { value: new THREE.Color('#1c2152') }, mid: { value: new THREE.Color('#7a4f8c') }, low: { value: new THREE.Color('#e9827a') }, haze: { value: HAZE.clone() },
       sun: { value: SUN_SKY_DIR },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
     fragmentShader: `
-      uniform vec3 top, mid, low, haze, sun; uniform float uTime; varying vec3 vP;
+      uniform vec3 top, mid, low, haze, sun; uniform float uTime, uLow; varying vec3 vP;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
@@ -39,16 +39,23 @@ export function buildSky() {
         c = mix(c, haze, (1.0 - smoothstep(-0.02, 0.16, h)) * (0.75 + 0.25 * sd));
         if (h < 0.0) c = mix(haze, haze * 0.85, smoothstep(0.0, -0.3, h));
         // stars high up
-        vec2 sp = d.xz / (d.y + 1.0) * 220.0;
-        float st = step(0.996, h21(floor(sp))) * smoothstep(0.35, 0.8, h) * (0.6 + 0.4 * sin(uTime * 2.0 + h21(floor(sp)) * 40.0));
-        c += vec3(st) * 0.9;
+        if (h > 0.35) {
+          vec2 sp = d.xz / (d.y + 1.0) * 220.0;
+          float st = step(0.996, h21(floor(sp))) * smoothstep(0.35, 0.8, h) * (0.6 + 0.4 * sin(uTime * 2.0 + h21(floor(sp)) * 40.0));
+          c += vec3(st) * 0.9;
+        }
         // cloud bands: three slow layers of stretched noise
         vec2 q = d.xz / max(d.y + 0.12, 0.05);
         float cl = 0.0;
-        cl += smoothstep(0.55, 0.85, fbm(q * vec2(0.6, 2.4) + vec2(uTime * 0.004, 0.0))) * 0.7;
-        cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
-        cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
-        cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
+        if (h > 0.02 && h < 0.75) {
+          if (uLow > 0.5) cl = smoothstep(0.45, 0.8, n2(q * vec2(0.9, 3.4) + vec2(uTime * 0.004, 0.0))) * 0.6; // Low: one cheap layer
+          else {
+            cl += smoothstep(0.55, 0.85, fbm(q * vec2(0.6, 2.4) + vec2(uTime * 0.004, 0.0))) * 0.7;
+            cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
+            cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
+          }
+          cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
+        }
         vec3 cloudCol = mix(vec3(0.55, 0.32, 0.5), vec3(1.0, 0.62, 0.42), pow(sd, 3.0) * 0.8 + 0.2);
         c = mix(c, cloudCol, clamp(cl, 0.0, 0.85));
         // sun disc + glow (HDR so it blooms)

@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
 import { buildDecor } from './decor';
@@ -164,17 +165,17 @@ const GLSL_NOISE = `
 function terrainMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = shared.uTime;
+    sh.uniforms.uTime = shared.uTime; sh.uniforms.uLow = shared.uLow;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uTime;\n' + GLSL_NOISE)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uTime, uLow;\n' + GLSL_NOISE)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
         vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
         float ny = abs(fn.y), h = vWP.y;
         vec2 xz = vWP.xz;
-        float n = tfbm(xz * 0.045), n2 = tfbm(xz * 0.35);
+        float n = uLow > 0.5 ? tn2(xz * 0.045) : tfbm(xz * 0.045), n2 = uLow > 0.5 ? tn2(xz * 0.35) : tfbm(xz * 0.35);
         vec3 sand = vec3(0.86, 0.66, 0.44), wet = vec3(0.52, 0.36, 0.26), dry = vec3(0.74, 0.47, 0.27);
         vec3 grass = vec3(0.50, 0.55, 0.25), grass2 = vec3(0.38, 0.47, 0.21), rock = vec3(0.70, 0.38, 0.25), rock2 = vec3(0.50, 0.27, 0.20);
         vec3 col = mix(dry, mix(grass, grass2, n2), smoothstep(0.40, 0.56, n + (h < 11.0 ? 0.06 : -0.18)));
@@ -198,7 +199,7 @@ function waterMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, fog: true, depthWrite: false,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 }, uH: { value: null }, uSize: { value: SIZE }, uSun: { value: SUN_LIGHT_DIR.clone() }, uSky: { value: new THREE.Color('#9d7bb0') }, uHaze: { value: HAZE.clone() },
+      uTime: { value: 0 }, uLow: shared.uLow, uH: { value: null }, uSize: { value: SIZE }, uSun: { value: SUN_LIGHT_DIR.clone() }, uSky: { value: new THREE.Color('#9d7bb0') }, uHaze: { value: HAZE.clone() },
     }]),
     vertexShader: `
       uniform float uTime; varying vec3 vWP; varying vec3 vN;
@@ -214,14 +215,14 @@ function waterMaterial() {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime, uSize; uniform sampler2D uH; uniform vec3 uSun, uSky, uHaze; varying vec3 vWP; varying vec3 vN;
+      uniform float uTime, uSize, uLow; uniform sampler2D uH; uniform vec3 uSun, uSky, uHaze; varying vec3 vWP; varying vec3 vN;
       #include <fog_pars_fragment>
       ${GLSL_NOISE}
       void main(){
         vec2 uv = vWP.xz / uSize + 0.5;
         float th = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture2D(uH, uv).r * 60.0 - 20.0 : -30.0;
         float depth = clamp(-th, 0.0, 30.0);
-        vec3 N = normalize(vN + vec3(tn2(vWP.xz * 0.8 + uTime * 0.3) - 0.5, 0.0, tn2(vWP.zx * 0.8 - uTime * 0.25) - 0.5) * 0.25);
+        vec3 N = uLow > 0.5 ? vN : normalize(vN + vec3(tn2(vWP.xz * 0.8 + uTime * 0.3) - 0.5, 0.0, tn2(vWP.zx * 0.8 - uTime * 0.25) - 0.5) * 0.25);
         vec3 V = normalize(cameraPosition - vWP);
         vec3 shallow = vec3(0.30, 0.78, 0.72), mid = vec3(0.12, 0.45, 0.55), deep = vec3(0.10, 0.24, 0.42);
         vec3 col = mix(shallow, mid, smoothstep(0.0, 3.5, depth));
@@ -230,7 +231,7 @@ function waterMaterial() {
         col = mix(col, mix(uSky, uHaze, 0.5), fres * 0.75);
         vec3 R = reflect(-V, N);
         float sp = pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 220.0);
-        float glit = step(0.72, tn2(vWP.xz * 3.0 + uTime * 1.5));
+        float glit = uLow > 0.5 ? 0.5 : step(0.72, tn2(vWP.xz * 3.0 + uTime * 1.5));
         col += vec3(3.0, 2.2, 1.4) * sp * (0.4 + glit);
         col += vec3(0.9, 0.55, 0.35) * pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 12.0) * 0.18;
         float shore = 1.0 - smoothstep(0.0, 0.7, depth);
@@ -338,13 +339,31 @@ function buildProps(scene: THREE.Scene) {
 
   // cover walls around capture points (concrete barriers)
   const wallMat = new THREE.MeshLambertMaterial({ color: '#d9cdb4', flatShading: true });
-  const stripe = new THREE.MeshLambertMaterial({ color: '#3a3f4a' });
+  // yellow/black hazard band (procedural diagonal stripes)
+  const stripe = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  stripe.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'float st = step(0.5, fract((vLP.x + vLP.y + vLP.z * 0.3) * 2.2)); vec4 diffuseColor = vec4(mix(vec3(0.95, 0.72, 0.12), vec3(0.12, 0.11, 0.12), st), opacity);');
+  };
+  const wallG = new THREE.BoxGeometry(3.2, 1.3, 0.8), bandG = new THREE.BoxGeometry(3.22, 0.22, 0.82);
+  const bagG = new THREE.CapsuleGeometry(0.17, 0.42, 2, 6).rotateZ(Math.PI / 2), bagMat = new THREE.MeshLambertMaterial({ color: '#b39b74', flatShading: true });
+  const bagParts: THREE.BufferGeometry[] = [];
+  for (const e of [-1, 1]) for (const zz of [-0.6, 0.6]) {
+    bagParts.push(bagG.clone().translate(e * 1.15, 0.17, zz), bagG.clone().translate(e * 0.62, 0.17, zz * 1.02));
+    bagParts.push(bagG.clone().rotateY(0.2 * e).translate(e * 0.9, 0.46, zz * 1.01));
+  }
+  const bagsG = mergeGeometries(bagParts)!;
+  const crateG = new THREE.BoxGeometry(0.7, 0.7, 0.7), crateMat = new THREE.MeshLambertMaterial({ color: '#7a6a52', flatShading: true });
   const wall = (x: number, z: number, a: number) => {
     const h = height(x, z);
     const g = new THREE.Group();
-    const w = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.3, 0.8), wallMat);
+    const w = new THREE.Mesh(wallG, wallMat);
     w.position.y = 0.65; w.castShadow = true; w.receiveShadow = true; g.add(w);
-    const s = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.18, 0.82), stripe); s.position.y = 1.0; g.add(s);
+    const s = new THREE.Mesh(bandG, stripe); s.position.y = 1.0; g.add(s);
+    // sandbags stacked against the wall ends + a supply crate (decoration only, inside the cover footprint)
+    const bags = new THREE.Mesh(bagsG, bagMat); bags.castShadow = true; g.add(bags);
+    if ((Math.round(x * 7 + z * 3) & 1) === 0) { const c = new THREE.Mesh(crateG, crateMat); c.position.set(0.7, 0.35, -0.72); c.rotation.y = 0.3; c.castShadow = true; g.add(c); }
     g.position.set(x, h, z); g.rotation.y = a + Math.PI / 2;
     scene.add(g);
     const ux = Math.cos(a + Math.PI / 2), uz = -Math.sin(a + Math.PI / 2);

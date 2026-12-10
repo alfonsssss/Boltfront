@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { height, normalAt, obstacles, MAP, WATER } from './terrain';
 import { TEAM_COLORS } from './robot';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export type VKind = 'buggy' | 'tank';
 export interface VSpec {
@@ -21,52 +22,89 @@ export interface Vehicle {
   pos: THREE.Vector3; yaw: number; speed: number; vy: number; tYaw: number; tPitch: number;
   hp: number; alive: boolean; respawnT: number; driver: any | null; claimedBy: any | null;
   fireT: number; mag: number; reloadT: number; parts: THREE.Mesh[]; smokeT: number; quat: THREE.Quaternion; idleT: number;
+  exhaust: THREE.Object3D; track: { value: number };
 }
 
 const mats = new Map<string, THREE.Material>();
-const mat = (c: string, basic = false) => { const k = c + basic; let m = mats.get(k); if (!m) { m = basic ? new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3) }) : new THREE.MeshLambertMaterial({ color: c, flatShading: true }); mats.set(k, m); } return m; };
+const mat = (c: string, basic = false, k = 3) => { const key = c + basic + k; let m = mats.get(key); if (!m) { m = basic ? new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) }) : new THREE.MeshLambertMaterial({ color: c, flatShading: true }); mats.set(key, m); } return m; };
+const geoCache = new Map<string, THREE.BufferGeometry>();
+/** chamfered box (cached per size) */
+const cb = (w: number, h: number, d: number, r = 0.08) => { const k = [w, h, d, r].join(); let g = geoCache.get(k); if (!g) { g = new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.2, h / 2.2, d / 2.2)); geoCache.set(k, g); } return g; };
+/** tank track: scrolling tread stripes, offset per vehicle */
+function trackMat(u: { value: number }) {
+  const m = new THREE.MeshLambertMaterial({ color: '#4a4542', flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTrack = u;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTP; uniform float uTrack;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'float tr = step(0.5, fract((vTP.z + vTP.y) * 3.0 - uTrack)); vec4 diffuseColor = vec4(diffuse * (0.7 + 0.45 * tr), opacity);');
+  };
+  m.customProgramCacheKey = () => 'track';
+  return m;
+}
 
 export function buildVehicle(kind: VKind, team: number) {
   const tc = TEAM_COLORS[team];
-  const body = mat(team === 0 ? '#d7e0e4' : '#4a4446'), dark = mat(team === 0 ? '#3d4650' : '#2a2627'), acc = mat(tc), glow = mat(team === 0 ? '#9ff9ff' : '#ffd36b', true);
+  const body = mat(team === 0 ? '#dfe6ea' : '#ece4dc'), dark = mat('#5d6670'), acc = mat(tc), acc2 = mat(team === 0 ? '#0f8f9e' : '#d4581a');
+  const glow = mat(team === 0 ? '#9ff9ff' : '#ffd36b', true), lamp = mat('#fff4d6', true, 5), tail = mat('#ff3b2a', true, 3);
   const root = new THREE.Group(); const parts: THREE.Mesh[] = []; const wheels: THREE.Object3D[] = [];
-  const box = (w: number, h: number, d: number, m: THREE.Material, p: THREE.Object3D, x: number, y: number, z: number) => {
-    const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; p.add(me); parts.push(me); return me;
+  const box = (w: number, h: number, d: number, m: THREE.Material, p: THREE.Object3D, x: number, y: number, z: number, r = 0.08, shadow = true) => {
+    const me = new THREE.Mesh(cb(w, h, d, r), m); me.position.set(x, y, z); me.castShadow = shadow; me.receiveShadow = true; p.add(me); parts.push(me); return me;
   };
-  const turret = new THREE.Group(); const barrel = new THREE.Group(); const muzzle = new THREE.Object3D();
+  const flat = (w: number, h: number, d: number, m: THREE.Material, p: THREE.Object3D, x: number, y: number, z: number) => {
+    const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); p.add(me); parts.push(me); return me;
+  };
+  const turret = new THREE.Group(); const barrel = new THREE.Group(); const muzzle = new THREE.Object3D(); const exhaust = new THREE.Object3D();
+  const track = { value: 0 };
   if (kind === 'buggy') {
-    box(1.9, 0.35, 3.4, body, root, 0, 0.75, 0);
-    box(1.7, 0.3, 1.0, acc, root, 0, 0.98, 1.2);
-    box(1.6, 0.25, 0.9, dark, root, 0, 0.95, -1.35);
+    box(1.9, 0.35, 3.4, body, root, 0, 0.75, 0, 0.12);
+    box(1.75, 0.32, 1.1, acc, root, 0, 0.99, 1.15, 0.1);          // hood
+    box(1.6, 0.25, 0.9, acc2, root, 0, 0.95, -1.35, 0.08);       // rear deck
+    box(0.4, 0.18, 2.6, acc, root, -0.98, 0.72, 0, 0.06); box(0.4, 0.18, 2.6, acc, root, 0.98, 0.72, 0, 0.06); // side skirts
     // roll cage
-    for (const sx of [-0.75, 0.75]) { box(0.1, 1.0, 0.1, dark, root, sx, 1.4, -0.2); box(0.1, 0.1, 1.4, dark, root, sx, 1.9, -0.6); }
-    box(1.6, 0.1, 0.1, dark, root, 0, 1.9, -0.2);
-    box(1.2, 0.08, 0.06, glow, root, 0, 0.82, 1.71);
+    for (const sx of [-0.75, 0.75]) { box(0.1, 1.0, 0.1, dark, root, sx, 1.4, -0.2, 0.03); box(0.1, 0.1, 1.4, dark, root, sx, 1.9, -0.6, 0.03); }
+    box(1.6, 0.1, 0.1, dark, root, 0, 1.9, -0.2, 0.03);
+    flat(1.2, 0.08, 0.06, glow, root, 0, 0.82, 1.71);               // light bar
+    flat(0.26, 0.14, 0.05, lamp, root, -0.6, 1.0, 1.72); flat(0.26, 0.14, 0.05, lamp, root, 0.6, 1.0, 1.72); // headlights
+    flat(0.2, 0.1, 0.05, tail, root, -0.7, 0.85, -1.72); flat(0.2, 0.1, 0.05, tail, root, 0.7, 0.85, -1.72);
+    exhaust.position.set(0.6, 0.7, -1.8); root.add(exhaust);
     const wg = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 10); wg.rotateZ(Math.PI / 2);
+    const hub = new THREE.BoxGeometry(0.37, 0.5, 0.12);
     for (const [x, z] of [[-1.0, 1.2], [1.0, 1.2], [-1.0, -1.2], [1.0, -1.2]]) {
       const w = new THREE.Mesh(wg, dark); w.position.set(x, 0.45, z); w.castShadow = true; root.add(w); parts.push(w); wheels.push(w);
+      const hb = new THREE.Mesh(hub, body); w.add(hb); // spokes make the spin visible
     }
     turret.position.set(0, 2.0, -0.6); root.add(turret);
-    box(0.5, 0.3, 0.5, dark, turret, 0, 0.1, 0);
+    box(0.5, 0.3, 0.5, dark, turret, 0, 0.1, 0, 0.06);
     barrel.position.set(0, 0.15, 0.1); turret.add(barrel);
-    box(0.16, 0.16, 1.2, acc, barrel, 0, 0, 0.55);
+    box(0.16, 0.16, 1.2, acc, barrel, 0, 0, 0.55, 0.04);
     muzzle.position.set(0, 0, 1.2); barrel.add(muzzle);
   } else {
-    box(3.0, 0.9, 4.8, body, root, 0, 0.95, 0);
-    box(2.6, 0.3, 4.2, acc, root, 0, 1.5, 0);
+    box(3.0, 0.9, 4.8, body, root, 0, 0.95, 0, 0.2);
+    box(2.6, 0.3, 4.2, acc, root, 0, 1.5, 0, 0.1);
+    box(2.2, 0.35, 0.6, acc2, root, 0, 1.2, 2.35, 0.1);             // front glacis
+    flat(0.3, 0.16, 0.05, lamp, root, -1.0, 1.15, 2.42); flat(0.3, 0.16, 0.05, lamp, root, 1.0, 1.15, 2.42);
+    flat(2.4, 0.06, 0.05, glow, root, 0, 1.66, 2.1);
+    flat(0.3, 0.12, 0.05, tail, root, -1.1, 1.1, -2.42); flat(0.3, 0.12, 0.05, tail, root, 1.1, 1.1, -2.42);
+    exhaust.position.set(-1.0, 1.5, -2.4); root.add(exhaust);
+    const tm = trackMat(track);
+    const rw = new THREE.CylinderGeometry(0.28, 0.28, 0.74, 8); rw.rotateZ(Math.PI / 2);
     for (const sx of [-1.55, 1.55]) {
-      box(0.7, 0.9, 5.2, dark, root, sx, 0.5, 0);
-      for (let i = 0; i < 4; i++) { const w = box(0.72, 0.5, 0.5, mat('#55504a'), root, sx, 0.35, -1.8 + i * 1.2); wheels.push(w); }
+      const t = new THREE.Mesh(cb(0.7, 0.9, 5.2, 0.3), tm); t.position.set(sx, 0.5, 0); t.castShadow = true; t.receiveShadow = true; root.add(t); parts.push(t);
+      box(0.78, 0.12, 5.0, acc2, root, sx, 1.0, 0, 0.05);           // fender
+      for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(rw, mat('#6b6560')); w.position.set(sx * 1.01, 0.38, -1.8 + i * 1.2); root.add(w); parts.push(w); wheels.push(w); }
     }
     turret.position.set(0, 1.65, -0.3); root.add(turret);
-    box(2.0, 0.75, 2.2, body, turret, 0, 0.38, 0);
-    box(1.0, 0.1, 0.06, glow, turret, 0, 0.55, 1.11);
-    box(0.5, 0.3, 0.5, acc, turret, 0.6, 0.85, -0.5);
+    box(2.0, 0.75, 2.2, body, turret, 0, 0.38, 0, 0.18);
+    box(1.6, 0.18, 1.6, acc, turret, 0, 0.82, -0.1, 0.06);
+    flat(1.0, 0.1, 0.06, glow, turret, 0, 0.55, 1.11);
+    box(0.5, 0.3, 0.5, acc2, turret, 0.6, 0.98, -0.5, 0.06);
     barrel.position.set(0, 0.4, 1.0); turret.add(barrel);
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.8, 8), dark); b.rotation.x = Math.PI / 2; b.position.z = 1.4; b.castShadow = true; barrel.add(b); parts.push(b);
-    muzzle.position.set(0, 0, 2.85); barrel.add(muzzle);
+    const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.4, 8), dark); brake.rotation.x = Math.PI / 2; brake.position.z = 2.7; barrel.add(brake); parts.push(brake);
+    muzzle.position.set(0, 0, 2.95); barrel.add(muzzle);
   }
-  return { root, turret, barrel, muzzle, wheels, parts };
+  return { root, turret, barrel, muzzle, wheels, parts, exhaust, track };
 }
 
 const tmpN = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
@@ -109,7 +147,8 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
   tmpQ.setFromEuler(e);
   v.quat.slerp(tmpQ, Math.min(1, dt * 8));
   v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
-  for (const w of v.wheels) if (s.kind === 'buggy') w.rotation.x += v.speed * dt / 0.45;
+  for (const w of v.wheels) w.rotation.x += v.speed * dt / (s.kind === 'buggy' ? 0.45 : 0.28);
+  v.track.value += v.speed * dt * 3;
   void tmpM; void up;
 }
 

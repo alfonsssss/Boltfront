@@ -7,12 +7,12 @@ import { buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, 
 import { buildTerrain, setDetail, POINTS, BASES } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts } from './game';
 import { buildNav } from './nav';
-import { HUD, RANKS, rankOf, rankXp } from './ui';
+import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { gfx?: number; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { gfx?: number; rm?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
@@ -63,26 +63,22 @@ async function boot() {
     game.playerPrim = PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0];
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
   };
-  // simple side-view silhouettes of each weapon
-  const ICON: Record<string, string> = {
-    rifle: '<path d="M4 14h40l4-3h10v4H48l-2 2H30l-3 6h-6l2-6H4z"/>',
-    smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
-    scatter: '<path d="M2 12h44v6H32l-3 6h-7l2-6H2zM46 13h12v4H46z"/>',
-    rail: '<path d="M0 14h52v3H38l-2 2H26l-3 5h-5l2-5H8l-2 3H2zM20 9h14v3H20z"/>',
-    rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
-    grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
-  };
   const SETS: { key: keyof BattleOpts; label: string; vals: { v: any; t: string }[] }[] = [
     { key: 'teamSize', label: 'Robots per team', vals: [{ v: 8, t: '8' }, { v: 14, t: '14' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
     { key: 'difficulty', label: 'Difficulty', vals: [{ v: 0, t: 'Easy' }, { v: 1, t: 'Normal' }, { v: 2, t: 'Hard' }] },
     { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
     { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
   ];
-  const gfxHtml = () => `<div class="seg gfx"><span>Graphics</span><div>${['Low', 'Medium', 'High'].map((t, i) => `<button data-q="${i}" class="${quality === i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
-  const bindGfx = () => overlay.querySelectorAll<HTMLElement>('.gfx button').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); sfx.click(); quality = +b.dataset.q! as Quality; save.gfx = quality; persist(); applyQuality();
+  const gfxHtml = () => `<div class="seg gfx"><span>Graphics</span><div>${['Low', 'Medium', 'High'].map((t, i) => `<button data-q="${i}" class="${quality === i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
+  const applyMotion = () => { if (game) game.fx.reduceMotion = !!save.rm; hud.reduceMotion = !!save.rm; document.body.classList.toggle('rm', !!save.rm); };
+  const bindRm = () => overlay.querySelectorAll<HTMLElement>('.rm button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); sfx.click(); save.rm = b.dataset.rm === '1'; persist(); applyMotion();
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   }));
+  const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.gfx button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); sfx.click(); quality = +b.dataset.q! as Quality; save.gfx = quality; persist(); applyQuality();
+    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+  })); };
   const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
   const bindSettings = () => {
     overlay.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.addEventListener('click', (e) => {
@@ -115,13 +111,11 @@ async function boot() {
       for (const u of game.units) scene.remove(u.model.root);
       for (const v of game.vehicles) scene.remove(v.root);
       camera.remove(game.viewGun);
-      for (const d of game.fx.debris) scene.remove(d.m);
-      for (const r of game.rockets) scene.remove(r.m);
-      scene.remove(game.fx.sparks);
-      for (const f of game.flagMeshes) { scene.remove(f.pole); scene.remove(f.ring); }
+      game.dispose();
     }
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens;
+    game.fx.setQuality(quality); applyMotion();
     applyLoadout();
     hud.g = game;
   };
@@ -139,6 +133,8 @@ async function boot() {
     if (quality > 0 && !post) post = buildPost(renderer, scene, camera, innerWidth, innerHeight);
     if (post) post.setSize(innerWidth, innerHeight);
     setDetail(scene, quality);
+    game?.fx.setQuality(quality);
+    shared.uLow.value = quality === 0 ? 1 : 0;
   };
   const resize = () => {
     const w = innerWidth, h = innerHeight;
@@ -156,11 +152,11 @@ async function boot() {
     return `<div class="rank"><div class="rn"><span>RANK ${ri + 1}</span> ${RANKS[ri]}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="rx">${save.xp} / ${next} XP</div></div>`;
   };
   const show = (html: string) => { overlay.innerHTML = html; overlay.classList.add('show'); };
-  const hide = () => { overlay.classList.remove('show'); overlay.innerHTML = ''; };
+  const hide = () => { overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over'); };
 
   const startPlay = () => {
     initAudio(); applySound();
-    if (state === 'start') { game.equipPlayer(); if (save.battles < 3) hud.hintT = 12; }
+    if (state === 'start') { game.equipPlayer(); if (!touch) hud.startHints(); else if (save.battles < 3) hud.hintT = 12; }
     hide(); state = 'play';
     requestLock();
     Platform.gameplayStart();
@@ -186,6 +182,7 @@ async function boot() {
       <label class="opt">Sound <button class="tg snd">${save.sound ? 'ON' : 'OFF'}</button></label>
       ${gfxHtml()}
       <label class="opt">Mouse sensitivity <input class="sens" type="range" min="0.3" max="2.5" step="0.05" value="${save.sens}"></label>
+      ${touch ? '' : `<div class="ctrl">${CONTROLS_HTML}</div>`}
       <button class="big go">RESUME</button>
       <button class="sec quit">RESTART BATTLE</button>
     </div>`);
@@ -220,27 +217,40 @@ async function boot() {
     game.spawn(game.player);
     hide(); state = 'play'; requestLock();
   };
+  let orbitA = 0;
+  const countUp = (root: ParentNode) => root.querySelectorAll<HTMLElement>('[data-n]').forEach((el, k) => {
+    const n = +el.dataset.n!, suf = el.dataset.s ?? ''; const t0 = performance.now() + 350 + k * 180;
+    const step = (now: number) => { const f = Math.min(1, Math.max(0, (now - t0) / 900)); el.textContent = Math.round(n * (1 - (1 - f) ** 3)) + suf; if (f < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
   const showOver = (winner: number) => {
     state = 'over';
     Platform.gameplayStop();
     const s = game.stats;
     const xp = s.kills * 10 + s.caps * 30 + (winner === 0 ? 150 : 50);
-    const before = rankOf(save.xp);
+    const before = rankOf(save.xp), xpBefore = save.xp;
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
     persist();
     const after = rankOf(save.xp);
     if (winner === 0) Platform.happytime();
     document.exitPointerLock?.();
-    show(`<div class="panel over ${winner === 0 ? 'win' : 'lose'}">
-      <h1>${winner === 0 ? 'VICTORY' : 'DEFEAT'}</h1>
+    const pct = (x: number, ri: number) => ri < RANKS.length - 1 ? ((x - rankXp(ri)) / (rankXp(ri + 1) - rankXp(ri))) * 100 : 100;
+    const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after);
+    const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0;
+    const confetti = winner === 0 && !save.rm ? `<div class="confetti">${Array.from({ length: 70 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#19c9d6', '#ffcf6a', '#ffffff', '#9ff9ff'][i % 4]};animation-delay:${((i * 53) % 100) / 60}s;animation-duration:${2.6 + ((i * 29) % 10) / 6}s"></i>`).join('')}</div>` : '';
+    show(`${confetti}<div class="overfull ${winner === 0 ? 'win' : 'lose'}">
+      <div class="otitle">${winner === 0 ? 'VICTORY' : 'DEFEAT'}</div>
+      <div class="osub">${winner === 0 ? 'Tide Corps holds the island' : 'Ember Legion took the island'}</div>
       <div class="stats">
-        <div><b>${s.kills}</b><span>Kills</span></div><div><b>${s.deaths}</b><span>Deaths</span></div>
-        <div><b>${s.caps}</b><span>Captures</span></div><div><b>${s.shots ? Math.round((s.hits / s.shots) * 100) : 0}%</b><span>Accuracy</span></div>
+        <div><b data-n="${s.kills}">0</b><span>Kills</span></div><div><b data-n="${s.deaths}">0</b><span>Deaths</span></div>
+        <div><b data-n="${s.caps}">0</b><span>Captures</span></div><div><b data-n="${acc}" data-s="%">0%</b><span>Accuracy</span></div>
       </div>
-      <div class="xp">+${xp} XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>
-      ${rankBlock()}
+      <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>
+      <div class="rank"><div class="rn"><span>RANK ${after + 1}</span> ${RANKS[after]}</div><div class="bar"><i class="xpfill" style="width:${startPct}%"></i></div><div class="rx">${save.xp} / ${after < RANKS.length - 1 ? rankXp(after + 1) : rankXp(after)} XP</div></div>
       <button class="big go">NEXT BATTLE</button>
     </div>`);
+    countUp(overlay); document.body.classList.add('battle-over');
+    setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
     overlay.querySelector('.go')!.addEventListener('click', async () => {
       hide();
       await Platform.midgame();
@@ -250,7 +260,7 @@ async function boot() {
 
   hud.onEvent = (e) => {
     if (e.type === 'died') { document.exitPointerLock?.(); showDeath(e.data); }
-    if (e.type === 'over') setTimeout(() => showOver(e.data), 1800);
+    if (e.type === 'over') { orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
   document.addEventListener('pointerlockchange', () => {
@@ -272,7 +282,9 @@ async function boot() {
   Platform.onAdPause((p) => { if (p) Platform.gameplayStop(); });
 
   // ---------- loop ----------
-  let last = performance.now();
+  let last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0;
+  const noAuto = location.search.includes('noauto');
+  const tmpCam = new THREE.Vector3();
   const loop = (now: number) => {
     requestAnimationFrame(loop);
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -291,6 +303,19 @@ async function boot() {
       if (left <= 0.01 && deployT < -6) deploy(); // auto deploy if idle
     }
     game.updateCamera(dt);
+    if (game.over) { // slow orbit around the battlefield after the battle
+      orbitA += dt * 0.07;
+      camera.position.lerp(tmpCam.set(Math.sin(orbitA) * 150, 70, Math.cos(orbitA) * 150), Math.min(1, dt * 1.2));
+      camera.lookAt(0, 4, 0);
+    }
+    // auto-lower graphics if the frame rate stays under 50 fps for 3 s
+    if (state === 'play' && !noAuto && quality > 0) {
+      fpsEma += ((now - prevNow) / 1000 - fpsEma) * 0.1;
+      slowT = fpsEma > 1 / 50 ? slowT + dt : Math.max(0, slowT - dt * 2);
+      if (slowT > 3) { quality = (quality - 1) as Quality; save.gfx = quality; persist(); applyQuality(); slowT = -4; hud.toast(`GRAPHICS SET TO ${['LOW', 'MEDIUM', 'HIGH'][quality]}`, '', true); }
+    }
+    prevNow = now;
+    game.fx.setViewport(renderer.domElement.height, camera.fov);
     shared.uTime.value += dt;
     followSun(sun, game.player.alive ? game.player.pos : camera.position);
     sky.position.copy(camera.position);

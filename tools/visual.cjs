@@ -1,7 +1,7 @@
 // Usage: node tools/visual.cjs <outDir> [query]  -> fixed set of comparison screenshots
 const { chromium } = require('playwright');
 (async () => {
-  const out = process.argv[2] || 'shots/now', q = process.argv[3] || '';
+  const out = process.argv[2] || 'shots/now', q = process.argv[3] || '?noauto';
   require('fs').mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });

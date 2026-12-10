@@ -1,9 +1,26 @@
 import { Game } from './game';
-import { POINTS, MAP } from './terrain';
+import { POINTS, MAP, height, WATER } from './terrain';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
+
+// simple side-view silhouettes of each weapon (menus + killfeed)
+export const ICON: Record<string, string> = {
+  rifle: '<path d="M4 14h40l4-3h10v4H48l-2 2H30l-3 6h-6l2-6H4z"/>',
+  smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
+  scatter: '<path d="M2 12h44v6H32l-3 6h-7l2-6H2zM46 13h12v4H46z"/>',
+  rail: '<path d="M0 14h52v3H38l-2 2H26l-3 5h-5l2-5H8l-2 3H2zM20 9h14v3H20z"/>',
+  rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
+  grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
+  tank: '<path d="M8 16h44l4 6H4zM18 10h18v6H18zM36 12h20v2H36z"/>',
+  buggy: '<path d="M6 14h48v5H6zM18 8h20l4 6H14z"/><circle cx="14" cy="21" r="4"/><circle cx="46" cy="21" r="4"/>',
+};
+export const CONTROLS_HTML = `
+  <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+  <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
+  <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
+  <div class="row"><kbd>T</kbd> Squad order <kbd>V</kbd> First person <kbd>H</kbd> Help</div>`;
 
 export const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Commander', 'Warlord'];
 export const rankXp = (i: number) => Math.round(400 * i * (1 + i * 0.35));
@@ -14,7 +31,8 @@ export class HUD {
   g!: Game;
   mm: CanvasRenderingContext2D;
   toastT = 0;
-  hintT = 0;
+  hintT = 0; moved = false; shot = false; capped = false; reduceMotion = false;
+  terrainImg: HTMLCanvasElement | null = null;
   constructor(root: HTMLElement) {
     this.root = root;
     root.innerHTML = `
@@ -26,7 +44,7 @@ export class HUD {
       </div>
       <canvas class="mini" width="300" height="300"></canvas>
       <div class="feed"></div>
-      <div class="toast"></div>
+      <div class="toast"><span></span></div>
       <div class="scope"><i></i></div>
       <div class="cross"><i></i><i></i><i></i><i></i></div>
       <div class="hitm"></div>
@@ -36,20 +54,25 @@ export class HUD {
       <div class="ammo"><div class="wn"></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
       <div class="usep"></div>
       <div class="cap"><div class="ct"></div><div class="bar"><i></i></div></div>
-      <div class="hint">
-        <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
-        <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
-        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
-        <div class="row"><kbd>T</kbd> Squad order <kbd>V</kbd> First person</div>
+      <button class="helpbtn" aria-label="Controls">?</button>
+      <div class="hint">${CONTROLS_HTML}
         <div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div>
       </div>
       <div class="hintm"><div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div></div>
     </div>`;
     this.mm = $<HTMLCanvasElement>('.mini', root).getContext('2d')!;
+    $('.helpbtn', root).addEventListener('click', (e) => { e.stopPropagation(); this.toggleHelp(); });
+    addEventListener('keydown', (e) => { if (e.code === 'KeyH') this.toggleHelp(); });
   }
+  toggleHelp() { this.hintT = this.hintT > 0 ? 0 : 9999; }
+  /** Show the controls at the start of a battle until the player has moved, shot and captured (max ~20 s). */
+  startHints() { this.hintT = 20; this.moved = this.shot = this.capped = false; }
 
-  toast(text: string, color = '#fff') {
-    const t = $('.toast', this.root); t.textContent = text; t.style.color = color; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+  /** Event banner: slides in on a band of the team colour (neutral = dark band). */
+  toast(text: string, color = '', small = false) {
+    const t = $('.toast', this.root); ($('span', t)).textContent = text;
+    t.style.setProperty('--bc', color || 'rgba(24,20,28,.8)'); t.classList.toggle('neutral', !color); t.classList.toggle('small', small);
+    t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
   }
 
   update(dt: number) {
@@ -103,11 +126,12 @@ export class HUD {
     const spread = (p.prim.id === 'scatter' ? 26 : p.prim.id === 'smg' ? 12 : 8) + p.moveAmt * 8 + g.recoil * 10 - g.aimZoom * 5;
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
     $('.cross', r).style.display = p.alive && !scoped ? '' : 'none';
-    const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, g.hitMarker)); hm.classList.toggle('head', g.hitMarker > 1);
-    $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * 0.8 + (p.alive && p.hp < 35 ? 0.35 : 0));
+    const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);
+    $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * (this.reduceMotion ? 0.35 : 0.8) + (p.alive && p.hp < 35 ? 0.35 : 0));
     const hd = $<HTMLElement>('.hdir', r); hd.style.opacity = String(g.hurtFlash); hd.style.transform = `translate(-50%,-50%) rotate(${-g.hurtDir}rad)`;
     // killfeed
-    $('.feed', r).innerHTML = g.feed.map((f) => `<div><b style="color:${TEAM_COLORS[f.kTeam]}">${f.killer}</b><i class="${f.rocket ? 'rkt' : 'gun'}"></i><b style="color:${TEAM_COLORS[f.vTeam]}">${f.victim}</b></div>`).join('');
+    const fh = g.feed.map((f) => `<div class="${f.me ? 'me' : ''}"><b style="color:${TEAM_COLORS[f.kTeam]}">${f.killer}</b><svg viewBox="0 0 60 28" fill="currentColor">${ICON[f.w] ?? ICON.rifle}</svg><b style="color:${TEAM_COLORS[f.vTeam]}">${f.victim}</b></div>`).join('');
+    const fe = $('.feed', r); if (fe.innerHTML !== fh) fe.innerHTML = fh;
     const ord = g.squadOrder === 'follow' ? 'FOLLOWING YOU' : g.squadOrder === 'hold' ? 'HOLDING POSITION' : `ATTACKING ${POINTS[g.squadPoint]?.name ?? ''}`;
     const sqHtml = `<div class="st">SQUAD <b>${ord}</b>${input.touch ? '' : ' <kbd>T</kbd>'}</div>` + g.squad.map((u) => `<span class="${u.alive ? '' : 'dead'}"><i style="width:${u.alive ? (u.vehicle ? 100 : Math.max(0, u.hp)) : 0}%"></i>${u.name}</span>`).join('');
     const sq = $('.sq', r); if (sq.innerHTML !== sqHtml) sq.innerHTML = sqHtml;
@@ -116,16 +140,39 @@ export class HUD {
     for (const e of g.events.splice(0)) {
       if (e.type === 'captured') this.toast(e.data.team === 0 ? `POINT ${e.data.point} CAPTURED` : `POINT ${e.data.point} LOST`, TEAM_COLORS[e.data.team]);
       if (e.type === 'neutral' && e.data.team === 0) this.toast(`POINT ${e.data.point} IS BEING TAKEN`, TEAM_COLORS[1]);
-      if (e.type === 'kill') this.toast(`DESTROYED ${String(e.data).toUpperCase()}`, '#fff');
-      if (e.type === 'order') this.toast(e.data, '#9ff9ff');
-      if (e.type === 'vkill') this.toast(`ENEMY ${e.data} DESTROYED`, '#ffcf6a');
+      if (e.type === 'kill') this.toast(`DESTROYED ${String(e.data).toUpperCase()}`, '', true);
+      if (e.type === 'order') this.toast(e.data, '', true);
+      if (e.type === 'vkill') this.toast(`ENEMY ${e.data} DESTROYED`, '#ffcf6a', true);
       if (e.type === 'died' || e.type === 'over') this.onEvent?.(e);
     }
     const hint = $('.hint', r), hm2 = $('.hintm', r);
+    if (p.moveAmt > 0.3) this.moved = true; if (g.stats.shots > 0) this.shot = true; if (g.stats.caps > 0) this.capped = true;
+    if (this.moved && this.shot && this.capped && this.hintT < 100) this.hintT = Math.min(this.hintT, 0.5);
     this.hintT -= dt;
     hint.classList.toggle('show', this.hintT > 0 && !input.touch); hm2.classList.toggle('show', this.hintT > 0 && input.touch);
   }
   onEvent?: (e: { type: string; data?: any }) => void;
+
+  /** Pre-rendered height map (north-up, same transform as drawMini). */
+  renderTerrain(W: number) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = W; const c = cv.getContext('2d')!;
+    const N = 150, px = W / N, s = W / (MAP * 2);
+    const img = c.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = (W / 2 - (i + 0.5) * px) / s, z = (W / 2 - (j + 0.5) * px) / s;
+      const h = height(x, z); let col: number[];
+      if (h < WATER - 3) col = [34, 74, 104]; else if (h < WATER) col = [52, 128, 140];
+      else if (h < WATER + 1.2) col = [236, 214, 170];
+      else { const k = Math.min(1, (h - 1) / 18); col = [200 - k * 40, 150 - k * 40 + (h < 11 ? 14 : 0), 96 - k * 30]; }
+      // hill shading from the slope
+      const dh = height(x - 2, z - 2) - h; const sh = Math.max(-30, Math.min(30, dh * 9));
+      const o = (j * N + i) * 4; img.data[o] = col[0] + sh; img.data[o + 1] = col[1] + sh; img.data[o + 2] = col[2] + sh; img.data[o + 3] = 255;
+    }
+    const tmp = document.createElement('canvas'); tmp.width = tmp.height = N; tmp.getContext('2d')!.putImageData(img, 0, 0);
+    c.imageSmoothingEnabled = true; c.drawImage(tmp, 0, 0, W, W);
+    c.fillStyle = 'rgba(24,20,28,.18)'; c.fillRect(0, 0, W, W);
+    return cv;
+  }
 
   drawMini() {
     const g = this.g, c = this.mm, W = 300;
@@ -133,15 +180,16 @@ export class HUD {
     c.clearRect(0, 0, W, W);
     c.save();
     c.beginPath(); c.arc(W / 2, W / 2, W / 2 - 4, 0, Math.PI * 2); c.clip();
-    c.fillStyle = 'rgba(30,22,26,.55)'; c.fillRect(0, 0, W, W);
+    if (!this.terrainImg) this.terrainImg = this.renderTerrain(W);
+    c.globalAlpha = 0.88; c.drawImage(this.terrainImg, 0, 0); c.globalAlpha = 1;
     // map is drawn north-up with the player's team at the bottom
     const tx = (x: number) => W / 2 - x * s, tz = (z: number) => W / 2 + z * s;
-    // island silhouette
-    c.fillStyle = 'rgba(227,183,124,.35)'; c.beginPath(); c.arc(W / 2, W / 2, MAP * 0.9 * s, 0, Math.PI * 2); c.fill();
     POINTS.forEach((p, i) => {
       const st = g.points[i];
       c.fillStyle = st.owner === 0 ? TEAM_COLORS[0] : st.owner === 1 ? TEAM_COLORS[1] : '#e8e2d4';
-      c.beginPath(); c.arc(tx(p.x), tz(-p.z), 14, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#141018'; c.lineWidth = 3;
+      c.beginPath(); c.arc(tx(p.x), tz(-p.z), 14, 0, Math.PI * 2); c.fill(); c.stroke();
+      if (Math.abs(st.ctl) < 1 && Math.abs(st.ctl) > 0.01) { c.strokeStyle = st.ctl > 0 ? TEAM_COLORS[0] : TEAM_COLORS[1]; c.lineWidth = 4; c.beginPath(); c.arc(tx(p.x), tz(-p.z), 18, -Math.PI / 2, -Math.PI / 2 + Math.abs(st.ctl) * Math.PI * 2); c.stroke(); }
       c.fillStyle = '#141018'; c.font = 'bold 16px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(p.name, tx(p.x), tz(-p.z) + 1);
     });
@@ -150,8 +198,8 @@ export class HUD {
       if (u.team === 1) { // enemies only show when close to you or fighting
         if (!g.player.alive || u.pos.distanceTo(g.player.pos) > 45) continue;
       }
-      c.fillStyle = u.squad ? '#d8ffff' : TEAM_COLORS[u.team];
-      c.beginPath(); c.arc(tx(u.pos.x), tz(-u.pos.z), u.squad ? 5 : 4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = u.squad ? '#d8ffff' : TEAM_COLORS[u.team]; c.strokeStyle = '#141018'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(tx(u.pos.x), tz(-u.pos.z), u.squad ? 5.5 : 4.5, 0, Math.PI * 2); c.fill(); c.stroke();
     }
     for (const v of g.vehicles) {
       if (!v.alive) continue;
