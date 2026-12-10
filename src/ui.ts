@@ -35,8 +35,8 @@ export class HUD {
       <div class="cap"><div class="ct"></div><div class="bar"><i></i></div></div>
       <div class="hint">
         <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
-        <div class="row"><span class="mouse"></span> Aim &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b> Zoom</div>
-        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>Q</kbd> Rockets</div>
+        <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
+        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Rockets</div>
         <div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div>
       </div>
       <div class="hintm"><div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div></div>

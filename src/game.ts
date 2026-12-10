@@ -434,7 +434,7 @@ export class Game {
     const k = input.keys;
     if (k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp')) my += 1;
     if (k.has('KeyS') || k.has('ArrowDown')) my -= 1;
-    if (k.has('KeyA') || k.has('KeyQ') && false || k.has('ArrowLeft')) mx -= 1;
+    if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
     const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
     const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
@@ -451,7 +451,7 @@ export class Game {
     u.fireT -= dt;
     if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = RIFLE.mag; }
     else if (input.fire && u.fireT <= 0 && !sprint) this.playerFire();
-    this.aimZoom += ((input.aim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
+    this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
     // regen after 5 s without damage
     if (this.time - u.lastHurt > 5 && u.hp < 100) u.hp = Math.min(100, u.hp + 18 * dt);
   }

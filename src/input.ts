@@ -2,7 +2,7 @@
 export const input = {
   keys: new Set<string>(),
   lookX: 0, lookY: 0,
-  fire: false, aim: false,
+  fire: false, aim: false, qAim: false,
   moveX: 0, moveY: 0, // touch stick
   jumpPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false,
   locked: false,
@@ -28,10 +28,11 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
     input.keys.add(e.code);
     if (e.code === 'Space') input.jumpPressed = true;
     if (e.code === 'KeyR') input.reloadPressed = true;
-    if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyQ') input.switchPressed = true;
+    if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyE') input.switchPressed = true;
+    if (e.code === 'KeyQ') input.qAim = true;
   });
-  addEventListener('keyup', (e) => input.keys.delete(e.code));
-  addEventListener('blur', () => { input.keys.clear(); input.fire = false; input.aim = false; });
+  addEventListener('keyup', (e) => { input.keys.delete(e.code); if (e.code === 'KeyQ') input.qAim = false; });
+  addEventListener('blur', () => { input.keys.clear(); input.fire = false; input.aim = false; input.qAim = false; });
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('wheel', (e) => { input.wheel += Math.sign(e.deltaY); }, { passive: true });
   document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; if (!input.locked) { input.fire = false; input.aim = false; } });
