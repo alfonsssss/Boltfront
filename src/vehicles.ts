@@ -1,0 +1,145 @@
+import * as THREE from 'three';
+import { height, normalAt, obstacles, MAP, WATER } from './terrain';
+import { TEAM_COLORS } from './robot';
+
+export type VKind = 'buggy' | 'tank';
+export interface VSpec {
+  kind: VKind; name: string; hp: number; maxSpeed: number; accel: number; turn: number; reverse: number;
+  // weapon
+  rate: number; dmg: number; shell: boolean; mag: number; reload: number; spread: number;
+  half: [number, number, number]; // collision half extents (x, y, z)
+  seatY: number; camBack: number; camUp: number; respawn: number;
+}
+export const VSPECS: Record<VKind, VSpec> = {
+  buggy: { kind: 'buggy', name: 'SCOUT BUGGY', hp: 420, maxSpeed: 24, accel: 16, turn: 1.9, reverse: 8, rate: 10, dmg: 15, shell: false, mag: 60, reload: 2.2, spread: 0.02, half: [1.1, 0.8, 1.9], seatY: 1.1, camBack: 8, camUp: 2.6, respawn: 25 },
+  tank: { kind: 'tank', name: 'HAMMER TANK', hp: 1400, maxSpeed: 11, accel: 6, turn: 0.9, reverse: 5, rate: 0.4, dmg: 260, shell: true, mag: 1, reload: 2.6, spread: 0.004, half: [1.7, 1.1, 2.6], seatY: 1.6, camBack: 11, camUp: 3.6, respawn: 45 },
+};
+
+export interface Vehicle {
+  id: number; spec: VSpec; team: number; home: { x: number; z: number; yaw: number };
+  root: THREE.Group; turret: THREE.Group; barrel: THREE.Object3D; muzzle: THREE.Object3D; wheels: THREE.Object3D[];
+  pos: THREE.Vector3; yaw: number; speed: number; vy: number; tYaw: number; tPitch: number;
+  hp: number; alive: boolean; respawnT: number; driver: any | null; claimedBy: any | null;
+  fireT: number; mag: number; reloadT: number; parts: THREE.Mesh[]; smokeT: number; quat: THREE.Quaternion; idleT: number;
+}
+
+const mats = new Map<string, THREE.Material>();
+const mat = (c: string, basic = false) => { const k = c + basic; let m = mats.get(k); if (!m) { m = basic ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c, flatShading: true }); mats.set(k, m); } return m; };
+
+export function buildVehicle(kind: VKind, team: number) {
+  const tc = TEAM_COLORS[team];
+  const body = mat(team === 0 ? '#d7e0e4' : '#4a4446'), dark = mat(team === 0 ? '#3d4650' : '#2a2627'), acc = mat(tc), glow = mat(team === 0 ? '#9ff9ff' : '#ffd36b', true);
+  const root = new THREE.Group(); const parts: THREE.Mesh[] = []; const wheels: THREE.Object3D[] = [];
+  const box = (w: number, h: number, d: number, m: THREE.Material, p: THREE.Object3D, x: number, y: number, z: number) => {
+    const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; p.add(me); parts.push(me); return me;
+  };
+  const turret = new THREE.Group(); const barrel = new THREE.Group(); const muzzle = new THREE.Object3D();
+  if (kind === 'buggy') {
+    box(1.9, 0.35, 3.4, body, root, 0, 0.75, 0);
+    box(1.7, 0.3, 1.0, acc, root, 0, 0.98, 1.2);
+    box(1.6, 0.25, 0.9, dark, root, 0, 0.95, -1.35);
+    // roll cage
+    for (const sx of [-0.75, 0.75]) { box(0.1, 1.0, 0.1, dark, root, sx, 1.4, -0.2); box(0.1, 0.1, 1.4, dark, root, sx, 1.9, -0.6); }
+    box(1.6, 0.1, 0.1, dark, root, 0, 1.9, -0.2);
+    box(1.2, 0.08, 0.06, glow, root, 0, 0.82, 1.71);
+    const wg = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 10); wg.rotateZ(Math.PI / 2);
+    for (const [x, z] of [[-1.0, 1.2], [1.0, 1.2], [-1.0, -1.2], [1.0, -1.2]]) {
+      const w = new THREE.Mesh(wg, dark); w.position.set(x, 0.45, z); w.castShadow = true; root.add(w); parts.push(w); wheels.push(w);
+    }
+    turret.position.set(0, 2.0, -0.6); root.add(turret);
+    box(0.5, 0.3, 0.5, dark, turret, 0, 0.1, 0);
+    barrel.position.set(0, 0.15, 0.1); turret.add(barrel);
+    box(0.16, 0.16, 1.2, acc, barrel, 0, 0, 0.55);
+    muzzle.position.set(0, 0, 1.2); barrel.add(muzzle);
+  } else {
+    box(3.0, 0.9, 4.8, body, root, 0, 0.95, 0);
+    box(2.6, 0.3, 4.2, acc, root, 0, 1.5, 0);
+    for (const sx of [-1.55, 1.55]) {
+      box(0.7, 0.9, 5.2, dark, root, sx, 0.5, 0);
+      for (let i = 0; i < 4; i++) { const w = box(0.72, 0.5, 0.5, mat('#55504a'), root, sx, 0.35, -1.8 + i * 1.2); wheels.push(w); }
+    }
+    turret.position.set(0, 1.65, -0.3); root.add(turret);
+    box(2.0, 0.75, 2.2, body, turret, 0, 0.38, 0);
+    box(1.0, 0.1, 0.06, glow, turret, 0, 0.55, 1.11);
+    box(0.5, 0.3, 0.5, acc, turret, 0.6, 0.85, -0.5);
+    barrel.position.set(0, 0.4, 1.0); turret.add(barrel);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.8, 8), dark); b.rotation.x = Math.PI / 2; b.position.z = 1.4; b.castShadow = true; barrel.add(b); parts.push(b);
+    muzzle.position.set(0, 0, 2.85); barrel.add(muzzle);
+  }
+  return { root, turret, barrel, muzzle, wheels, parts };
+}
+
+const tmpN = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
+
+/** throttle -1..1, steer -1..1 */
+export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: number) {
+  const s = v.spec;
+  const n = normalAt(v.pos.x, v.pos.z, tmpN);
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  const slope = -(n.x * fx + n.z * fz); // >0 uphill
+  let target = throttle > 0 ? throttle * s.maxSpeed : throttle * s.reverse;
+  if (slope > 0.3) target *= Math.max(slope > 0.75 ? 0 : 0.4, 1 - (slope - 0.3) * 1.1);
+  const a = throttle === 0 ? s.accel * 0.6 : s.accel;
+  v.speed += Math.max(-a * dt, Math.min(a * dt, target - v.speed));
+  const turnK = Math.min(1, Math.abs(v.speed) / 4 + (s.kind === 'tank' ? 0.6 : 0));
+  v.yaw -= steer * s.turn * dt * turnK * (v.speed < -0.5 ? -1 : 1);
+  let nx = v.pos.x + Math.sin(v.yaw) * v.speed * dt, nz = v.pos.z + Math.cos(v.yaw) * v.speed * dt;
+  const r = s.half[0] * 0.9 + 0.3;
+  for (const o of obstacles) {
+    const dx = nx - o.x, dz = nz - o.z, rr = o.r + r;
+    if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < rr * rr && v.pos.y < o.top - 0.4) { const d = Math.sqrt(d2) || 0.01; nx = o.x + dx / d * rr; nz = o.z + dz / d * rr; v.speed *= 0.6; }
+  }
+  const lim = MAP * 0.95;
+  nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
+  if (height(nx, nz) < WATER + 0.5) { nx = v.pos.x; nz = v.pos.z; v.speed *= -0.3; }
+  v.pos.x = nx; v.pos.z = nz;
+  const g = height(nx, nz);
+  v.vy -= 22 * dt; v.pos.y += v.vy * dt;
+  if (v.pos.y <= g) { v.pos.y = g; v.vy = 0; }
+  else if (v.pos.y - g < 0.5 && v.vy <= 0) { v.pos.y = g; v.vy = 0; }
+  // orient to ground: average normal under the hull
+  const hz = s.half[2] * 0.8, hx = s.half[0] * 0.8;
+  const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
+  const hf = height(nx + sy * hz, nz + cy * hz), hb = height(nx - sy * hz, nz - cy * hz);
+  const hr = height(nx - cy * hx, nz + sy * hx), hl = height(nx + cy * hx, nz - sy * hx);
+  const pitch = Math.atan2(hb - hf, hz * 2), roll = Math.atan2(hr - hl, hx * 2);
+  const e = new THREE.Euler(pitch, v.yaw, roll, 'YXZ');
+  tmpQ.setFromEuler(e);
+  v.quat.slerp(tmpQ, Math.min(1, dt * 8));
+  v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
+  for (const w of v.wheels) if (s.kind === 'buggy') w.rotation.x += v.speed * dt / 0.45;
+  void tmpM; void up;
+}
+
+/** Aim the turret at world yaw/pitch (smoothly, limited turn rate). */
+export function aimTurret(v: Vehicle, yaw: number, pitch: number, dt: number) {
+  const rate = v.spec.kind === 'tank' ? 1.6 : 6;
+  let d = yaw - v.tYaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+  v.tYaw += Math.max(-rate * dt, Math.min(rate * dt, d));
+  v.tPitch += Math.max(-rate * dt, Math.min(rate * dt, pitch - v.tPitch));
+  v.tPitch = Math.max(-0.25, Math.min(0.5, v.tPitch));
+  // local turret yaw relative to hull
+  let ly = v.tYaw - v.yaw; while (ly > Math.PI) ly -= Math.PI * 2; while (ly < -Math.PI) ly += Math.PI * 2;
+  v.turret.rotation.y = ly;
+  v.barrel.rotation.x = -v.tPitch;
+}
+
+/** Ray vs vehicle oriented box. Returns distance or Infinity. */
+export function rayVehicle(v: Vehicle, o: THREE.Vector3, d: THREE.Vector3, max: number) {
+  const [hx, hy, hz] = v.spec.half;
+  const c = v.pos.clone(); c.y += hy;
+  const inv = v.quat.clone().invert();
+  const lo = o.clone().sub(c).applyQuaternion(inv), ld = d.clone().applyQuaternion(inv);
+  let t0 = 0, t1 = max;
+  const h = [hx, hy, hz]; const O = [lo.x, lo.y, lo.z], D = [ld.x, ld.y, ld.z];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(D[i]) < 1e-6) { if (O[i] < -h[i] || O[i] > h[i]) return Infinity; continue; }
+    let a = (-h[i] - O[i]) / D[i], b = (h[i] - O[i]) / D[i]; if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return Infinity;
+  }
+  return t0;
+}
+
+export function vehicleColor(team: number) { return new THREE.Color(TEAM_COLORS[team]); }

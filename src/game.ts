@@ -5,9 +5,12 @@ import { FX } from './fx';
 import { sfx } from './audio';
 import { input } from './input';
 import { flowDir, routeCost } from './nav';
+import { Vehicle, VSPECS, VKind, buildVehicle, driveVehicle, aimTurret, rayVehicle } from './vehicles';
 
-export const TEAM_SIZE = 14;
-export const START_TICKETS = 220;
+export interface BattleOpts { teamSize: number; tickets: number; difficulty: 0 | 1 | 2; vehicles: boolean }
+export const DEFAULT_OPTS: BattleOpts = { teamSize: 14, tickets: 220, difficulty: 1, vehicles: true };
+const DIFF = [{ chance: 0.5, dmg: 0.45 }, { chance: 0.7, dmg: 0.62 }, { chance: 0.92, dmg: 0.8 }];
+export type SquadOrder = 'follow' | 'attack' | 'hold';
 const GRAV = 22;
 const EYE = 1.75;
 
@@ -22,11 +25,12 @@ export const PRIMARIES: Weapon[] = [
   { id: 'scatter', name: 'SCATTER CANNON', desc: 'Huge damage up close', mag: 6, rate: 1.4, dmg: 13, pellets: 9, reload: 2.2, spread: 0.065, range: 70, falloff: 18, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.4, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.8 },
   { id: 'rail', name: 'RAIL LANCE', desc: 'Sniper: one hit to the head', mag: 5, rate: 1.1, dmg: 80, pellets: 1, reload: 2.4, spread: 0.002, range: 400, falloff: 999, zoomFov: 20, recoil: 1.5, head: 1.8, botRate: 0.8, botDmg: 45, botRange: 130, gunLen: 1.6, gunW: 0.9 },
 ];
-export interface Gadget { id: string; name: string; desc: string; count: number; speed: number; grav: number; radius: number; dmg: number }
+export interface Gadget { id: string; name: string; desc: string; count: number; speed: number; grav: number; radius: number; dmg: number; vMul: number }
 export const GADGETS: Gadget[] = [
-  { id: 'rocket', name: 'ROCKET LAUNCHER', desc: '3 straight-flying rockets', count: 3, speed: 70, grav: 2, radius: 6.5, dmg: 130 },
-  { id: 'grenade', name: 'ARC GRENADES', desc: '5 thrown grenades', count: 5, speed: 26, grav: 22, radius: 5.5, dmg: 110 },
+  { id: 'rocket', name: 'ROCKET LAUNCHER', desc: '3 straight-flying rockets', count: 3, speed: 70, grav: 2, radius: 6.5, dmg: 130, vMul: 2.2 },
+  { id: 'grenade', name: 'ARC GRENADES', desc: '5 thrown grenades', count: 5, speed: 26, grav: 22, radius: 5.5, dmg: 110, vMul: 1.2 },
 ];
+export const SHELL: Gadget = { id: 'shell', name: 'SHELL', desc: '', count: 0, speed: 120, grav: 5, radius: 7, dmg: 220, vMul: 1.6 };
 export const RIFLE = PRIMARIES[0];
 export const ROCKETS_MAX = 3;
 
@@ -42,6 +46,7 @@ export interface Unit {
   target: Unit | null; thinkT: number; goal: THREE.Vector3; goalPoint: number;
   burst: number; burstPause: number; aimErr: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number;
   kills: number; deaths: number; caps: number;
+  vehicle: Vehicle | null; claim: Vehicle | null; revT: number; vStuck: number; squad: boolean;
 }
 
 export interface PointState { owner: number; ctl: number; contested: boolean; present: [number, number] }
@@ -59,7 +64,9 @@ export class Game {
   units: Unit[] = [];
   player!: Unit;
   points: PointState[] = POINTS.map(() => ({ owner: -1, ctl: 0, contested: false, present: [0, 0] }));
-  tickets = [START_TICKETS, START_TICKETS];
+  tickets = [220, 220];
+  opts: BattleOpts;
+  squad: Unit[] = []; squadOrder: SquadOrder = 'follow'; squadPoint = -1; squadHold = new THREE.Vector3();
   rockets: Rocket[] = [];
   feed: FeedItem[] = [];
   bleedT = 0;
@@ -76,23 +83,124 @@ export class Game {
   rocketMat = new THREE.MeshBasicMaterial({ color: '#fff0c0' });
   flagMeshes: { flag: THREE.Mesh; ring: THREE.Mesh; pole: THREE.Group }[] = [];
   stats = { kills: 0, deaths: 0, caps: 0, shots: 0, hits: 0 };
+  vehicles: Vehicle[] = [];
+  nearVehicle: Vehicle | null = null;
+  firstPerson = false;
+  viewGun: THREE.Group;
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    this.scene = scene; this.camera = camera;
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
+    this.scene = scene; this.camera = camera; this.opts = opts;
+    this.tickets = [opts.tickets, opts.tickets];
     this.fx = new FX(scene);
     this.buildPoints();
+    this.viewGun = new THREE.Group();
+    const gm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.6), new THREE.MeshLambertMaterial({ color: '#5d6b78', flatShading: true }));
+    const gb = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.3, 6), new THREE.MeshLambertMaterial({ color: '#d7e0e4' })); gb.rotation.x = Math.PI / 2; gb.position.z = -0.42;
+    const gs = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.25), new THREE.MeshLambertMaterial({ color: '#19c9d6' })); gs.position.set(0, 0.08, -0.05);
+    this.viewGun.add(gm, gb, gs); this.viewGun.visible = false;
+    camera.add(this.viewGun); if (!camera.parent) scene.add(camera);
     let id = 0, nameI = 0;
     for (let team = 0; team < 2; team++) {
-      for (let i = 0; i < TEAM_SIZE; i++) {
+      for (let i = 0; i < opts.teamSize; i++) {
         const isPlayer = team === 0 && i === 0;
-        const u = this.makeUnit(id++, team, isPlayer, isPlayer ? 'YOU' : BOT_NAMES[nameI++ % BOT_NAMES.length]);
+        const n = nameI++;
+        const u = this.makeUnit(id++, team, isPlayer, isPlayer ? 'YOU' : BOT_NAMES[n % BOT_NAMES.length] + (n >= BOT_NAMES.length ? '-' + (1 + Math.floor(n / BOT_NAMES.length)) : ''));
+        if (team === 0 && i >= 1 && i <= 3) { u.squad = true; this.squad.push(u); }
         this.units.push(u);
         if (isPlayer) this.player = u;
       }
     }
+    const layout: [VKind, number, number][] = [['tank', -11, 8], ['buggy', 10, 6], ['buggy', 16, 11]];
+    let vid = 0;
+    if (opts.vehicles) for (let team = 0; team < 2; team++) for (const [kind, dx, dz] of layout) {
+      const s = team === 0 ? 1 : -1;
+      const x = BASES[team].x + dx * s, z = BASES[team].z + dz * s;
+      this.vehicles.push(this.makeVehicle(vid++, kind, team, x, z, team === 0 ? 0 : Math.PI));
+    }
     // stagger initial spawns so the first wave arrives over a few seconds
     for (const u of this.units) { this.spawn(u, true); if (!u.isPlayer) u.thinkT = Math.random() * 0.5; }
     this.camYaw = this.player.yaw;
+  }
+
+  makeVehicle(id: number, kind: VKind, team: number, x: number, z: number, yaw: number): Vehicle {
+    const b = buildVehicle(kind, team);
+    const v: Vehicle = {
+      id, spec: VSPECS[kind], team, home: { x, z, yaw }, ...b,
+      pos: new THREE.Vector3(x, height(x, z), z), yaw, speed: 0, vy: 0, tYaw: yaw, tPitch: 0,
+      hp: VSPECS[kind].hp, alive: true, respawnT: 0, driver: null, claimedBy: null,
+      fireT: 0, mag: VSPECS[kind].mag, reloadT: 0, smokeT: 0, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), idleT: 0,
+    } as Vehicle;
+    v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
+    this.scene.add(v.root);
+    return v;
+  }
+
+  resetVehicle(v: Vehicle) {
+    const b = buildVehicle(v.spec.kind, v.team);
+    Object.assign(v, b);
+    v.pos.set(v.home.x, height(v.home.x, v.home.z), v.home.z); v.yaw = v.home.yaw; v.tYaw = v.yaw; v.tPitch = 0; v.speed = 0; v.vy = 0;
+    v.hp = v.spec.hp; v.alive = true; v.driver = null; v.claimedBy = null; v.mag = v.spec.mag; v.reloadT = 0; v.fireT = 0; v.idleT = 0;
+    v.quat.setFromEuler(new THREE.Euler(0, v.yaw, 0));
+    v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
+    this.scene.add(v.root);
+  }
+
+  enterVehicle(u: Unit, v: Vehicle) {
+    if (!v.alive || v.driver) return;
+    v.driver = u; v.claimedBy = null; u.vehicle = v; u.claim = null; v.idleT = 0;
+    u.model.root.visible = false; u.vel.set(0, 0, 0); u.vStuck = 0; u.revT = 0;
+    if (u.isPlayer) { sfx.click(); this.events.push({ type: 'enter', data: v.spec.name }); }
+  }
+
+  exitVehicle(u: Unit) {
+    const v = u.vehicle; if (!v) return;
+    v.driver = null; u.vehicle = null;
+    const sx = -Math.cos(v.yaw), sz = Math.sin(v.yaw), off = v.spec.half[0] + 1.2;
+    let x = v.pos.x + sx * off, z = v.pos.z + sz * off;
+    if (height(x, z) < WATER + 0.8) { x = v.pos.x - sx * off; z = v.pos.z - sz * off; }
+    u.pos.set(x, height(x, z), z); u.vy = 0;
+    u.model.root.visible = true; u.model.root.position.copy(u.pos);
+    if (u.isPlayer) sfx.click();
+  }
+
+  damageVehicle(v: Vehicle, dmg: number, attacker: Unit, explosive: boolean) {
+    if (!v.alive || v.team === attacker.team) return;
+    const mul = explosive ? 1 : v.spec.kind === 'tank' ? 0.05 : 0.35;
+    v.hp -= dmg * mul;
+    const d = v.driver as Unit | null;
+    if (d) {
+      if (d.isPlayer) { this.hurtFlash = Math.min(1, this.hurtFlash + (explosive ? 1 : 0.25)); const dx = attacker.pos.x - v.pos.x, dz = attacker.pos.z - v.pos.z; this.hurtDir = Math.atan2(dx, dz) - this.camYaw; }
+      else if (!d.target) d.target = attacker;
+    }
+    if (attacker.isPlayer) { this.hitMarker = 1; }
+    if (v.hp <= 0) this.destroyVehicle(v, attacker);
+  }
+
+  destroyVehicle(v: Vehicle, attacker: Unit) {
+    v.alive = false; v.hp = 0; v.respawnT = v.spec.respawn;
+    const c = v.pos.clone(); c.y += 1;
+    this.fx.explosion(c, v.spec.kind === 'tank' ? 7 : 5);
+    sfx.boom(this.player.pos.distanceTo(c));
+    v.root.updateMatrixWorld(true);
+    this.fx.breakApart(v.parts, new THREE.Vector3(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed), new THREE.Vector3(0, 6, 0));
+    this.scene.remove(v.root);
+    const d = v.driver as Unit | null;
+    if (d) { this.exitVehicle(d); this.kill(d, attacker, true, undefined, true); }
+    if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; }
+    if (attacker.isPlayer) { this.events.push({ type: 'vkill', data: v.spec.name }); this.stats.kills += 0; }
+  }
+
+  /** Closest hit among units (not inside vehicles) and vehicles. */
+  rayTargets(o: THREE.Vector3, d: THREE.Vector3, max: number, ignoreTeam: number) {
+    const r = this.rayUnits(o, d, max, ignoreTeam) as { unit: Unit | null; t: number; head: boolean; veh?: Vehicle | null };
+    r.veh = null;
+    for (const v of this.vehicles) {
+      if (!v.alive || (v.driver && (v.driver as Unit).team === ignoreTeam) || (!v.driver && v.team === ignoreTeam)) continue;
+      if (Math.abs(v.pos.x - o.x) > max + 4 || Math.abs(v.pos.z - o.z) > max + 4) continue;
+      const t = rayVehicle(v, o, d, r.t);
+      if (t < r.t) { r.t = t; r.veh = v; r.unit = null; r.head = false; }
+    }
+    return r;
   }
 
   makeUnit(id: number, team: number, isPlayer: boolean, name: string): Unit {
@@ -105,7 +213,7 @@ export class Game {
       weapon: 0, mag: RIFLE.mag, reloadT: 0, rockets: ROCKETS_MAX, prim: RIFLE, gad: GADGETS[0], fireT: 0, walk: 0, moveAmt: 0,
       target: null, thinkT: 0, goal: new THREE.Vector3(), goalPoint: -1,
       burst: 0, burstPause: 0, aimErr: 1, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0,
-      kills: 0, deaths: 0, caps: 0,
+      kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
     };
   }
 
@@ -135,7 +243,7 @@ export class Game {
   spawn(u: Unit, initial = false) {
     let spot: { x: number; z: number; pi: number };
     const spots = this.spawnSpots(u.team);
-    if (u.isPlayer) spot = spots.find((s) => s.pi === this.playerSpawnPoint) ?? spots[0];
+    if (u.isPlayer || (u.squad && !initial)) spot = spots.find((s) => s.pi === this.playerSpawnPoint) ?? spots[0];
     else spot = initial || Math.random() < 0.35 ? spots[0] : spots[Math.floor(Math.random() * spots.length)];
     const a = Math.random() * Math.PI * 2, d = 2 + Math.random() * 6;
     let x = spot.x + Math.cos(a) * d, z = spot.z + Math.sin(a) * d;
@@ -147,7 +255,11 @@ export class Game {
     if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
     else { const r = Math.random(); u.prim = PRIMARIES[r < 0.45 ? 0 : r < 0.7 ? 1 : r < 0.88 ? 2 : 3]; u.gad = GADGETS[0]; }
     u.hp = 100; u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
-    u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0;
+    u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0; u.vehicle = null; u.claim = null;
+    if (!u.squad && !u.isPlayer && spot.pi < 0 && !initial || !u.isPlayer && initial && Math.random() < 0.5) {
+      const free = this.vehicles.filter((v) => v.alive && v.team === u.team && !v.driver && !v.claimedBy && Math.hypot(v.pos.x - x, v.pos.z - z) < 40);
+      if (free.length && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; }
+    }
     if (!u.model.root.parent) { u.model = buildRobot(u.team); this.scene.add(u.model.root); }
     setGun(u.model, u.prim.gunLen, u.prim.gunW);
     u.model.root.visible = !u.isPlayer || true;
@@ -163,6 +275,7 @@ export class Game {
   // ---------- damage ----------
   damage(victim: Unit, dmg: number, attacker: Unit, rocket = false, push?: THREE.Vector3) {
     if (!victim.alive || victim.protectT > 0 || victim.team === attacker.team) return;
+    if (victim.vehicle) { this.damageVehicle(victim.vehicle, dmg, attacker, rocket); return; }
     victim.hp -= dmg; victim.lastHurt = this.time;
     if (victim.isPlayer) {
       this.hurtFlash = 1; sfx.hurt();
@@ -173,13 +286,15 @@ export class Game {
     if (victim.hp <= 0) this.kill(victim, attacker, rocket, push);
   }
 
-  kill(victim: Unit, attacker: Unit, rocket: boolean, push?: THREE.Vector3) {
+  kill(victim: Unit, attacker: Unit, rocket: boolean, push?: THREE.Vector3, inVehicle = false) {
+    if (victim.vehicle) this.exitVehicle(victim);
+    if (victim.claim) { victim.claim.claimedBy = null; victim.claim = null; }
     victim.alive = false; victim.hp = 0; victim.deaths++;
     victim.respawnT = victim.isPlayer ? 4 : 5 + Math.random() * 3;
     attacker.kills++;
     this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
     const pv = push ?? tmpV.set(victim.pos.x - attacker.pos.x, 0, victim.pos.z - attacker.pos.z).normalize().multiplyScalar(4);
-    this.fx.breakApart(victim.model.parts, victim.vel, pv);
+    if (!inVehicle) this.fx.breakApart(victim.model.parts, victim.vel, pv);
     this.fx.spark(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 25, new THREE.Color(TEAM_COLORS[victim.team]), 9);
     sfx.clang(this.player.pos.distanceTo(victim.pos));
     this.scene.remove(victim.model.root);
@@ -194,7 +309,7 @@ export class Game {
   rayUnits(o: THREE.Vector3, d: THREE.Vector3, max: number, ignoreTeam: number) {
     let best: Unit | null = null, bestT = max, head = false;
     for (const u of this.units) {
-      if (!u.alive || u.team === ignoreTeam) continue;
+      if (!u.alive || u.team === ignoreTeam || u.vehicle) continue;
       for (const [cy, r, isHead] of [[1.95, 0.32, true], [1.3, 0.5, false], [0.6, 0.38, false]] as const) {
         const cx = u.pos.x - o.x, cyy = u.pos.y + cy - o.y, cz = u.pos.z - o.z;
         const tc = cx * d.x + cyy * d.y + cz * d.z; if (tc < 0) continue;
@@ -219,7 +334,7 @@ export class Game {
       u.rockets--; u.fireT = u.gad.id === 'grenade' ? 0.7 : 0.9;
       // aim point
       const o = this.camera.position;
-      const dist = Math.min(rayHitWorld(o, camDir, 300), this.rayUnits(o, camDir, 300, 0).t);
+      const dist = Math.min(rayHitWorld(o, camDir, 300), this.rayTargets(o, camDir, 300, 0).t);
       const target = tmpV2.copy(o).addScaledVector(camDir, dist);
       const from = this.muzzlePos(u, new THREE.Vector3());
       const dir = target.sub(from).normalize();
@@ -242,9 +357,13 @@ export class Game {
     for (let k = 0; k < w.pellets; k++) {
       const d = camDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
       const wt = rayHitWorld(o, d, w.range);
-      const hit = this.rayUnits(o, d, w.range, 0);
+      const hit = this.rayTargets(o, d, w.range, 0);
       let end: THREE.Vector3;
-      if (hit.unit && hit.t < wt) {
+      if (hit.veh && hit.t < wt) {
+        end = o.clone().addScaledVector(d, hit.t);
+        this.damageVehicle(hit.veh, w.dmg, u, false);
+        this.fx.spark(end, 5, new THREE.Color('#ffffff'), 5); sfx.clang(0);
+      } else if (hit.unit && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
         const fall = hit.t > w.falloff ? Math.max(0.3, 1 - (hit.t - w.falloff) / (w.falloff * 1.5)) : 1;
         dmgTo.set(hit.unit, (dmgTo.get(hit.unit) || 0) + w.dmg * (hit.head ? w.head : 1) * fall);
@@ -267,11 +386,12 @@ export class Game {
 
   startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
 
-  launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3) {
+  launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3, gad: Gadget = u.gad) {
     const m = new THREE.Mesh(this.rocketGeo, this.rocketMat);
     m.position.copy(from); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    if (gad.id === 'shell') m.scale.set(1.6, 0.8, 1.6);
     this.scene.add(m);
-    this.rockets.push({ m, v: dir.clone().multiplyScalar(u.gad.speed), team: u.team, owner: u, t: 4, gad: u.gad });
+    this.rockets.push({ m, v: dir.clone().multiplyScalar(gad.speed), team: u.team, owner: u, t: 4, gad });
   }
 
   explode(p: THREE.Vector3, owner: Unit, gad: Gadget = GADGETS[0]) {
@@ -284,8 +404,14 @@ export class Game {
       if (d < R) {
         const push = tmpV2.copy(u.pos).sub(p).setY(0).normalize().multiplyScalar(10).setY(6);
         if (u.team !== owner.team) this.damage(u, gad.dmg * (1 - d / R) + 25, owner, true, push.clone());
-        if (u.alive) { u.vy = Math.max(u.vy, 5 * (1 - d / R)); u.onGround = false; }
+        if (u.alive && !u.vehicle) { u.vy = Math.max(u.vy, 5 * (1 - d / R)); u.onGround = false; }
       }
+    }
+    for (const v of this.vehicles) {
+      if (!v.alive) continue;
+      const vr = R + v.spec.half[2] * 0.6;
+      const d = tmpV.copy(v.pos).setY(v.pos.y + v.spec.half[1]).distanceTo(p);
+      if (d < vr) this.damageVehicle(v, (gad.dmg * (1 - d / vr) + 40) * gad.vMul, owner, true);
     }
   }
 
@@ -299,7 +425,7 @@ export class Game {
     const tMove = t.vel.length() > 2 ? 1 : 0;
     let chance = (0.85 - dist / (w.botRange * 1.8)) * (1 - u.aimErr * 0.6) * (tMove ? 0.8 : 1);
     if (dist > w.botRange * 1.4) chance *= 0.3;
-    if (t.isPlayer && !this.autopilot) chance *= 0.7; // the player is the hero: bots are a bit worse at hitting them
+    if (t.isPlayer && !this.autopilot) chance *= DIFF[this.opts.difficulty].chance; // the player is the hero: bots are a bit worse at hitting them
     chance = Math.max(0.04, chance);
     const hit = Math.random() < chance;
     let end: THREE.Vector3;
@@ -318,7 +444,7 @@ export class Game {
     this.fx.flash(from);
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 90 && Math.random() < 0.6) sfx.shoot(pd);
-    if (hit) { this.damage(t, w.botDmg * (t.isPlayer && !this.autopilot ? 0.62 : 1), u); if (t.alive) this.fx.spark(end, 4, new THREE.Color('#fff2a8'), 4); }
+    if (hit) { this.damage(t, w.botDmg * (t.isPlayer && !this.autopilot ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.spark(end, 4, new THREE.Color('#fff2a8'), 4); }
     u.mag--; if (u.mag <= 0) { u.reloadT = w.reload + 0.4; }
   }
 
@@ -372,9 +498,9 @@ export class Game {
     u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
   }
 
-  findTarget(u: Unit) {
-    let best: Unit | null = null, bd = 95;
-    const ex = u.pos.x, ey = u.pos.y + EYE, ez = u.pos.z;
+  findTarget(u: Unit, range = 95) {
+    let best: Unit | null = null, bd = range;
+    const ex = u.pos.x, ey = u.pos.y + (u.vehicle ? 2.5 : EYE), ez = u.pos.z;
     // facing check: bots see mostly forward, but hear close enemies
     const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
     for (const e of this.units) {
@@ -389,14 +515,124 @@ export class Game {
     return best;
   }
 
+  /** Fire the vehicle's weapon along dir (world). */
+  vehicleFire(v: Vehicle, u: Unit, dir: THREE.Vector3, aimOrigin?: THREE.Vector3) {
+    const s = v.spec;
+    if (v.reloadT > 0 || v.fireT > 0) return;
+    const from = new THREE.Vector3(); v.muzzle.getWorldPosition(from);
+    v.fireT = 1 / s.rate;
+    if (s.shell) {
+      this.launchRocket(u, from, dir, SHELL);
+      this.fx.flash(from); this.fx.smoke(from.clone(), 1.2);
+      sfx.boom(this.player.pos.distanceTo(from) + 25);
+      if (u.isPlayer) this.recoil = 1.5;
+      return;
+    }
+    v.mag--; if (v.mag <= 0) { v.reloadT = s.reload; v.mag = s.mag; }
+    const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * s.spread, (Math.random() - 0.5) * 2 * s.spread, (Math.random() - 0.5) * 2 * s.spread)).normalize();
+    const o = aimOrigin ?? from;
+    const wt = rayHitWorld(o, d, 220);
+    const hit = this.rayTargets(o, d, 220, u.team);
+    let end: THREE.Vector3;
+    if (hit.veh && hit.t < wt) { end = o.clone().addScaledVector(d, hit.t); this.damageVehicle(hit.veh, s.dmg, u, false); this.fx.spark(end, 4, new THREE.Color('#fff'), 4); }
+    else if (hit.unit && hit.t < wt) {
+      end = o.clone().addScaledVector(d, hit.t);
+      this.damage(hit.unit, s.dmg * (hit.unit.isPlayer && !this.autopilot ? 0.6 : 1), u);
+      if (u.isPlayer) { this.hitMarker = 1; sfx.hit(); }
+      this.fx.spark(end, 5, new THREE.Color('#fff2a8'), 5);
+    } else { end = o.clone().addScaledVector(d, Math.min(wt, 220)); if (wt < 220) this.fx.spark(end, 3, new THREE.Color('#e0b080'), 3); }
+    this.fx.tracer(from, end, u.team); this.fx.flash(from);
+    const pd = this.player.pos.distanceTo(from); if (u.isPlayer || Math.random() < 0.5) sfx.shoot(pd);
+  }
+
+  updateBotVehicle(u: Unit, dt: number) {
+    const v = u.vehicle!;
+    u.thinkT -= dt;
+    if (u.thinkT <= 0) {
+      u.thinkT = 0.35 + Math.random() * 0.2;
+      if (u.target && (!u.target.alive || u.target.pos.distanceTo(u.pos) > 110 || !lineOfSight(v.pos.x, v.pos.y + 2.5, v.pos.z, u.target.pos.x, u.target.pos.y + 1.4, u.target.pos.z))) u.target = null;
+      const nt = this.findTarget(u, 110);
+      if (nt && nt !== u.target) { u.target = nt; u.aimErr = 1; }
+      if (u.goalPoint < 0 || this.points[u.goalPoint].owner === u.team && !this.points[u.goalPoint].contested && Math.random() < 0.15) this.pickGoal(u);
+    }
+    if (u.goalPoint < 0) this.pickGoal(u);
+    // driving
+    const pt = POINTS[u.goalPoint];
+    const dg = Math.hypot(pt.x - v.pos.x, pt.z - v.pos.z);
+    let throttle = 0, steer = 0;
+    if (u.revT > 0) { u.revT -= dt; throttle = -1; steer = u.strafe; }
+    else if (dg > pt.r * 0.6) {
+      const f = flowDir(u.goalPoint, v.pos.x, v.pos.z, true);
+      let dx0 = f ? f[0] : pt.x - v.pos.x, dz0 = f ? f[1] : pt.z - v.pos.z; const l0 = Math.hypot(dx0, dz0) || 1; dx0 /= l0; dz0 /= l0;
+      // steer around rocks and walls ahead
+      const clear = v.spec.half[0] + 1.6;
+      for (const o of obstacles) {
+        const ox = o.x - v.pos.x, oz = o.z - v.pos.z; const od = Math.hypot(ox, oz);
+        if (od > o.r + clear + 5 || v.pos.y > o.top) continue;
+        const ahead = ox * dx0 + oz * dz0; if (ahead < -1) continue;
+        const side = ox * dz0 - oz * dx0;
+        const k = Math.max(0, (o.r + clear + 5 - od) / 5) * 1.8;
+        const sg = Math.sign(side || 1);
+        dx0 += dz0 * sg * k; dz0 -= dx0 * sg * k;
+        const l = Math.hypot(dx0, dz0) || 1; dx0 /= l; dz0 /= l;
+      }
+      const want = Math.atan2(dx0, dz0);
+      const d = angDiff(v.yaw, want);
+      steer = Math.max(-1, Math.min(1, -d * 2.2));
+      throttle = Math.abs(d) < 1.0 ? 1 : 0.35;
+      if (u.target && v.spec.kind === 'tank' && u.target.pos.distanceTo(v.pos) < 70) throttle *= 0.25;
+      if (dg < 30) throttle *= 0.6;
+      if (Math.abs(v.speed) < 1 && throttle > 0.3) { u.vStuck += dt; if (u.vStuck > 1.2) { u.vStuck = 0; u.revT = 1.8 + Math.random(); u.strafe = d > 0 ? 1 : -1; } } else u.vStuck = 0;
+    }
+    driveVehicle(v, throttle, steer, dt);
+    u.pos.copy(v.pos); u.yaw = v.yaw;
+    // turret
+    if (v.reloadT > 0) v.reloadT -= dt;
+    v.fireT -= dt;
+    if (u.target) {
+      const t = u.target;
+      const from = new THREE.Vector3(); v.muzzle.getWorldPosition(from);
+      const tp = t.pos.clone(); tp.y += t.vehicle ? 1 : 1.2;
+      const dx = tp.x - from.x, dz = tp.z - from.z, dist = Math.hypot(dx, dz);
+      let pitch = Math.atan2(tp.y - from.y, dist);
+      if (v.spec.shell) pitch += Math.atan(5 * dist / (2 * 120 * 120)); // gravity drop
+      const want = Math.atan2(dx, dz);
+      aimTurret(v, want, pitch, dt);
+      u.aimErr = Math.max(0, u.aimErr - dt * 0.8);
+      const aligned = Math.abs(angDiff(v.tYaw, want)) < (v.spec.shell ? 0.05 : 0.15);
+      if (aligned && v.fireT <= 0 && v.reloadT <= 0) {
+        const err = (v.spec.shell ? 0.012 : 0.03) * (0.4 + u.aimErr + dist / 120) * (t.isPlayer && !this.autopilot ? 1.5 : 1);
+        const dir = new THREE.Vector3(Math.sin(v.tYaw) * Math.cos(v.tPitch), Math.sin(v.tPitch), Math.cos(v.tYaw) * Math.cos(v.tPitch));
+        dir.x += (Math.random() - 0.5) * 2 * err; dir.y += (Math.random() - 0.5) * err; dir.z += (Math.random() - 0.5) * 2 * err;
+        this.vehicleFire(v, u, dir.normalize());
+        if (v.spec.shell) v.fireT = v.spec.reload + Math.random();
+      }
+    } else aimTurret(v, v.yaw, 0, dt);
+  }
+
   updateBot(u: Unit, dt: number) {
+    if (u.vehicle) { this.updateBotVehicle(u, dt); return; }
+    if (u.claim) {
+      const v = u.claim;
+      if (!v.alive || v.driver || v.claimedBy !== u) u.claim = null;
+      else {
+        const dx = v.pos.x - u.pos.x, dz = v.pos.z - u.pos.z, d = Math.hypot(dx, dz);
+        if (d < 3.5 + v.spec.half[2]) { this.enterVehicle(u, v); return; }
+        if (!u.target) {
+          u.yaw = turn(u.yaw, Math.atan2(dx, dz), dt * 6);
+          this.moveUnit(u, dx / d, dz / d, 7.6, dt, false);
+          return;
+        }
+      }
+    }
     u.thinkT -= dt;
     if (u.thinkT <= 0) {
       u.thinkT = 0.3 + Math.random() * 0.2;
       if (u.target && (!u.target.alive || u.target.pos.distanceTo(u.pos) > 90 || !lineOfSight(u.pos.x, u.pos.y + EYE, u.pos.z, u.target.pos.x, u.target.pos.y + 1.4, u.target.pos.z))) u.target = null;
       const nt = this.findTarget(u);
       if (nt && nt !== u.target) { u.target = nt; u.aimErr = 1; }
-      if (u.goalPoint < 0 || this.points[u.goalPoint].owner === u.team && !this.points[u.goalPoint].contested && Math.random() < 0.25) this.pickGoal(u);
+      if (u.squad && this.player.alive && !this.autopilot) this.squadGoal(u);
+      else if (u.goalPoint < 0 || this.points[u.goalPoint].owner === u.team && !this.points[u.goalPoint].contested && Math.random() < 0.25) this.pickGoal(u);
       // stuck detection
       const moved = Math.hypot(u.pos.x - u.lastX, u.pos.z - u.lastZ);
       if (moved < 0.3 && !u.target) { u.stuckT += 0.4; if (u.stuckT > 1.2) { u.detour = (Math.random() < 0.5 ? -1 : 1) * 1.3; u.stuckT = 0; if (u.onGround) u.vy = 7; } }
@@ -413,6 +649,15 @@ export class Game {
       u.yaw = turn(u.yaw, want, dt * 7);
       u.pitch = Math.atan2(t.pos.y - u.pos.y, d);
       u.aimErr = Math.max(0, u.aimErr - dt * 1.2);
+      // anti-vehicle: fire rockets at enemy vehicles
+      if (t.vehicle && u.rockets > 0 && u.gad.id === 'rocket' && d < 75 && u.fireT <= -0.5 && Math.abs(angDiff(u.yaw, want)) < 0.2 && u.aimErr < 0.4) {
+        const from = this.muzzlePos(u, new THREE.Vector3());
+        const tp = t.pos.clone(); tp.y += 1;
+        tp.x += (Math.random() - 0.5) * d * 0.05; tp.z += (Math.random() - 0.5) * d * 0.05;
+        this.launchRocket(u, from, tp.sub(from).normalize());
+        u.rockets--; u.fireT = 1.4;
+        if (this.player.pos.distanceTo(u.pos) < 80) sfx.rocket();
+      }
       // strafe sideways while fighting, sometimes push forward
       u.strafeT -= dt; if (u.strafeT <= 0) { u.strafeT = 0.6 + Math.random() * 1.2; u.strafe = Math.random() < 0.5 ? -1 : 1; if (Math.random() < 0.25) u.strafe = 0; }
       const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
@@ -433,7 +678,7 @@ export class Game {
       if (dg > 1.5) {
         let dirX = dxg / dg, dirZ = dzg / dg;
         const pt = POINTS[u.goalPoint];
-        if (Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2) {
+        if (!(u.squad && this.squadOrder !== 'attack' && this.player.alive) && Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2) {
           const f = flowDir(u.goalPoint, u.pos.x, u.pos.z);
           if (f) { dirX = f[0]; dirZ = f[1]; }
         }
@@ -451,7 +696,7 @@ export class Game {
         u.yaw = turn(u.yaw, Math.atan2(wishX, wishZ), dt * 5);
         u.pitch *= 0.9;
         speed = dg > 30 ? 7.6 : 6.2; // sprint when far
-      } else if (Math.random() < dt * 0.5) {
+      } else if (!(u.squad && this.squadOrder !== 'attack') && Math.random() < dt * 0.5) {
         const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8;
         u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
       }
@@ -460,7 +705,85 @@ export class Game {
     this.moveUnit(u, wishX, wishZ, speed, dt, false);
   }
 
+  squadGoal(u: Unit) {
+    const i = this.squad.indexOf(u);
+    if (this.squadOrder === 'attack' && this.squadPoint >= 0) {
+      if (u.goalPoint !== this.squadPoint) { u.goalPoint = this.squadPoint; const p = POINTS[this.squadPoint]; const a = Math.random() * 6.28; u.goal.set(p.x + Math.cos(a) * p.r * 0.5, 0, p.z + Math.sin(a) * p.r * 0.5); }
+      return;
+    }
+    const base = this.squadOrder === 'hold' ? this.squadHold : this.player.pos;
+    const ang = (this.squadOrder === 'hold' ? 0 : this.player.yaw) + Math.PI + (i - 1) * 0.7;
+    const r = this.squadOrder === 'hold' ? 3 : 4.5;
+    u.goal.set(base.x + Math.sin(ang) * r, 0, base.z + Math.cos(ang) * r);
+    // keep a valid nearest point for the code paths that need one
+    let best = 0, bd = 1e9; POINTS.forEach((p, k) => { const d = Math.hypot(p.x - u.pos.x, p.z - u.pos.z); if (d < bd) { bd = d; best = k; } });
+    u.goalPoint = best;
+  }
+
+  /** Squad order from the player: attack the flag closest to the crosshair, follow, or hold here. */
+  orderSquad(order: SquadOrder) {
+    this.squadOrder = order;
+    if (order === 'attack') {
+      const cd = new THREE.Vector3(); this.camera.getWorldDirection(cd);
+      let best = -1, bs = -2;
+      POINTS.forEach((p, k) => { const dx = p.x - this.camera.position.x, dz = p.z - this.camera.position.z, l = Math.hypot(dx, dz) || 1; const s = (dx * cd.x + dz * cd.z) / l / Math.hypot(cd.x, cd.z); if (s > bs) { bs = s; best = k; } });
+      this.squadPoint = best;
+      this.events.push({ type: 'order', data: `SQUAD: ATTACK POINT ${POINTS[best].name}` });
+    } else if (order === 'hold') { this.squadHold.copy(this.player.pos); this.events.push({ type: 'order', data: 'SQUAD: HOLD THIS POSITION' }); }
+    else this.events.push({ type: 'order', data: 'SQUAD: FOLLOW ME' });
+    for (const u of this.squad) { u.thinkT = 0; u.goalPoint = -1; if (order !== 'attack') this.squadGoal(u); else if (u.alive) this.squadGoal(u); }
+    sfx.click();
+  }
+
+  updatePlayerVehicle(u: Unit, dt: number) {
+    const v = u.vehicle!;
+    const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? 0.5 : 1);
+    this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
+    input.lookX = 0; input.lookY = 0;
+    this.camPitch = Math.max(-0.6, Math.min(0.6, this.camPitch));
+    const k = input.keys;
+    let th = input.moveY, st = input.moveX;
+    if (k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp')) th += 1;
+    if (k.has('KeyS') || k.has('ArrowDown')) th -= 1;
+    if (k.has('KeyA') || k.has('ArrowLeft')) st -= 1;
+    if (k.has('KeyD') || k.has('ArrowRight')) st += 1;
+    th = Math.max(-1, Math.min(1, th)); st = Math.max(-1, Math.min(1, st));
+    driveVehicle(v, th, st, dt);
+    u.pos.copy(v.pos); u.yaw = this.camYaw;
+    // turret follows where the camera looks: aim at the point under the crosshair
+    const o = this.camera.position, cd = new THREE.Vector3(); this.camera.getWorldDirection(cd);
+    const dist = Math.min(rayHitWorld(o, cd, 300), this.rayTargets(o, cd, 300, u.team).t);
+    const aimP = o.clone().addScaledVector(cd, Math.max(8, dist));
+    const from = new THREE.Vector3(); v.turret.getWorldPosition(from); from.y += 0.4;
+    const dx = aimP.x - from.x, dz = aimP.z - from.z, hd = Math.hypot(dx, dz);
+    let pitch = Math.atan2(aimP.y - from.y, hd);
+    if (v.spec.shell) pitch += Math.atan(5 * hd / (2 * 120 * 120));
+    aimTurret(v, Math.atan2(dx, dz), pitch, dt);
+    if (v.reloadT > 0) v.reloadT -= dt;
+    v.fireT -= dt;
+    if (input.fire && v.fireT <= 0 && v.reloadT <= 0) {
+      const dir = new THREE.Vector3(Math.sin(v.tYaw) * Math.cos(v.tPitch), Math.sin(v.tPitch), Math.cos(v.tYaw) * Math.cos(v.tPitch));
+      this.vehicleFire(v, u, dir);
+      if (v.spec.shell) v.fireT = v.spec.reload;
+    }
+    this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
+    input.jumpPressed = false; input.switchPressed = false; input.reloadPressed = false; input.wheel = 0;
+    if (input.usePressed) { input.usePressed = false; this.exitVehicle(u); }
+  }
+
   updatePlayer(u: Unit, dt: number) {
+    if (input.orderPressed) { input.orderPressed = false; this.orderSquad(this.squadOrder === 'follow' ? 'attack' : this.squadOrder === 'attack' ? 'hold' : 'follow'); }
+    if (input.viewPressed) { input.viewPressed = false; this.firstPerson = !this.firstPerson; }
+    if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
+    // nearest enterable vehicle
+    this.nearVehicle = null;
+    let nd = 1e9;
+    for (const v of this.vehicles) {
+      if (!v.alive || v.driver || v.team !== u.team) continue;
+      const d = Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) - v.spec.half[2];
+      if (d < 2.5 && d < nd) { nd = d; this.nearVehicle = v; }
+    }
+    if (input.usePressed) { input.usePressed = false; if (this.nearVehicle) { const v = this.nearVehicle; if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; } this.enterVehicle(u, v); this.nearVehicle = null; return; } }
     const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? (u.prim.id === 'rail' ? 0.3 : 0.6) : 1);
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
     input.lookX = 0; input.lookY = 0;
@@ -538,7 +861,7 @@ export class Game {
     this.time += dt;
     for (const u of this.units) {
       if (!u.alive) {
-        if (!u.isPlayer || this.autopilot) { u.respawnT -= dt; if (u.respawnT <= 0) this.spawn(u); }
+        if (!u.isPlayer || this.autopilot) { u.respawnT -= dt; if (u.respawnT <= 0 && (!u.squad || this.player.alive)) this.spawn(u); }
         else u.respawnT -= dt;
         continue;
       }
@@ -546,11 +869,32 @@ export class Game {
       const px = u.pos.x, pz = u.pos.z;
       if (u.isPlayer && !this.autopilot) this.updatePlayer(u, dt); else this.updateBot(u, dt);
       if (!u.isPlayer) u.moveAmt = Math.min(1, Math.hypot(u.pos.x - px, u.pos.z - pz) / dt / 7);
+      if (u.vehicle) continue;
       u.walk += Math.hypot(u.pos.x - px, u.pos.z - pz) * 1.5;
       const m = u.model;
       m.root.position.copy(u.pos);
       m.root.rotation.y = u.yaw;
       animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch);
+    }
+    // vehicles
+    for (const v of this.vehicles) {
+      if (!v.alive) { v.respawnT -= dt; if (v.respawnT <= 0) this.resetVehicle(v); continue; }
+      if (!v.driver) {
+        v.speed *= Math.pow(0.2, dt); if (Math.abs(v.speed) > 0.1) driveVehicle(v, 0, 0, dt);
+        if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 75) { this.scene.remove(v.root); this.resetVehicle(v); } }
+      }
+      // damaged vehicles smoke
+      if (v.hp < v.spec.hp * 0.4) { v.smokeT -= dt; if (v.smokeT <= 0) { v.smokeT = 0.25; this.fx.smoke(v.pos.clone().setY(v.pos.y + v.spec.half[1] * 2), 0.6); } }
+      // run over enemies
+      const drv = v.driver as Unit | null;
+      if (drv && Math.abs(v.speed) > 6) {
+        const r = v.spec.half[2] + 0.4;
+        for (const e of this.units) {
+          if (!e.alive || e.vehicle || e.team === drv.team) continue;
+          if (Math.abs(e.pos.x - v.pos.x) < r && Math.abs(e.pos.z - v.pos.z) < r && Math.hypot(e.pos.x - v.pos.x, e.pos.z - v.pos.z) < r && Math.abs(e.pos.y - v.pos.y) < 2)
+            this.damage(e, 300, drv, false, new THREE.Vector3(Math.sin(v.yaw) * v.speed, 6, Math.cos(v.yaw) * v.speed));
+        }
+      }
     }
     // rockets
     for (let i = this.rockets.length - 1; i >= 0; i--) {
@@ -558,16 +902,16 @@ export class Game {
       r.v.y -= r.gad.grav * dt;
       const step = r.v.length() * dt; const dir = tmpV.copy(r.v).normalize();
       const wt = rayHitWorld(r.m.position, dir, step);
-      const hu = this.rayUnits(r.m.position, dir, step, r.team);
-      if (wt < step || hu.unit || r.t <= 0) {
-        const t = hu.unit ? Math.min(hu.t, wt) : wt;
+      const hu = this.rayTargets(r.m.position, dir, step, r.team);
+      if (wt < step || hu.unit || hu.veh || r.t <= 0) {
+        const t = hu.unit || hu.veh ? Math.min(hu.t, wt) : wt;
         const p = r.m.position.clone().addScaledVector(dir, Math.min(t, step));
         this.explode(p, r.owner, r.gad);
         this.scene.remove(r.m); this.rockets.splice(i, 1); continue;
       }
       r.m.position.addScaledVector(dir, step);
       r.m.quaternion.setFromUnitVectors(tmpV2.set(0, 1, 0), dir);
-      if (Math.random() < 0.6) this.fx.smoke(r.m.position.clone(), 0.25);
+      if (r.gad.id !== 'shell' && Math.random() < 0.6) this.fx.smoke(r.m.position.clone(), 0.25);
     }
     this.updatePoints(dt);
     for (const f of this.feed) f.t -= dt;
@@ -585,7 +929,8 @@ export class Game {
   updateCamera(dt: number) {
     const u = this.player;
     let target: THREE.Vector3;
-    if (u.alive) target = tmpV.copy(u.pos).setY(u.pos.y + 1.85);
+    if (u.alive && u.vehicle) target = tmpV.copy(u.vehicle.pos).setY(u.vehicle.pos.y + u.vehicle.spec.camUp);
+    else if (u.alive) target = tmpV.copy(u.pos).setY(u.pos.y + 1.85);
     else if (this.killer && this.killer.alive) {
       // look at whoever got you
       target = tmpV.copy(u.pos).setY(u.pos.y + 1.5);
@@ -593,7 +938,9 @@ export class Game {
       this.camYaw = turn(this.camYaw, want, dt * 3); this.camPitch += (-0.15 - this.camPitch) * dt * 3;
     } else target = tmpV.copy(u.pos).setY(u.pos.y + 1.5);
     const z = this.aimZoom;
-    const back = u.alive ? 4.6 - z * 2.3 : 7, side = 1.35 - z * 0.4, up = 0.45 - z * 0.15;
+    let back = u.alive ? 4.6 - z * 2.3 : 7, side = 1.35 - z * 0.4, up = 0.45 - z * 0.15;
+    if (u.alive && u.vehicle) { back = u.vehicle.spec.camBack * (1 - z * 0.45); side = 0; up = 0.6; }
+    else if (u.alive && this.firstPerson) { back = -0.35; side = 0.0; up = 0.12; }
     const cy = Math.cos(this.camPitch), sy = Math.sin(this.camPitch);
     const fx = Math.sin(this.camYaw) * cy, fz = Math.cos(this.camYaw) * cy;
     const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw);
@@ -602,10 +949,12 @@ export class Game {
     const g = height(cam.x, cam.z) + 0.4;
     if (cam.y < g) cam.y = g;
     this.camera.lookAt(cam.x + fx * 10, cam.y + sy * 10, cam.z + fz * 10);
-    const fov = 70 - z * (70 - (u.weapon === 0 ? u.prim.zoomFov : 50));
+    const fov = 70 - z * (70 - (u.vehicle ? 40 : u.weapon === 0 ? u.prim.zoomFov : 50));
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     // hide own robot when the camera is inside it
-    u.model.root.visible = u.alive;
+    u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
+    this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson;
+    if (this.viewGun.visible) { const k = this.recoil * 0.05; this.viewGun.position.set(0.28, -0.26 + Math.sin(u.walk * 0.5) * 0.012 * u.moveAmt, -0.55 + k); this.viewGun.scale.set(u.prim.gunW, u.prim.gunW, u.prim.gunLen); this.viewGun.position.x = 0.28 - z * 0.28; }
   }
 }
 

@@ -31,13 +31,16 @@ export class HUD {
       <div class="cross"><i></i><i></i><i></i><i></i></div>
       <div class="hitm"></div>
       <div class="hurt"></div><div class="hdir"><i></i></div>
+      <div class="sq"></div>
       <div class="hp"><div class="lbl">ARMOR</div><div class="bar"><i></i></div></div>
       <div class="ammo"><div class="wn"></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
+      <div class="usep"></div>
       <div class="cap"><div class="ct"></div><div class="bar"><i></i></div></div>
       <div class="hint">
         <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
         <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
-        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget</div>
+        <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
+        <div class="row"><kbd>T</kbd> Squad order <kbd>V</kbd> First person</div>
         <div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div>
       </div>
       <div class="hintm"><div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div></div>
@@ -53,7 +56,7 @@ export class HUD {
     const g = this.g, r = this.root, p = g.player;
     for (let t = 0; t < 2; t++) {
       $(`.t${t} b`, r).textContent = String(g.tickets[t]);
-      $<HTMLElement>(`.t${t} .bar i`, r).style.width = (g.tickets[t] / 220) * 100 + '%';
+      $<HTMLElement>(`.t${t} .bar i`, r).style.width = (g.tickets[t] / g.opts.tickets) * 100 + '%';
     }
     g.points.forEach((s, i) => {
       const el = r.querySelectorAll<HTMLElement>('.pt')[i];
@@ -63,13 +66,27 @@ export class HUD {
       el.className = 'pt' + (s.owner === 0 ? ' own0' : s.owner === 1 ? ' own1' : '') + (s.contested ? ' cont' : '');
     });
     // health / ammo
-    $<HTMLElement>('.hp .bar i', r).style.width = Math.max(0, p.hp) + '%';
-    $('.hp', r).classList.toggle('low', p.hp < 35);
+    const veh = p.vehicle;
+    const hpPct = veh ? (veh.hp / veh.spec.hp) * 100 : p.hp;
+    $<HTMLElement>('.hp .bar i', r).style.width = Math.max(0, hpPct) + '%';
+    $('.hp', r).classList.toggle('low', hpPct < 35);
+    $('.hp .lbl', r).textContent = veh ? veh.spec.name : 'ARMOR';
+    const up = $('.usep', r);
+    const useTxt = veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
+    up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
+    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle));
+    if (veh) {
+      $('.ammo .wn', r).textContent = veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN';
+      $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
+      $('.ammo .cnt span', r).textContent = veh.spec.shell ? '' : ` / ${veh.spec.mag}`;
+      $('.ammo .rk', r).innerHTML = '';
+    } else {
     $('.ammo .wn', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name;
     $('.ammo .cnt b', r).textContent = p.weapon === 0 ? (p.reloadT > 0 ? '--' : String(p.mag)) : String(p.rockets);
     $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${p.prim.mag}` : ` / ${p.gad.count}`;
     $('.ammo .rk', r).innerHTML = Array.from({ length: p.gad.count }, (_, i) => `<i class="${i < p.rockets ? 'on' : ''}"></i>`).join('');
-    const scoped = p.alive && p.weapon === 0 && p.prim.id === 'rail' && g.aimZoom > 0.75;
+    }
+    const scoped = p.alive && !veh && p.weapon === 0 && p.prim.id === 'rail' && g.aimZoom > 0.75;
     $('.scope', r).classList.toggle('show', scoped);
     // capture progress if standing in a point
     let inPt = -1;
@@ -91,12 +108,17 @@ export class HUD {
     const hd = $<HTMLElement>('.hdir', r); hd.style.opacity = String(g.hurtFlash); hd.style.transform = `translate(-50%,-50%) rotate(${-g.hurtDir}rad)`;
     // killfeed
     $('.feed', r).innerHTML = g.feed.map((f) => `<div><b style="color:${TEAM_COLORS[f.kTeam]}">${f.killer}</b><i class="${f.rocket ? 'rkt' : 'gun'}"></i><b style="color:${TEAM_COLORS[f.vTeam]}">${f.victim}</b></div>`).join('');
+    const ord = g.squadOrder === 'follow' ? 'FOLLOWING YOU' : g.squadOrder === 'hold' ? 'HOLDING POSITION' : `ATTACKING ${POINTS[g.squadPoint]?.name ?? ''}`;
+    const sqHtml = `<div class="st">SQUAD <b>${ord}</b>${input.touch ? '' : ' <kbd>T</kbd>'}</div>` + g.squad.map((u) => `<span class="${u.alive ? '' : 'dead'}"><i style="width:${u.alive ? (u.vehicle ? 100 : Math.max(0, u.hp)) : 0}%"></i>${u.name}</span>`).join('');
+    const sq = $('.sq', r); if (sq.innerHTML !== sqHtml) sq.innerHTML = sqHtml;
     this.drawMini();
     // events
     for (const e of g.events.splice(0)) {
       if (e.type === 'captured') this.toast(e.data.team === 0 ? `POINT ${e.data.point} CAPTURED` : `POINT ${e.data.point} LOST`, TEAM_COLORS[e.data.team]);
       if (e.type === 'neutral' && e.data.team === 0) this.toast(`POINT ${e.data.point} IS BEING TAKEN`, TEAM_COLORS[1]);
       if (e.type === 'kill') this.toast(`DESTROYED ${String(e.data).toUpperCase()}`, '#fff');
+      if (e.type === 'order') this.toast(e.data, '#9ff9ff');
+      if (e.type === 'vkill') this.toast(`ENEMY ${e.data} DESTROYED`, '#ffcf6a');
       if (e.type === 'died' || e.type === 'over') this.onEvent?.(e);
     }
     const hint = $('.hint', r), hm2 = $('.hintm', r);
@@ -124,12 +146,19 @@ export class HUD {
       c.fillText(p.name, tx(p.x), tz(-p.z) + 1);
     });
     for (const u of g.units) {
-      if (!u.alive || u.isPlayer) continue;
+      if (!u.alive || u.isPlayer || u.vehicle) continue;
       if (u.team === 1) { // enemies only show when close to you or fighting
         if (!g.player.alive || u.pos.distanceTo(g.player.pos) > 45) continue;
       }
-      c.fillStyle = TEAM_COLORS[u.team];
-      c.beginPath(); c.arc(tx(u.pos.x), tz(-u.pos.z), 4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = u.squad ? '#d8ffff' : TEAM_COLORS[u.team];
+      c.beginPath(); c.arc(tx(u.pos.x), tz(-u.pos.z), u.squad ? 5 : 4, 0, Math.PI * 2); c.fill();
+    }
+    for (const v of g.vehicles) {
+      if (!v.alive) continue;
+      if (v.team === 1 && (!g.player.alive || v.pos.distanceTo(g.player.pos) > 70)) continue;
+      const s2 = v.spec.kind === 'tank' ? 7 : 5;
+      c.fillStyle = TEAM_COLORS[v.team]; c.strokeStyle = '#141018'; c.lineWidth = 2;
+      c.fillRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2); c.strokeRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2);
     }
     const p = g.player;
     if (p.alive) {

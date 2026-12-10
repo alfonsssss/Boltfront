@@ -136,3 +136,26 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .wpn.sel{border-color:#ffcf6a;background:rgba(255,207,106,.18)}
 .wpn svg{display:block;width:100%;height:1.6em;margin-bottom:.25em}
 .panel.start,.panel.death{min-width:min(34em,92vw)}
+
+.usep{position:absolute;left:50%;top:62%;transform:translateX(-50%);background:rgba(24,20,28,.7);padding:.35em .8em;border-radius:.4em;font-size:.9em;opacity:0;transition:opacity .15s;white-space:nowrap}
+.usep.show{opacity:1}
+.tb.use{right:calc(150px + var(--safe-area-inset-right,0px));bottom:calc(190px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;display:none}
+.can-use .tb.use{display:flex}
+
+.sq{position:absolute;left:max(18px,var(--safe-area-inset-left,0px));bottom:calc(max(18px,var(--safe-area-inset-bottom,0px)) + 3.2em);font-size:.72em;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.sq .st{letter-spacing:.08em;margin-bottom:.35em}.sq .st b{color:#9ff9ff;margin-left:.3em}
+.sq kbd{display:inline-block;padding:0 .35em;border:2px solid #fff;border-radius:.25em;font:inherit;margin-left:.3em}
+.sq span{display:inline-block;position:relative;margin-right:.5em;padding:.15em .45em;background:rgba(24,20,28,.55);border-radius:.25em;overflow:hidden}
+.sq span i{position:absolute;left:0;bottom:0;height:3px;background:#9ff9ff}
+.sq span.dead{opacity:.45;text-decoration:line-through}
+.tb.order{right:calc(226px + var(--safe-area-inset-right,0px));bottom:calc(36px + var(--safe-area-inset-bottom,0px));width:50px;height:50px}
+.is-touch .sq{bottom:auto;top:calc(12px + 150px*max(.65,var(--u)) + 44px)}
+.usep{top:auto;bottom:22%}
+.setg{margin-top:.8em;text-align:left}
+.setg .lt{font-size:.75em;letter-spacing:.1em;opacity:.75;margin-bottom:.35em}
+.setg .opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4em}
+.seg{display:flex;flex-direction:column;gap:.2em;font-size:.72em;font-weight:600;opacity:.95}
+.seg div{display:flex;border:2px solid rgba(255,255,255,.18);border-radius:.4em;overflow:hidden}
+.seg button{flex:1;padding:.35em .2em;font-size:1em;color:#fff;background:transparent;border:0;border-left:1px solid rgba(255,255,255,.12)}
+.seg button:first-child{border-left:0}
+.seg button.sel{background:#ffcf6a;color:var(--ink)}

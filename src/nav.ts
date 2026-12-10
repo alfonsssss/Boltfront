@@ -5,8 +5,9 @@ import { height, MAP, WATER, obstacles, POINTS } from './terrain';
 const CELL = 4;
 const N = Math.ceil((MAP * 2) / CELL);
 const H = new Float32Array(N * N);
-const walk = new Uint8Array(N * N);
-const fields: Float32Array[] = [];
+let walk = new Uint8Array(N * N);
+const walkFoot = new Uint8Array(N * N), walkVeh = new Uint8Array(N * N);
+const fields: Float32Array[] = [], vfields: Float32Array[] = [];
 const MAX_SLOPE = 0.62;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -28,10 +29,15 @@ export function buildNav() {
       const s = Math.max(Math.abs(height(x + e, z) - height(x - e, z)), Math.abs(height(x, z + e) - height(x, z - e))) / CELL;
       if (s > MAX_SLOPE * 1.1) ok = false;
     }
-    if (ok) for (const o of obstacles) if (Math.hypot(o.x - x, o.z - z) < o.r + 0.9) { ok = false; break; }
-    walk[k] = ok ? 1 : 0;
+    let okV = ok;
+    if (ok) for (const o of obstacles) { const d = Math.hypot(o.x - x, o.z - z); if (d < o.r + 0.9) ok = false; if (d < o.r + 2.6) okV = false; }
+    walkFoot[k] = ok ? 1 : 0; walkVeh[k] = okV ? 1 : 0;
   }
+  walk = walkFoot;
   for (const p of POINTS) fields.push(dijkstra(cellOf(p.x), cellOf(p.z)));
+  walk = walkVeh;
+  for (const p of POINTS) vfields.push(dijkstra(cellOf(p.x), cellOf(p.z)));
+  walk = walkFoot;
 }
 
 function dijkstra(si: number, sj: number) {
@@ -66,8 +72,9 @@ function dijkstra(si: number, sj: number) {
 }
 
 /** Direction (unit x,z) to follow toward capture point pi, or null if no route info here. */
-export function flowDir(pi: number, x: number, z: number): [number, number] | null {
-  const f = fields[pi]; if (!f) return null;
+export function flowDir(pi: number, x: number, z: number, veh = false): [number, number] | null {
+  const f = (veh ? vfields : fields)[pi]; if (!f) return null;
+  const W = veh ? walkVeh : walkFoot;
   const i = cellOf(x), j = cellOf(z), k = j * N + i;
   let best = -1, bc = f[k];
   if (!isFinite(bc)) {
@@ -77,7 +84,7 @@ export function flowDir(pi: number, x: number, z: number): [number, number] | nu
   for (const [dx, dz] of DIRS) {
     const ni = i + dx, nj = j + dz; if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
     const nk = nj * N + ni;
-    if (dx && dz && (!walk[j * N + ni] || !walk[nj * N + i])) continue;
+    if (dx && dz && (!W[j * N + ni] || !W[nj * N + i])) continue;
     if (f[nk] < bc) { bc = f[nk]; best = nk; }
   }
   if (best < 0) return null;

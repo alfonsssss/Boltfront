@@ -4,17 +4,17 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildTerrain, POINTS, BASES } from './terrain';
-import { Game, PRIMARIES, GADGETS } from './game';
+import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts } from './game';
 import { buildNav } from './nav';
 import { HUD, RANKS, rankOf, rankXp } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string }
+interface Save { xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
-  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket' };
+  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
   try { const s = Platform.getItem(SAVE_KEY); if (s) return { ...d, ...JSON.parse(s) }; } catch {}
   return d;
 }
@@ -86,6 +86,23 @@ async function boot() {
     rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
     grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
   };
+  const SETS: { key: keyof BattleOpts; label: string; vals: { v: any; t: string }[] }[] = [
+    { key: 'teamSize', label: 'Robots per team', vals: [{ v: 8, t: '8' }, { v: 14, t: '14' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
+    { key: 'difficulty', label: 'Difficulty', vals: [{ v: 0, t: 'Easy' }, { v: 1, t: 'Normal' }, { v: 2, t: 'Hard' }] },
+    { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
+    { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
+  ];
+  const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+  const bindSettings = () => {
+    overlay.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click();
+      const k = b.dataset.k as keyof BattleOpts; const raw = b.dataset.v!;
+      (save.opts as any)[k] = raw === 'true' ? true : raw === 'false' ? false : +raw;
+      persist();
+      b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+      newGame(); // rebuild the battle behind the menu with the new settings
+    }));
+  };
   const loadoutHtml = () => `<div class="load">
       <div class="lt">PRIMARY WEAPON</div>
       <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''}" data-p="${w.id}"><svg viewBox="0 0 60 28" fill="currentColor">${ICON[w.id]}</svg><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
@@ -105,12 +122,14 @@ async function boot() {
     // clear previous robots/fx
     if (game) {
       for (const u of game.units) scene.remove(u.model.root);
+      for (const v of game.vehicles) scene.remove(v.root);
+      camera.remove(game.viewGun);
       for (const d of game.fx.debris) scene.remove(d.m);
       for (const r of game.rockets) scene.remove(r.m);
       scene.remove(game.fx.sparks);
       for (const f of game.flagMeshes) { scene.remove(f.pole); scene.remove(f.ring); }
     }
-    game = new Game(scene, camera);
+    game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens;
     applyLoadout();
     hud.g = game;
@@ -152,9 +171,10 @@ async function boot() {
       <div class="sub">Two robot armies. Five flags. One island.</div>
       ${rankBlock()}
       ${loadoutHtml()}
+      ${settingsHtml()}
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
-    bindLoadout();
+    bindLoadout(); bindSettings();
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
   };
   const showPause = () => {
