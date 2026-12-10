@@ -61,3 +61,15 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Hårkorset visar faktisk spridning (game.spreadNow() i pixlar vid aktuell FOV). Träffljud + eget headshot-ljud, flytande skadesiffror (kan stängas av i inställningar), "+100 KILL"-popup.
 - Loadout: varje kort visar en live-renderad roterande 3D-modell (preview.ts, en liten egen renderer) och staplar för skada, eldhastighet, räckvidd och kontroll.
 - Avvikelse: "kill = delar flyger isär med fysik" fanns redan (fx.breakApart); robotens nya delar kommer i Fas 4.
+
+## Fas 4 – Robotar som stridsmaskiner
+- robot.ts omskriven. Ledstrukturen (body/torso/head/arm/leg/knee-grupper och deras positioner) och hitbox-sfärerna i game.ts är exakt som förut.
+- Ny design: lagerpansar på bröst, axelplåtar i lager, sensorhuvud med visir och kindplåtar, ryggpaket med ventiler, avgasrör och antenn, hydrauliska kolvar på lår, smalben och överarmar, knäskydd, tunga fötter med tå- och hälplåt, panellinjer.
+- Material: neutral bas (Tide = benvit + stål, Ember = mörk gunmetal), lagfärgen bara som ränder, axelplåtar, kam och emblem. PBR (MeshStandard) med slitage i shadern: repor, flagnad färg och smuts/damm nedtill på benen. Glöd ligger i ett vertexattribut och släcks av dither-fade.
+- Varje kroppsdel är EN sammanslagen mesh: ~10 draw calls per robot i stället för 39.
+- Klasser från vapnet: lätt (SMG/Carbine: smal, lång antenn + sensorfena), medel (Rifle/Marksman), tung (Repeater/Scatter/Rail: breda axelplåtar, kylpuckel på ryggen, pannpansar, grövre ben). Bara visuellt.
+- Animation: gång med tyngd (höften sjunker vid varje steg, tyngre klass = mer), fötterna följer marken (terränghöjd under varje fot böjer knä/ben), andning i vila, rekyl, stagger när de träffas, omladdnings- och sprintpose.
+- Skadetillstånd: under 50 % HP lossnar bröstplåt + axelplåt (flyger iväg som debris), gnistor och rök. Vid död faller roboten isär i sina delar som ligger kvar ~10 s.
+- Spelarens robot: guldaccent på axelplåtar/kam/emblem, extra antenn och mantel.
+- LOD (> 60 m) byggs nu från samma delar som rena lådor utan småsaker.
+- tools/robots.cjs tar uppställning nära, på 30 m och skadad.

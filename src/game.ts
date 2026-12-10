@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER } from './terrain';
 import { animateGun } from './guns';
-import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, RobotModel, TEAM_COLORS } from './robot';
+import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, RobotModel, TEAM_COLORS } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
@@ -275,7 +275,7 @@ export class Game {
       if (free.length && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; }
     }
     if (!u.model.root.parent) this.scene.add(u.model.root); // same model is reused (debris are pooled copies)
-    u.model.uni.uFlash.value = 0; u.model.kick = 0;
+    u.model.uni.uFlash.value = 0; u.model.kick = 0; u.model.stagger = 0; setRobotDamaged(u.model, false);
     setGun(u.model, u.prim.id);
     u.model.root.visible = !u.isPlayer || true;
     if (u.isPlayer) { this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; }
@@ -292,7 +292,8 @@ export class Game {
     if (!victim.alive || victim.protectT > 0 || victim.team === attacker.team) return;
     if (victim.vehicle) { this.damageVehicle(victim.vehicle, dmg, attacker, rocket); return; }
     victim.hp -= dmg; victim.lastHurt = this.time;
-    victim.model.uni.uFlash.value = 1;
+    victim.model.uni.uFlash.value = 1; victim.model.stagger = Math.min(1, victim.model.stagger + 0.25 + dmg / 60);
+    if (victim.hp < 50 && victim.hp > 0) { const lo = setRobotDamaged(victim.model, true); if (lo.length) this.fx.breakApart(lo, victim.vel, tmpV.set(Math.random() - 0.5, 2, Math.random() - 0.5)); }
     if (victim.isPlayer) {
       this.hurtFlash = 1; sfx.hurt();
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
@@ -310,7 +311,7 @@ export class Game {
     attacker.kills++;
     this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
     const pv = push ?? tmpV.set(victim.pos.x - attacker.pos.x, 0, victim.pos.z - attacker.pos.z).normalize().multiplyScalar(4);
-    if (!inVehicle) this.fx.breakApart(victim.model.parts, victim.vel, pv);
+    if (!inVehicle) this.fx.breakApart(victim.model.damaged ? victim.model.parts : [...victim.model.parts, ...victim.model.loose], victim.vel, pv);
     this.fx.spark(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 25, this.teamCol[victim.team], 9);
     sfx.clang(this.player.pos.distanceTo(victim.pos));
     this.scene.remove(victim.model.root);
@@ -832,7 +833,6 @@ export class Game {
 
   updatePlayer(u: Unit, dt: number) {
     if (input.orderPressed) { input.orderPressed = false; this.orderSquad(this.squadOrder === 'follow' ? 'attack' : this.squadOrder === 'attack' ? 'hold' : 'follow'); }
-    if (input.viewPressed) { this.firstPerson = !this.firstPerson; this.events.push({ type: 'view', data: this.firstPerson ? 1 : 0 }); }
     input.viewPressed = false;
     if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
     // nearest enterable vehicle
@@ -957,7 +957,20 @@ export class Game {
       robotSphere.center.set(u.pos.x, u.pos.y + 1, u.pos.z);
       const far = !u.isPlayer && robotSphere.center.distanceToSquared(this.camera.position) > 60 * 60;
       setRobotLod(m, far);
-      if (!far && this.viewFrustum.intersectsSphere(robotSphere)) animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time);
+      m.stagger = Math.max(0, m.stagger - dt * 4);
+      if (!far && this.viewFrustum.intersectsSphere(robotSphere)) {
+        // feet follow the ground: height of the terrain under each foot relative to the body
+        const cy = Math.cos(u.yaw), sy = Math.sin(u.yaw);
+        m.footL = u.onGround ? Math.max(-0.25, Math.min(0.25, height(u.pos.x - cy * 0.16, u.pos.z + sy * 0.16) - u.pos.y)) : 0;
+        m.footR = u.onGround ? Math.max(-0.25, Math.min(0.25, height(u.pos.x + cy * 0.16, u.pos.z - sy * 0.16) - u.pos.y)) : 0;
+        m.reload = u.reloadT > 0 ? 1 - u.reloadT / u.prim.reload : -1;
+        m.sprint += ((u.isPlayer ? (this.sprinting ? 1 : 0) : u.moveAmt > 0.95 && !u.target ? 1 : 0) - m.sprint) * Math.min(1, dt * 6);
+        animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time);
+        if (m.damaged && Math.random() < dt * 3) { // damaged: sparks and a little smoke out of the broken plates
+          tmpV.set(u.pos.x, u.pos.y + 1.3 + Math.random() * 0.4, u.pos.z);
+          if (Math.random() < 0.5) this.fx.spark(tmpV, 4, this.teamCol[u.team], 3); else this.fx.smoke(tmpV, 0.35);
+        }
+      }
     }
     // vehicles
     for (const v of this.vehicles) {

@@ -261,7 +261,7 @@ export class FX {
       d.m.geometry = p.geometry; d.m.material = p.material as THREE.Material; d.m.visible = true;
       p.matrixWorld.decompose(d.m.position, d.m.quaternion, d.m.scale);
       d.v.copy(vel).add(push); d.v.x += (Math.random() - 0.5) * 5; d.v.y += 2 + Math.random() * 5; d.v.z += (Math.random() - 0.5) * 5;
-      d.av.set(Math.random() * 10 - 5, Math.random() * 10 - 5, Math.random() * 10 - 5); d.t = 6 + Math.random() * 2; d.on = true;
+      d.av.set(Math.random() * 10 - 5, Math.random() * 10 - 5, Math.random() * 10 - 5); d.t = 9 + Math.random() * 2; d.on = true;
     }
   }
 

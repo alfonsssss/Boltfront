@@ -4,7 +4,7 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, POINTS, BASES } from './terrain';
+import { buildTerrain, POINTS, BASES, height } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
 import { GunPreview } from './preview';
 import { buildNav } from './nav';
@@ -127,7 +127,7 @@ async function boot() {
     hud.g = game;
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun;
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height;
 
   const applySound = () => setMuted(!save.sound || Platform.muted);
   Platform.onMuteChange(applySound); applySound();

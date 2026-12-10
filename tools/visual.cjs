@@ -18,7 +18,6 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { const g = window.__game(); const pl = g.player; pl.pos.set(-6, 0, -18); g.camYaw = 0.25; g.camPitch = -0.08; for (let i = 0; i < 30; i++) { pl.protectT = 1; g.update(1 / 60); } });
   await shot('04-point');
   await p.evaluate(() => { const g = window.__game(); g.firstPerson = false; for (let i = 0; i < 20; i++) { g.player.protectT = 1; g.update(1 / 60); g.updateCamera(1 / 60); } });
-  await shot('04b-point-tp');
   await p.evaluate(() => { const g = window.__game(); g.firstPerson = true; for (let i = 0; i < 5; i++) { g.player.protectT = 1; g.update(1 / 60); g.updateCamera(1 / 60); } });
   await p.evaluate(() => { const g = window.__game(); const pl = g.player; const d = new pl.pos.constructor(Math.sin(g.camYaw) * 12, 1, Math.cos(g.camYaw) * 12); g.explode(pl.pos.clone().add(d), g.units[20]); g.update(1 / 60); g.update(1 / 60); g.update(1 / 60); });
   await shot('05-explosion');
