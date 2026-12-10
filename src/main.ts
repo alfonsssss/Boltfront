@@ -6,7 +6,7 @@ import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
 import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
-import { GunPreview } from './preview';
+import { GunPreview, RobotPreview } from './preview';
 import { buildNav } from './nav';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
@@ -62,7 +62,7 @@ async function boot() {
   initInput(canvas, touch);
   if (touch) buildTouchControls(uiRoot);
 
-  let game: Game; let preview: GunPreview | null = null;
+  let game: Game; let preview: GunPreview | null = null; let garage: RobotPreview | null = null;
   const applyLoadout = () => {
     if (!game) return;
     game.playerPrim = PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0];
@@ -163,7 +163,7 @@ async function boot() {
     return `<div class="rank"><div class="rn"><span>RANK ${ri + 1}</span> ${RANKS[ri]}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="rx">${save.xp} / ${next} XP</div></div>`;
   };
   const show = (html: string) => { overlay.innerHTML = html; overlay.classList.add('show'); };
-  const hide = () => { overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over'); };
+  const hide = () => { overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
 
   const startPlay = () => {
     initAudio(); applySound();
@@ -173,13 +173,15 @@ async function boot() {
     Platform.gameplayStart();
   };
   const showStart = () => {
-    state = 'start';
-    show(`<div class="panel start">
-      <div class="logo">BOLT<span>FRONT</span></div>
-      <div class="sub">Two robot armies. Five flags. One island.</div>
-      ${rankBlock()}
-      ${loadoutHtml()}
-      ${settingsHtml()}
+    state = 'start'; document.body.classList.add('in-menu');
+    show(`<div class="panel start garage">
+      <div class="gcol">
+        <div class="logo">BOLT<span>FRONT</span></div>
+        <div class="sub">Two robot armies. Five flags. One island.</div>
+        <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR ROBOT · TIDE CORPS</div></div>
+        ${rankBlock()}
+      </div>
+      <div class="ocol">${loadoutHtml()}${settingsHtml()}</div>
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
     bindLoadout(); bindSettings(); bindGfx();
@@ -255,15 +257,25 @@ async function boot() {
     const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after);
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0;
     const confetti = winner === 0 && !save.rm ? `<div class="confetti">${Array.from({ length: 70 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#19c9d6', '#ffcf6a', '#ffffff', '#9ff9ff'][i % 4]};animation-delay:${((i * 53) % 100) / 60}s;animation-duration:${2.6 + ((i * 29) % 10) / 6}s"></i>`).join('')}</div>` : '';
+    // MVP: best robot of the battle (kills, captures, few deaths), from either army
+    const mvp = [...game.units].sort((a, b) => (b.kills * 2 + b.caps * 3 - b.deaths * 0.5) - (a.kills * 2 + a.caps * 3 - a.deaths * 0.5))[0];
+    const rows: [string, number, number][] = [['Kills', s.kills, 100], ['Headshots', s.heads, 50], ['Captures', s.caps, 150], ['Assists', s.assists, 50]];
     show(`${confetti}<div class="overfull ${winner === 0 ? 'win' : 'lose'}">
       <div class="otitle">${winner === 0 ? 'VICTORY' : 'DEFEAT'}</div>
       <div class="osub">${winner === 0 ? 'Tide Corps holds the island' : 'Ember Legion took the island'}</div>
-      <div class="stats">
-        <div><b data-n="${s.kills}">0</b><span>Kills</span></div><div><b data-n="${s.deaths}">0</b><span>Deaths</span></div>
-        <div><b data-n="${s.caps}">0</b><span>Captures</span></div><div><b data-n="${acc}" data-s="%">0%</b><span>Accuracy</span></div>
+      <div class="ogrid">
+        <div class="mvp"><div class="mvl">MVP</div><canvas data-robot="mvp" data-team="${mvp.team}" data-gun="${mvp.prim.id}" data-player="${mvp.isPlayer ? 1 : 0}" data-close="1"></canvas>
+          <div class="mvn" style="color:${TEAM_COLORS[mvp.team]}">${mvp.isPlayer ? 'YOU' : mvp.name}</div><div class="mvs">${mvp.kills} kills · ${mvp.caps} captures · ${mvp.deaths} deaths</div></div>
+        <div class="ores">
+          <div class="stats">
+            <div><b data-n="${s.kills}">0</b><span>Kills</span></div><div><b data-n="${s.deaths}">0</b><span>Deaths</span></div>
+            <div><b data-n="${s.caps}">0</b><span>Captures</span></div><div><b data-n="${acc}" data-s="%">0%</b><span>Accuracy</span></div>
+          </div>
+          <div class="rew">${rows.map(([l, n, v]) => `<div><span>${l} <i>${n} × ${v}</i></span><b>+${n * v}</b></div>`).join('')}<div><span>${winner === 0 ? 'Victory bonus' : 'Battle bonus'}</span><b>+${winner === 0 ? 1500 : 500}</b></div>${s.best >= 3 ? `<div class="bst"><span>Best streak</span><b>${s.best}</b></div>` : ''}</div>
+          <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>
+          <div class="rank"><div class="rn"><span>RANK ${after + 1}</span> ${RANKS[after]}</div><div class="bar"><i class="xpfill" style="width:${startPct}%"></i></div><div class="rx">${save.xp} / ${after < RANKS.length - 1 ? rankXp(after + 1) : rankXp(after)} XP</div></div>
+        </div>
       </div>
-      <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>
-      <div class="rank"><div class="rn"><span>RANK ${after + 1}</span> ${RANKS[after]}</div><div class="bar"><i class="xpfill" style="width:${startPct}%"></i></div><div class="rx">${save.xp} / ${after < RANKS.length - 1 ? rankXp(after + 1) : rankXp(after)} XP</div></div>
       <button class="big go">NEXT BATTLE</button>
     </div>`);
     countUp(overlay); document.body.classList.add('battle-over');
@@ -351,6 +363,7 @@ async function boot() {
     sky.position.copy(camera.position);
     hud.update(dt);
     if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
+    if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }
     post!.composer.render(dt);
   };
   requestAnimationFrame(loop);

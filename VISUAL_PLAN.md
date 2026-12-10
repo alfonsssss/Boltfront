@@ -113,3 +113,11 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Ambience: vind som andas, bränningar nära stranden, regn i Storm Night, avlägsna strider (dova smällar/salvor), fåglar på lugna kartor, åska efter blixtar.
 - Dynamisk musik (procedurell loop Am–F–C–G): lugn pad i menyn → bas, trummor och arpeggio läggs på när striden runt spelaren hettar till (skott, träffar, explosioner nära) → full intensitet och högre tempo vid last stand. Seger/förlust-stinger. Ny inställning: Music On/Off (Sound-knappen styr allt).
 - Test: alla röster körda utan fel; mixen ger signal (tools: window.__audioLevel).
+
+## Fas 9 – HUD, meny och segerskärm
+- HUD: kompass högst upp (grader + punktmarkörer med avstånd), segmenterad pansarmätare (10 celler + siffra), ammo med vapenikon och reservammo (magasin × 5, påfylls vid förrådslåda; omladdning tar från reserven), fångstring runt siktet i stället för den gamla rutan, radio, killcam-kort, dash-mätare.
+- Reservammo är ny regel (inte bara visuell): 5 extra magasin per liv + förrådslådor. Botar påverkas inte.
+- Startskärm som "garage": spelarens robot på en snurrande plattform med valt vapen, rang och XP under, vapen/gadget/inställningar till höger. HUD:en göms när menyn är öppen.
+- Segerskärm: MVP-kort med robotmodell, statistik (kills, deaths, captures, träffsäkerhet), XP-uppdelning rad för rad, rangmätare, konfetti.
+- Läsbarhet 800×450: alla texter har en minsta storlek (max()-golv). På 800×450 scrollar högerkolumnen i menyn; Deploy-knappen syns alltid.
+- Verktyg: tools/menu.cjs (meny, HUD, segerskärm i 1280×720 och 800×450).

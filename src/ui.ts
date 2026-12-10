@@ -47,6 +47,7 @@ export class HUD {
         <div class="pts">${POINTS.map((p) => `<div class="pt" data-p="${p.name}"><svg viewBox="0 0 40 40"><circle class="bg" cx="20" cy="20" r="16"/><circle class="fill" cx="20" cy="20" r="16" pathLength="100"/></svg><span>${p.name}</span></div>`).join('')}</div>
         <div class="tk t1"><b>0</b><div class="bar"><i></i></div><span class="tn">${TEAM_NAMES[1]}</span></div>
       </div>
+      <div class="compass"><div class="cticks">${Array.from({ length: 24 }, (_, i) => `<span class="${i % 6 === 0 ? 'card' : ''}">${['N', '', '', '', '', '', 'E', '', '', '', '', '', 'S', '', '', '', '', '', 'W', '', '', '', '', ''][i] || (i % 2 === 0 ? String(i * 15) : '·')}</span>`).join('')}</div>${POINTS.map((p) => `<div class="cpt" data-p="${p.name}"><b>${p.name}</b><em></em></div>`).join('')}<i class="cnd"></i></div>
       <canvas class="mini" width="300" height="300"></canvas>
       <div class="feed"></div>
       <div class="toast"><span></span></div>
@@ -61,10 +62,10 @@ export class HUD {
       <div class="killcam"><div class="kt">KILLED BY</div><div class="kn"></div><div class="kh"><i></i></div><div class="kw"></div></div>
       <div class="big-banner"><div class="bt"></div><div class="bs"></div></div>
       <div class="dash"><i></i></div>
-      <div class="hp"><div class="lbl">ARMOR</div><div class="bar"><i></i></div></div>
-      <div class="ammo"><div class="wn"></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
+      <div class="hp"><div class="lbl"><span>ARMOR</span><b class="hpn">100</b></div><div class="segs">${'<i><u></u></i>'.repeat(10)}</div></div>
+      <div class="ammo"><div class="wn"><svg class="wic" viewBox="0 0 60 28" fill="currentColor"></svg><span></span></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
+      <div class="capring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="cl"></div></div>
       <div class="usep"></div>
-      <div class="cap"><div class="ct"></div><div class="bar"><i></i></div></div>
       <button class="helpbtn" aria-label="Controls">?</button>
       <div class="hint">${CONTROLS_HTML}
         <div class="goal">Capture the flags. Hold more of them to drain the enemy's tickets.</div>
@@ -75,6 +76,8 @@ export class HUD {
     $('.helpbtn', root).addEventListener('click', (e) => { e.stopPropagation(); this.toggleHelp(); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyH') this.toggleHelp(); });
   }
+  private iconId = '';
+  setIcon(id: string) { if (id === this.iconId) return; this.iconId = id; $('.wic', this.root).innerHTML = ICON[id] ?? ICON.rifle; }
   toggleHelp() { this.hintT = this.hintT > 0 ? 0 : 9999; }
   /** Show the controls at the start of a battle until the player has moved, shot and captured (max ~20 s). */
   startHints() { this.hintT = 20; this.moved = this.shot = this.capped = false; }
@@ -102,22 +105,24 @@ export class HUD {
     // health / ammo
     const veh = p.vehicle;
     const hpPct = veh ? (veh.hp / veh.spec.hp) * 100 : p.hp;
-    $<HTMLElement>('.hp .bar i', r).style.width = Math.max(0, hpPct) + '%';
+    // segmented armor: 10 cells, each fills its share
+    r.querySelectorAll<HTMLElement>('.hp .segs u').forEach((u, i) => { u.style.width = Math.max(0, Math.min(1, hpPct / 10 - i)) * 100 + '%'; });
     $('.hp', r).classList.toggle('low', hpPct < 35);
-    $('.hp .lbl', r).textContent = veh ? veh.spec.name : 'ARMOR';
+    $('.hp .lbl span', r).textContent = veh ? veh.spec.name : 'ARMOR'; $('.hpn', r).textContent = String(Math.max(0, Math.ceil(hpPct)));
     const up = $('.usep', r);
     const useTxt = veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle));
     if (veh) {
-      $('.ammo .wn', r).textContent = veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN';
+      $('.ammo .wn span', r).textContent = veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
       $('.ammo .cnt span', r).textContent = veh.spec.shell ? '' : ` / ${veh.spec.mag}`;
       $('.ammo .rk', r).innerHTML = '';
     } else {
-    $('.ammo .wn', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name;
+    $('.ammo .wn span', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name; this.setIcon(p.weapon === 0 ? p.prim.id : p.gad.id);
     $('.ammo .cnt b', r).textContent = p.weapon === 0 ? (p.reloadT > 0 ? '--' : String(p.mag)) : String(p.rockets);
-    $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${p.prim.mag}` : ` / ${p.gad.count}`;
+    $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${g.reserve}` : ` / ${p.gad.count}`;
+    $('.ammo', r).classList.toggle('lowres', p.weapon === 0 && g.reserve < p.prim.mag);
     $('.ammo .rk', r).innerHTML = Array.from({ length: p.gad.count }, (_, i) => `<i class="${i < p.rockets ? 'on' : ''}"></i>`).join('');
     }
     const onFoot = p.alive && !veh && p.weapon === 0;
@@ -128,14 +133,19 @@ export class HUD {
     // capture progress if standing in a point
     let inPt = -1;
     POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
-    const cap = $('.cap', r);
+    const cr = $('.capring', r);
     if (inPt >= 0) {
-      const s = g.points[inPt];
-      cap.classList.add('show');
-      $('.cap .ct', r).textContent = s.contested ? `POINT ${POINTS[inPt].name}: CONTESTED` : s.owner === 0 ? `POINT ${POINTS[inPt].name}: SECURED` : `CAPTURING ${POINTS[inPt].name}`;
-      const bi = $<HTMLElement>('.cap .bar i', r);
-      bi.style.width = ((s.ctl + 1) / 2) * 100 + '%';
-    } else cap.classList.remove('show');
+      const st2 = g.points[inPt], k = Math.abs(st2.ctl), fg = $<HTMLElement>('.capring .fg', r);
+      cr.classList.add('show'); cr.classList.toggle('cont', st2.contested);
+      fg.style.strokeDashoffset = String(100 - k * 100); fg.style.stroke = st2.ctl >= 0 ? TEAM_COLORS[0] : TEAM_COLORS[1];
+      $('.capring .cl', r).textContent = st2.contested ? `${POINTS[inPt].name} CONTESTED` : st2.owner === 0 ? `${POINTS[inPt].name} SECURED` : `CAPTURING ${POINTS[inPt].name}`;
+    } else cr.classList.remove('show');
+    // compass: 120 degree window, point markers with distance
+    { const cw = $<HTMLElement>('.compass', r).clientWidth || 1, FOV = (120 * Math.PI) / 180, yaw = g.camYaw, cam = g.camera.position;
+      const place = (el: HTMLElement, bearing: number) => { let d = bearing - yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; const x = (-d / FOV) * cw; el.style.transform = `translateX(${x}px)`; el.style.opacity = Math.abs(d) > FOV / 2 ? '0' : String(1 - Math.max(0, Math.abs(d) - FOV * 0.38) / (FOV * 0.12)); };
+      r.querySelectorAll<HTMLElement>('.cticks span').forEach((el, i) => place(el, -(i * 15 * Math.PI) / 180));
+      r.querySelectorAll<HTMLElement>('.cpt').forEach((el, i) => { const pt = POINTS[i], s2 = g.points[i]; place(el, Math.atan2(pt.x - cam.x, pt.z - cam.z)); el.className = 'cpt' + (s2.owner === 0 ? ' own0' : s2.owner === 1 ? ' own1' : '') + (s2.contested ? ' cont' : ''); (el.querySelector('em') as HTMLElement).textContent = Math.round(Math.hypot(pt.x - cam.x, pt.z - cam.z)) + 'm'; });
+      $('.compass', r).classList.toggle('hide', !p.alive); }
     // crosshair spread
     // the crosshair gap shows the real cone of the next shot (radians -> pixels at the current fov)
     const ph = innerHeight / 2 / Math.tan((g.camera.fov * Math.PI) / 360);

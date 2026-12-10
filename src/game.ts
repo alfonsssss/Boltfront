@@ -109,6 +109,7 @@ export class Game {
   // movement extras (player): slide, mantle, thruster dash
   slideT = 0; slideDir = new THREE.Vector3(); dashCd = 0; dashT = 0; dashDir = new THREE.Vector3();
   mantleT = -1; mantleA = new THREE.Vector3(); mantleB = new THREE.Vector3(); mantleTop = 0; eyeDrop = 0; camRoll = 0;
+  reserve = 0; // player's spare rounds (bots have unlimited)
   combat = 0; // 0..1 how hot the fight around the player is (drives the music)
   streak = 0; lastStand = [false, false]; supplyCd = 0; killcamT = 0; crates: { g: THREE.Group; lamp: THREE.MeshBasicMaterial; pi: number; p: THREE.Vector3 }[] = [];
   /** award XP to the player (shown as a popup, summed for the battle) */
@@ -284,8 +285,8 @@ export class Game {
         if (!u.alive || u.vehicle || u.team !== owner) continue;
         if (Math.abs(u.pos.x - c.p.x) > 2.3 || Math.abs(u.pos.z - c.p.z) > 2.3) continue;
         if (u.isPlayer && !this.autopilot) {
-          if (this.supplyCd > 0 || (u.rockets >= u.gad.count && u.hp >= 100 && u.mag >= u.prim.mag)) continue;
-          u.rockets = u.gad.count; u.hp = Math.min(100, u.hp + 50); u.mag = u.prim.mag; u.reloadT = 0; this.supplyCd = 12;
+          if (this.supplyCd > 0 || (u.rockets >= u.gad.count && u.hp >= 100 && u.mag >= u.prim.mag && this.reserve >= u.prim.mag * 5)) continue;
+          u.rockets = u.gad.count; u.hp = Math.min(100, u.hp + 50); u.mag = u.prim.mag; u.reloadT = 0; this.reserve = u.prim.mag * 5; this.supplyCd = 12;
           this.events.push({ type: 'supply' }); sfx.reload();
         } else if (u.supplyT < this.time && (u.rockets < u.gad.count || u.nades < 1)) { u.rockets = u.gad.count; u.nades = 1; u.supplyT = this.time + 20; }
       }
@@ -330,12 +331,12 @@ export class Game {
     u.model.uni.uFlash.value = 0; u.model.kick = 0; u.model.stagger = 0; setRobotDamaged(u.model, false);
     setGun(u.model, u.prim.id);
     u.model.root.visible = !u.isPlayer || true;
-    if (u.isPlayer) { this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; }
+    if (u.isPlayer) { this.reserve = u.prim.mag * 5; this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; }
   }
 
   equipPlayer() {
     const u = this.player; u.prim = this.playerPrim; u.gad = this.playerGad;
-    u.mag = u.prim.mag; u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0;
+    u.mag = u.prim.mag; u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0; this.reserve = u.prim.mag * 5;
     setGun(u.model, u.prim.id); this.setViewGun(u.prim.id);
   }
 
@@ -448,7 +449,7 @@ export class Game {
       if (u.rockets <= 0) setTimeout(() => { if (this.player.weapon === 1) this.player.weapon = 0; }, 600);
       return;
     }
-    if (u.mag <= 0) { this.startReload(u); return; }
+    if (u.mag <= 0) { this.startReload(u); u.fireT = 0.25; return; }
     const w = u.prim;
     u.mag--; u.fireT = 1 / (w.rate * rateMul); this.stats.shots++;
     const moving = u.moveAmt > 0.2 ? 1 : 0;
@@ -508,7 +509,7 @@ export class Game {
     if (u.mag <= 0) this.startReload(u);
   }
 
-  startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
+  startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; if (u.isPlayer && !this.autopilot && this.reserve <= 0) { sfx.dry(); return; } u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
 
   launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3, gad: Gadget = u.gad) {
     let m = this.rocketPool.pop();
@@ -1019,7 +1020,7 @@ export class Game {
     u.fireT -= dt;
     const w = u.prim, pressed = input.fire && !this.trigHeld;
     if (w.spin && input.fire && u.weapon === 0 && u.reloadT <= 0) this.spinT = Math.min(w.spin, this.spinT + dt); else this.spinT = Math.max(0, this.spinT - dt * 2);
-    if (u.reloadT > 0) { u.reloadT -= dt; this.burstLeft = 0; if (u.reloadT <= 0) u.mag = u.prim.mag; }
+    if (u.reloadT > 0) { u.reloadT -= dt; this.burstLeft = 0; if (u.reloadT <= 0) { const need = u.prim.mag - u.mag, take = Math.min(need, this.reserve); u.mag += take; this.reserve -= take; } }
     else if (sprint && this.slideT <= 0) this.burstLeft = 0;
     else if (u.weapon === 1) { if (input.fire && u.fireT <= 0) this.playerFire(); }
     else if (w.mode === 'auto') { if (input.fire && u.fireT <= 0) this.playerFire(w.spin ? 0.45 + 0.55 * (this.spinT / w.spin) : 1); }
@@ -1303,7 +1304,7 @@ export class Game {
     u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
     // which weapon is in the hands (gadget swaps the model too)
     if (u.alive) { this.setViewGun(u.weapon === 1 ? u.gad.id : u.prim.id); setGun(u.model, u.weapon === 1 ? u.gad.id : u.prim.id); }
-    this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson;
+    this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson && !this.over;
     const w = u.prim, gad = u.weapon === 1;
     const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.id === 'grenade' ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
     const anim = { dt, fire: this.viewKick, spin: w.spin ? this.spinT / w.spin : 0, leds: this.burstLeft > 0 ? this.burstLeft : u.fireT <= 0 && u.mag > 0 ? 3 : 0, reload: reloadK, charge: w.id === 'rail' ? (u.fireT <= 0 ? 1 : Math.max(0, 1 - u.fireT * w.rate)) : w.id === 'dmr' ? 0.3 + z * 0.7 : this.heat };

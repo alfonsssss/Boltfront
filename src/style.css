@@ -203,7 +203,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 @keyframes conf{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110vh) rotate(720deg)}}
 .rm .overfull .otitle{animation:none}
 @media (max-height:500px){.overfull .otitle{font-size:4em}.overfull .stats b{font-size:1.8em}}
-.battle-over .hud{opacity:0;transition:opacity .6s}
+.battle-over .hud,.in-menu .hud{opacity:0;transition:opacity .6s}
 
 .reticle{position:absolute;left:50%;top:50%;opacity:0;transition:opacity .1s;pointer-events:none}
 .reticle.show{opacity:1}
@@ -256,3 +256,78 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .smap .spot.sel{box-shadow:0 0 0 3px #fff,0 0 12px #7ff6ff}
 .smap .enemy{position:absolute;transform:translate(-50%,-50%);width:1.6em;height:1.6em;border-radius:50%;display:grid;place-items:center;font-size:.8em;font-weight:800;color:#141018;opacity:.75}
 @media (prefers-reduced-motion: reduce){.big-banner.show{animation-duration:2.4s}}
+
+/* ---------- phase 9: HUD ---------- */
+.top{background:linear-gradient(180deg,rgba(14,16,22,.62),rgba(14,16,22,.38));padding:.3em .9em;border-radius:.6em}
+.tk .tn{font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.tk.t0 .tn{color:#8ff3fa}.tk.t1 .tn{color:#ffb27a}
+.compass{position:absolute;left:50%;top:calc(3.6em + var(--safe-area-inset-top,0px));transform:translateX(-50%);width:min(26em,60vw);height:2.1em;overflow:hidden;pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);transition:opacity .3s}
+.compass.hide{opacity:0}
+.compass .cticks span,.compass .cpt{position:absolute;left:50%;top:0;width:2.6em;margin-left:-1.3em;text-align:center;will-change:transform}
+.compass .cticks span{font-size:.66em;top:.35em;color:rgba(255,255,255,.7);text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.compass .cticks span.card{font-size:.9em;top:.15em;font-weight:800;color:#fff}
+.compass .cpt{top:.05em}
+.compass .cpt b{display:inline-grid;place-items:center;width:1.25em;height:1.25em;border-radius:50%;font-size:.8em;background:#e8e2d4;color:#141018;box-shadow:0 0 0 2px rgba(20,16,24,.7)}
+.compass .cpt.own0 b{background:var(--t0)}.compass .cpt.own1 b{background:var(--t1)}
+.compass .cpt.cont b{animation:cpulse .6s infinite alternate}
+@keyframes cpulse{to{box-shadow:0 0 0 2px #fff}}
+.compass .cpt em{display:block;font-style:normal;font-size:.58em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);margin-top:.05em}
+.compass .cnd{position:absolute;left:50%;bottom:0;width:2px;height:.45em;margin-left:-1px;background:#ffcf6a}
+.hp .lbl{display:flex;justify-content:space-between;align-items:baseline}
+.hp .lbl b{font-size:1.5em;letter-spacing:0;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.hp .segs{display:flex;gap:3px}
+.hp .segs i{flex:1;height:.75em;background:rgba(255,255,255,.16);transform:skewX(-18deg);overflow:hidden;border-radius:1px}
+.hp .segs u{display:block;height:100%;background:linear-gradient(#bffcff,var(--t0))}
+.hp.low .segs u{background:#ff5a3a}
+.hp.low .segs i{animation:lowhp .8s infinite alternate}
+@keyframes lowhp{to{background:rgba(255,90,58,.35)}}
+.ammo .wn{display:flex;align-items:center;justify-content:flex-end;gap:.45em}
+.ammo .wic{width:3.4em;height:1.6em;opacity:.95;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.ammo.lowres .cnt span{color:#ff8a5a;opacity:1}
+.capring{position:absolute;left:50%;top:50%;width:5.4em;height:5.4em;transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity .25s}
+.capring.show{opacity:1}
+.capring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.capring circle{fill:none;stroke-width:4}
+.capring .bg{stroke:rgba(255,255,255,.18)}
+.capring .fg{stroke-dasharray:100;stroke-linecap:round;filter:drop-shadow(0 0 2px rgba(0,0,0,.5))}
+.capring .cl{position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap;font-size:.72em;letter-spacing:.08em;margin-top:.3em;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.capring.cont .cl{color:#ffcf6a}
+
+/* ---------- phase 9: garage start screen ---------- */
+.panel.start.garage{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.35fr);grid-template-rows:minmax(0,1fr) auto;column-gap:1.6em;width:min(66em,96vw);max-width:96vw;height:min(46em,94vh);overflow:hidden;padding:1.2em 1.6em;text-align:left}
+.garage .gcol{display:flex;flex-direction:column;align-items:center;min-height:0;text-align:center}
+.garage .gcol .logo{font-size:3.2em}
+.garage .bay{position:relative;flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;background:radial-gradient(ellipse at 50% 85%,rgba(25,201,214,.16),transparent 65%)}
+.garage .bay canvas{height:100%;max-height:26em;aspect-ratio:4/5;min-height:0}
+.garage .bayname{font-size:.7em;letter-spacing:.16em;opacity:.75;margin-top:-.4em}
+.garage .ocol{min-height:0;overflow-y:auto;padding-right:.4em}
+.garage .ocol .load{margin-top:0}
+.garage .go{grid-column:1/-1;margin-top:.8em}
+@media (max-width:700px),(max-aspect-ratio:1/1){.panel.start.garage{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;height:94vh}.garage .bay{display:none}.garage .gcol .logo{font-size:2.4em}}
+
+/* ---------- phase 9: victory screen ---------- */
+.overfull .ogrid{display:flex;gap:1.6em;align-items:stretch;justify-content:center;max-width:96vw}
+.overfull .mvp{position:relative;width:13em;background:rgba(24,20,28,.6);border-radius:.7em;padding:.6em;display:flex;flex-direction:column;align-items:center}
+.overfull .mvp canvas{width:100%;aspect-ratio:4/5;min-height:0}
+.overfull .mvl{position:absolute;top:.5em;left:.6em;font-size:.8em;font-weight:800;letter-spacing:.18em;color:#141018;background:#ffcf6a;padding:.1em .5em;border-radius:.3em}
+.overfull .mvn{font-size:1.3em;font-weight:800;margin-top:-.2em}
+.overfull .mvs{font-size:.72em;opacity:.85}
+.overfull .ores{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.overfull .rew{width:22em;margin-top:.7em;background:rgba(24,20,28,.5);border-radius:.6em;padding:.4em .9em;font-size:.85em}
+.overfull .rew div{display:flex;justify-content:space-between;padding:.18em 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.overfull .rew div:last-child{border-bottom:0}
+.overfull .rew i{font-style:normal;opacity:.6;margin-left:.4em}
+.overfull .rew b{color:#ffcf6a}
+.overfull .rew .bst b{color:#fff}
+@media (max-height:520px){.overfull .otitle{font-size:3.6em}.overfull .osub{margin:.1em 0 .5em}.overfull .mvp{width:9.5em}.overfull .stats b{font-size:1.7em}.overfull .rew{font-size:.75em;margin-top:.4em}.overfull .xp{margin:.4em 0 .1em}}
+/* readability floor at 800x450, DPR 1 (CrazyGames check): nothing under ~9 px */
+.overlay{font-size:calc(16px*max(.75,var(--u)))}
+.wpn{font-size:max(10.5px,.8em)}
+.wpn span{font-size:max(9px,.78em)}
+.wpn .stats div{font-size:max(8.5px,.56em)}
+.compass .cticks span{font-size:max(9px,.66em)}
+.compass .cpt em{font-size:max(9px,.58em)}
+.setg .lt,.load .lt{font-size:max(9.5px,.75em)}
+.capring .cl,.hp .lbl,.ammo .wn{font-size:max(9.5px,.75em)}
+.garage .bayname,.overfull .mvs{font-size:max(9px,.7em)}
