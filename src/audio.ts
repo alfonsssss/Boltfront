@@ -1,70 +1,235 @@
-// Tiny synthesized sound kit (no audio files -> tiny build).
+// Procedural sound engine (no audio files -> tiny build).
+// Every sound is built from noise bursts and oscillators, layered, panned from the listener, muffled and delayed with
+// distance (speed of sound), and sent to a shared generated-impulse reverb so far fights echo across the island.
+type P = { x: number; y?: number; z: number } | undefined;
+
 let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
+let master: GainNode | null = null, sfxBus: GainNode | null = null, musicBus: GainNode | null = null, ambBus: GainNode | null = null, verbIn: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
-let muted = false;
+let muted = false, musicOn = true;
+const listener = { x: 0, y: 0, z: 0, yaw: 0 };
 
 export function initAudio() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
   try {
     ctx = new AudioContext();
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ctx.destination);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(comp); comp.connect(ctx.destination);
+    sfxBus = ctx.createGain(); sfxBus.connect(master);
+    musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? 0.3 : 0; musicBus.connect(master);
+    ambBus = ctx.createGain(); ambBus.gain.value = 0.5; ambBus.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // reverb: 2.4 s of decaying stereo noise
+    const len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const a = ir.getChannelData(c); for (let i = 0; i < len; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < 400 ? i / 400 : 1); }
+    const conv = ctx.createConvolver(); conv.buffer = ir;
+    verbIn = ctx.createGain(); verbIn.gain.value = 0.55; const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 3200;
+    verbIn.connect(vlp); vlp.connect(conv); conv.connect(sfxBus);
+    startAmbience(); startMusic();
+    // test aid: RMS level of the mix
+    const an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); const buf = new Float32Array(2048);
+    (window as any).__audioLevel = () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length); };
   } catch { ctx = null; }
 }
-export function setMuted(m: boolean) { muted = m; if (master) master.gain.value = m ? 0 : 0.5; }
+export function setMuted(m: boolean) { muted = m; if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.55, ctx.currentTime, 0.05); }
+export function setMusic(on: boolean) { musicOn = on; if (musicBus && ctx) musicBus.gain.setTargetAtTime(on ? 0.3 : 0, ctx.currentTime, 0.3); }
+/** camera position + yaw, set every frame */
+export function setListener(x: number, y: number, z: number, yaw: number) { listener.x = x; listener.y = y; listener.z = z; listener.yaw = yaw; }
 
-function noise(dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', when = 0) {
-  if (!ctx || !master || !noiseBuf) return;
-  const t = ctx.currentTime + when;
-  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = 0.8 + Math.random() * 0.4;
-  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(f); f.connect(g); g.connect(master);
-  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+// ---------- voice chain: in -> distance lowpass -> pan -> dry + reverb send ----------
+interface Ch { inp: GainNode; t: number }
+function chain(dist: number, pan: number, verb = 0.15, vol = 1): Ch | null {
+  if (!ctx || !sfxBus || !verbIn) return null;
+  const t = ctx.currentTime + Math.min(0.35, dist / 343); // far shots arrive a little later
+  const inp = ctx.createGain(); inp.gain.value = vol;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(900, 17000 * Math.pow(0.965, dist)); lp.Q.value = 0.4;
+  const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-1, Math.min(1, pan));
+  inp.connect(lp); lp.connect(pn); pn.connect(sfxBus);
+  const send = ctx.createGain(); send.gain.value = Math.min(0.9, verb + dist / 160); pn.connect(send); send.connect(verbIn);
+  return { inp, t };
 }
-function tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'square', when = 0) {
-  if (!ctx || !master) return;
-  const t = ctx.currentTime + when;
-  const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+function noiseTo(c: Ch, dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', when = 0, f1 = 0, attack = 0) {
+  if (!ctx || !noiseBuf) return;
+  const t = c.t + when;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = 0.85 + Math.random() * 0.3;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur); f.Q.value = q;
+  const g = ctx.createGain();
+  if (attack > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); } else g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  src.connect(f); f.connect(g); g.connect(c.inp);
+  src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
 }
+function toneTo(c: Ch, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'square', when = 0) {
+  if (!ctx) return;
+  const t = c.t + when;
+  const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g); g.connect(c.inp); o.start(t); o.stop(t + dur + 0.05);
+}
+/** UI / own-body sounds: centred, no distance */
+const ui = () => chain(0, 0, 0.04);
+const noise = (dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', when = 0) => { const c = ui(); if (c) noiseTo(c, dur, freq, q, vol, type, when); };
+const tone = (f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'square', when = 0) => { const c = ui(); if (c) toneTo(c, f0, f1, dur, vol, type, when); };
 
 /** distance-attenuated volume */
-const att = (d: number) => Math.max(0, 1 - d / 120) ** 1.6;
+const att = (d: number, range = 140) => Math.max(0, 1 - d / range) ** 1.5;
+function panOf(p: P) {
+  if (!p) return 0;
+  const dx = p.x - listener.x, dz = p.z - listener.z, l = Math.hypot(dx, dz); if (l < 0.5) return 0;
+  // listener right vector for yaw (forward = sin/cos yaw)
+  const rx = -Math.cos(listener.yaw), rz = Math.sin(listener.yaw);
+  return ((dx * rx + dz * rz) / l) * 0.85;
+}
+
+// ---------- weapon voices: crack + mechanism + body + tail ----------
+const GUN: Record<string, { crack: number; body: number; bodyF: number; mech: number; tail: number; len: number; vol: number }> = {
+  rifle: { crack: 2600, body: 0.5, bodyF: 700, mech: 3200, tail: 0.25, len: 0.09, vol: 0.5 },
+  smg: { crack: 3400, body: 0.35, bodyF: 900, mech: 4200, tail: 0.15, len: 0.06, vol: 0.42 },
+  carbine: { crack: 2200, body: 0.55, bodyF: 600, mech: 2800, tail: 0.25, len: 0.1, vol: 0.52 },
+  lmg: { crack: 1700, body: 0.7, bodyF: 420, mech: 2200, tail: 0.3, len: 0.12, vol: 0.6 },
+  scatter: { crack: 1300, body: 1.0, bodyF: 260, mech: 1800, tail: 0.45, len: 0.3, vol: 0.9 },
+  dmr: { crack: 3000, body: 0.7, bodyF: 520, mech: 3600, tail: 0.4, len: 0.15, vol: 0.7 },
+  rail: { crack: 4200, body: 0.6, bodyF: 300, mech: 5200, tail: 0.5, len: 0.3, vol: 0.6 },
+  mg: { crack: 2000, body: 0.55, bodyF: 500, mech: 2600, tail: 0.25, len: 0.08, vol: 0.45 },
+};
 
 export const sfx = {
-  shoot(dist = 0, id = 'rifle') {
-    const a = att(dist); if (a < 0.02) return;
-    const near = dist < 3; // own gun: add a low punch
-    switch (id) {
-      case 'smg': noise(0.06, 2600, 1.1, 0.42 * a); tone(1300, 300, 0.05, 0.09 * a, 'square'); break;
-      case 'carbine': noise(0.1, 1500, 0.8, 0.55 * a); tone(700, 140, 0.09, 0.14 * a, 'sawtooth'); break;
-      case 'lmg': noise(0.12, 900, 0.7, 0.6 * a); tone(420, 70, 0.11, 0.16 * a, 'sawtooth'); break;
-      case 'scatter': noise(0.35, 500, 0.5, 1.0 * a, 'lowpass'); noise(0.12, 2400, 0.7, 0.4 * a); tone(160, 40, 0.25, 0.3 * a, 'sine'); break;
-      case 'dmr': noise(0.16, 2000, 0.7, 0.7 * a); tone(1800, 200, 0.14, 0.14 * a, 'sawtooth'); tone(220, 60, 0.18, 0.18 * a, 'sine'); break;
-      case 'rail': tone(2400, 120, 0.32, 0.22 * a, 'sawtooth'); noise(0.25, 3500, 0.9, 0.5 * a); tone(90, 40, 0.3, 0.3 * a, 'sine'); break;
-      case 'mg': noise(0.08, 1200, 0.8, 0.45 * a); tone(600, 120, 0.07, 0.12 * a, 'sawtooth'); break;
-      default: noise(0.09, 1800, 0.9, 0.5 * a); tone(900, 180, 0.08, 0.12 * a, 'sawtooth');
-    }
-    if (near && id !== 'scatter' && id !== 'rail') tone(150, 50, 0.07, 0.18, 'sine');
+  shoot(dist = 0, id = 'rifle', p?: P) {
+    const a = att(dist, 170); if (a < 0.015) return;
+    const v = GUN[id] ?? GUN.rifle, near = dist < 3;
+    const c = chain(dist, near ? 0 : panOf(p), near ? 0.12 : 0.2); if (!c) return;
+    const A = v.vol * a;
+    // 1. supersonic crack (sharp when close, gone when far: the lowpass in the chain eats it)
+    noiseTo(c, 0.035 + v.len * 0.25, v.crack, 0.8, A * 0.9, 'highpass');
+    // 2. body thump
+    noiseTo(c, v.len * 1.6, v.bodyF, 0.7, A * v.body, 'lowpass');
+    toneTo(c, v.bodyF * 0.35, 40, v.len * 1.5, A * 0.35 * v.body, 'sine');
+    // 3. per-weapon colour
+    if (id === 'rail') { toneTo(c, 2600, 140, 0.34, A * 0.35, 'sawtooth'); toneTo(c, 90, 40, 0.3, A * 0.4, 'sine'); }
+    if (id === 'scatter') noiseTo(c, 0.45, 380, 0.5, A * 0.6, 'lowpass', 0.02);
+    if (id === 'smg' || id === 'carbine') toneTo(c, 1400, 320, 0.05, A * 0.12, 'square');
+    if (id === 'dmr') toneTo(c, 1900, 220, 0.12, A * 0.15, 'sawtooth');
+    // 4. mechanical click of the action (only audible close)
+    if (dist < 20) { toneTo(c, v.mech, v.mech * 0.7, 0.018, A * 0.12, 'square', 0.028); noiseTo(c, 0.025, v.mech * 1.2, 3, A * 0.15, 'bandpass', 0.03); }
+    // 5. echo tail (mostly through the reverb send)
+    noiseTo(c, 0.25 + v.tail, 900, 0.6, A * v.tail * (0.35 + Math.min(1, dist / 60)), 'lowpass', 0.05);
+    if (near && id !== 'rail') toneTo(c, 140, 45, 0.08, 0.2, 'sine');
   },
+  /** enemy bullet passing close by the player's head */
+  whizz(pan = 0) {
+    const c = chain(0, pan, 0.05); if (!c) return;
+    noiseTo(c, 0.14, 4200, 6, 0.22, 'bandpass', 0, 1300, 0.02); toneTo(c, 2400, 900, 0.1, 0.03, 'sine');
+  },
+  /** metal robot footstep */
+  step(dist = 0, p?: P, heavy = 1) {
+    const a = att(dist, 35); if (a < 0.03) return;
+    const c = chain(dist, dist < 1 ? 0 : panOf(p), 0.05); if (!c) return;
+    const k = 0.9 + Math.random() * 0.2;
+    noiseTo(c, 0.06, 2200 * k, 4, 0.11 * a * heavy, 'bandpass'); toneTo(c, 260 * k, 170 * k, 0.07, 0.07 * a * heavy, 'triangle'); noiseTo(c, 0.08, 300, 1, 0.12 * a * heavy, 'lowpass');
+  },
+  land() { const c = ui(); if (!c) return; noiseTo(c, 0.14, 260, 0.8, 0.35, 'lowpass'); toneTo(c, 180, 90, 0.1, 0.12, 'triangle'); noiseTo(c, 0.08, 2400, 3, 0.1); },
   dry() { tone(1200, 1000, 0.03, 0.08, 'square'); },
-  slide() { noise(0.45, 900, 0.7, 0.18, 'bandpass'); },
-  dash() { noise(0.25, 1600, 0.8, 0.25, 'highpass'); tone(220, 90, 0.2, 0.12, 'sawtooth'); },
-  mantle() { tone(160, 110, 0.08, 0.12, 'square'); noise(0.12, 2500, 2, 0.1); },
-  thunder(near = 0.5) { noise(2.6, 120, 0.9, 0.55 * near + 0.15, 'lowpass'); tone(55, 30, 2.0, 0.25 * near, 'sine'); },
-  boom(dist = 0) { const a = att(dist * 0.6); if (a < 0.02) return; noise(0.7, 260, 0.6, 1.0 * a, 'lowpass'); tone(120, 35, 0.5, 0.4 * a, 'sine'); },
-  rocket() { noise(0.35, 700, 0.8, 0.35, 'bandpass'); tone(300, 90, 0.3, 0.12, 'sawtooth'); },
+  slide() { noise(0.5, 900, 0.7, 0.2, 'bandpass'); noise(0.4, 200, 0.8, 0.15, 'lowpass'); },
+  dash() { const c = ui(); if (!c) return; noiseTo(c, 0.3, 1800, 0.8, 0.28, 'highpass', 0, 600, 0.02); toneTo(c, 240, 80, 0.22, 0.12, 'sawtooth'); noiseTo(c, 0.35, 250, 0.7, 0.2, 'lowpass'); },
+  mantle() { tone(160, 110, 0.08, 0.12, 'square'); noise(0.12, 2500, 2, 0.1); noise(0.1, 300, 1, 0.15, 'lowpass', 0.25); },
+  thunder(near = 0.5) {
+    const c = chain(40 - near * 30, (Math.random() - 0.5) * 1.2, 0.6); if (!c) return;
+    noiseTo(c, 0.25, 2600, 0.6, 0.25 * near, 'highpass');
+    noiseTo(c, 3.2, 140, 0.8, 0.6 * near + 0.2, 'lowpass', 0.1, 0, 0.15); toneTo(c, 52, 28, 2.4, 0.3 * near, 'sine', 0.1);
+  },
+  /** explosion: sub-bass + crackling body + debris rattle, big reverb */
+  boom(dist = 0, p?: P) {
+    const a = att(dist * 0.55, 140); if (a < 0.02) return;
+    const c = chain(dist, panOf(p), 0.35); if (!c) return;
+    noiseTo(c, 0.06, 3000, 0.5, 0.6 * a, 'highpass');
+    toneTo(c, 95, 26, 1.1, 0.75 * a, 'sine');
+    noiseTo(c, 1.0, 420, 0.6, 1.0 * a, 'lowpass', 0, 120);
+    noiseTo(c, 0.6, 1200, 0.9, 0.35 * a, 'bandpass', 0.03);
+    if (dist < 50) for (let i = 0; i < 6; i++) noiseTo(c, 0.04, 2500 + Math.random() * 2500, 5, 0.08 * a, 'bandpass', 0.25 + Math.random() * 0.7);
+    duck(0.6 * a);
+  },
+  rocket(p?: P, dist = 0) { const c = chain(dist, panOf(p), 0.2); if (!c) return; noiseTo(c, 0.5, 900, 0.8, 0.4 * att(dist), 'bandpass', 0, 300, 0.01); toneTo(c, 320, 90, 0.35, 0.12 * att(dist), 'sawtooth'); },
   hit() { tone(1400, 1100, 0.05, 0.13, 'square'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
   headshot() { tone(2100, 2600, 0.06, 0.12, 'triangle'); tone(1050, 1400, 0.09, 0.1, 'square', 0.015); noise(0.05, 7000, 3, 0.08, 'highpass'); },
   kill() { tone(700, 1400, 0.09, 0.14, 'square'); tone(1050, 2100, 0.12, 0.1, 'square', 0.07); },
-  hurt() { noise(0.12, 500, 1.5, 0.35); },
-  clang(dist = 0) { const a = att(dist); if (a < 0.02) return; tone(520, 260, 0.25, 0.12 * a, 'triangle'); noise(0.3, 3000, 2, 0.15 * a); },
-  reload() { tone(400, 300, 0.05, 0.1, 'square'); tone(600, 700, 0.05, 0.1, 'square', 0.25); },
-  capture(good: boolean) { if (good) { tone(520, 520, 0.1, 0.12, 'triangle'); tone(780, 780, 0.18, 0.12, 'triangle', 0.1); } else { tone(400, 400, 0.1, 0.12, 'triangle'); tone(300, 300, 0.2, 0.12, 'triangle', 0.1); } },
+  hurt() { noise(0.14, 500, 1.5, 0.35); tone(300, 140, 0.12, 0.08, 'sawtooth'); },
+  clang(dist = 0, p?: P) { const a = att(dist); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.2); if (!c) return; toneTo(c, 520, 260, 0.3, 0.12 * a, 'triangle'); toneTo(c, 1460, 1300, 0.25, 0.05 * a, 'sine'); noiseTo(c, 0.3, 3000, 2, 0.15 * a); },
+  reload() { tone(400, 300, 0.05, 0.1, 'square'); noise(0.04, 3000, 3, 0.08, 'bandpass', 0.1); tone(600, 700, 0.05, 0.1, 'square', 0.25); },
+  capture(good: boolean) { if (good) { tone(520, 520, 0.1, 0.12, 'triangle'); tone(780, 780, 0.18, 0.12, 'triangle', 0.1); tone(1040, 1040, 0.25, 0.08, 'triangle', 0.22); } else { tone(400, 400, 0.1, 0.12, 'triangle'); tone(300, 300, 0.2, 0.12, 'triangle', 0.1); } },
   click() { tone(800, 600, 0.04, 0.08, 'square'); },
+  stinger(win: boolean) { const n = win ? [523, 659, 784, 1047] : [392, 349, 311, 262]; n.forEach((f, i) => { tone(f, f, 0.5, 0.09, 'triangle', i * 0.16); tone(f / 2, f / 2, 0.6, 0.06, 'sawtooth', i * 0.16); }); },
 };
+
+// ---------- ducking: big explosions push music/ambience down for a moment ----------
+function duck(k: number) {
+  if (!ctx || !musicBus || !ambBus || k < 0.15) return;
+  const t = ctx.currentTime;
+  for (const [b, base] of [[musicBus, musicOn ? 0.3 : 0], [ambBus, 0.5]] as const) { b.gain.cancelScheduledValues(t); b.gain.setValueAtTime(b.gain.value, t); b.gain.linearRampToValueAtTime(base * (1 - Math.min(0.6, k)), t + 0.05); b.gain.linearRampToValueAtTime(base, t + 1.2); }
+}
+
+// ---------- ambience: wind, surf, rain, distant battle ----------
+const amb = { wind: null as GainNode | null, windF: null as BiquadFilterNode | null, sea: null as GainNode | null, rain: null as GainNode | null, distT: 2, storm: false, coast: 0, birdT: 4 };
+function loopNoise(freq: number, type: BiquadFilterType, q = 0.7) {
+  if (!ctx || !noiseBuf || !ambBus) return null;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true; src.playbackRate.value = 0.5;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(ambBus); src.start();
+  return { g, f };
+}
+function startAmbience() {
+  const w = loopNoise(420, 'bandpass', 0.5); if (w) { amb.wind = w.g; amb.windF = w.f; }
+  const s = loopNoise(600, 'lowpass'); if (s) amb.sea = s.g;
+  const r = loopNoise(5200, 'highpass'); if (r) amb.rain = r.g;
+}
+/** per frame: coast = 0..1 closeness to the shore, storm = rain on, dt for random events */
+export function updateAmbience(dt: number, coast: number, storm: boolean, fog: boolean) {
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime, tm = performance.now() / 1000;
+  if (amb.wind && amb.windF) { amb.wind.gain.setTargetAtTime(0.05 + 0.04 * Math.sin(tm * 0.21) + (storm ? 0.06 : 0), t, 0.5); amb.windF.frequency.setTargetAtTime(380 + 160 * Math.sin(tm * 0.13), t, 0.8); }
+  if (amb.sea) amb.sea.gain.setTargetAtTime(coast * (0.1 + 0.07 * Math.max(0, Math.sin(tm * 0.55))), t, 0.4);
+  if (amb.rain) amb.rain.gain.setTargetAtTime(storm ? 0.07 : 0, t, 0.8);
+  // far-off battle on the other islands: muffled bursts and thumps
+  amb.distT -= dt;
+  if (amb.distT <= 0) {
+    amb.distT = 1.5 + Math.random() * 4;
+    const c = chain(110 + Math.random() * 60, (Math.random() - 0.5) * 1.6, 0.7, 0.5);
+    if (c) { if (Math.random() < 0.4) { noiseTo(c, 1.2, 160, 0.7, 0.25, 'lowpass'); toneTo(c, 60, 30, 0.9, 0.12, 'sine'); } else for (let i = 0; i < 4 + Math.random() * 6; i++) noiseTo(c, 0.08, 700, 0.7, 0.12, 'lowpass', i * 0.09); }
+  }
+  // birds on calm maps
+  if (!storm) { amb.birdT -= dt; if (amb.birdT <= 0) { amb.birdT = 5 + Math.random() * 9; const c = chain(25 + Math.random() * 30, (Math.random() - 0.5) * 1.6, 0.3, fog ? 0.5 : 0.8); if (c) for (let i = 0; i < 3; i++) { const f = 2600 + Math.random() * 1200; toneTo(c, f, f * 1.25, 0.07, 0.035, 'sine', i * 0.13); } } }
+}
+
+// ---------- dynamic music: procedural loop whose layers follow the fight ----------
+const mus = { next: 0, step: 0, intensity: 0, target: 0, last: 0, menu: true, bar: 0 };
+const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am F C G
+const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+function startMusic() { if (!ctx) return; mus.next = ctx.currentTime + 0.2; setInterval(schedule, 90); }
+/** 0 = calm (menu / quiet), 0.5 = fighting, 1 = last stand */
+export function setMusicState(intensity: number, menu = false) { mus.target = intensity; mus.menu = menu; }
+function mNote(f: number, t: number, dur: number, vol: number, type: OscillatorType, cutoff: number, detune = 0) {
+  if (!ctx || !musicBus) return;
+  const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cutoff;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.3)); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(lp); lp.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
+}
+function mHit(t: number, kind: 'kick' | 'hat' | 'snare', vol: number) {
+  if (!ctx || !musicBus || !noiseBuf) return;
+  if (kind === 'kick') { const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15); const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.25); return; }
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf; const f = ctx.createBiquadFilter(); f.type = kind === 'hat' ? 'highpass' : 'bandpass'; f.frequency.value = kind === 'hat' ? 7000 : 1800;
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + (kind === 'hat' ? 0.05 : 0.15)); s.connect(f); f.connect(g); g.connect(musicBus); s.start(t, Math.random()); s.stop(t + 0.2);
+}
+function schedule() {
+  if (!ctx || ctx.state !== 'running' || !musicOn) { if (ctx) mus.next = Math.max(mus.next, ctx.currentTime + 0.1); return; }
+  mus.intensity += (mus.target - mus.intensity) * 0.04;
+  const I = mus.menu ? 0.1 : mus.intensity, bpm = 92 + I * 34, s16 = 60 / bpm / 4;
+  while (mus.next < ctx.currentTime + 0.25) {
+    const t = mus.next, st = mus.step % 16, chord = CHORDS[Math.floor(mus.step / 32) % 4];
+    if (st === 0 && mus.step % 32 === 0) for (const n of chord) { mNote(mtof(n), t, s16 * 32, 0.05, 'sawtooth', 500 + I * 1400, -7); mNote(mtof(n), t, s16 * 32, 0.05, 'sawtooth', 500 + I * 1400, 7); }
+    if (I > 0.2 && st % 2 === 0) mNote(mtof(chord[0] - 24), t, s16 * 1.8, 0.11 * Math.min(1, I * 1.6), 'square', 220 + I * 500);
+    if (I > 0.35) { if (st % 4 === 0) mHit(t, 'kick', 0.32 * I); if (st % 2 === 1) mHit(t, 'hat', 0.05 * I); }
+    if (I > 0.6) { if (st === 4 || st === 12) mHit(t, 'snare', 0.12 * I); if ([0, 3, 6, 10, 13].includes(st)) mNote(mtof(chord[(st * 7) % 3] + 12), t, s16 * 1.5, 0.035 * I, 'triangle', 3000); }
+    mus.next += s16; mus.step++;
+  }
+}

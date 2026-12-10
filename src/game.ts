@@ -44,6 +44,7 @@ export const GADGETS: Gadget[] = [
 export const SHELL: Gadget = { id: 'shell', name: 'SHELL', desc: '', count: 0, speed: 120, grav: 5, radius: 7, dmg: 220, vMul: 1.6 };
 export const RIFLE = PRIMARIES[0];
 const NADE = GADGETS[1];
+const classHeavy = (u: Unit) => (u.prim.id === 'lmg' || u.prim.id === 'scatter' ? 1.4 : u.prim.id === 'smg' || u.prim.id === 'rail' ? 0.7 : 1);
 const BOT_W = PRIMARIES.reduce((a, w) => a + w.botW, 0);
 export const ROCKETS_MAX = 3;
 
@@ -108,6 +109,7 @@ export class Game {
   // movement extras (player): slide, mantle, thruster dash
   slideT = 0; slideDir = new THREE.Vector3(); dashCd = 0; dashT = 0; dashDir = new THREE.Vector3();
   mantleT = -1; mantleA = new THREE.Vector3(); mantleB = new THREE.Vector3(); mantleTop = 0; eyeDrop = 0; camRoll = 0;
+  combat = 0; // 0..1 how hot the fight around the player is (drives the music)
   streak = 0; lastStand = [false, false]; supplyCd = 0; killcamT = 0; crates: { g: THREE.Group; lamp: THREE.MeshBasicMaterial; pi: number; p: THREE.Vector3 }[] = [];
   /** award XP to the player (shown as a popup, summed for the battle) */
   xp(n: number, label: string) { this.stats.xp += n; this.events.push({ type: 'xp', data: { n, label } }); }
@@ -214,7 +216,7 @@ export class Game {
     v.alive = false; v.hp = 0; v.respawnT = v.spec.respawn;
     const c = v.pos.clone(); c.y += 1;
     this.fx.explosion(c, v.spec.kind === 'tank' ? 7 : 5, 'vehicle');
-    sfx.boom(this.player.pos.distanceTo(c));
+    sfx.boom(this.player.pos.distanceTo(c), c); this.combat = Math.min(1, this.combat + 0.3);
     v.root.updateMatrixWorld(true);
     // turret parts fly off; the hull stays as a charred, smoking wreck until the vehicle respawns
     const tParts: THREE.Mesh[] = []; v.turret.traverse((o) => { if ((o as THREE.Mesh).isMesh) tParts.push(o as THREE.Mesh); });
@@ -345,7 +347,7 @@ export class Game {
     victim.model.uni.uFlash.value = 1; victim.model.stagger = Math.min(1, victim.model.stagger + 0.25 + dmg / 60);
     if (victim.hp < 50 && victim.hp > 0) { const lo = setRobotDamaged(victim.model, true); if (lo.length) this.fx.breakApart(lo, victim.vel, tmpV.set(Math.random() - 0.5, 2, Math.random() - 0.5)); }
     if (victim.isPlayer) {
-      this.hurtFlash = 1; sfx.hurt();
+      this.hurtFlash = 1; sfx.hurt(); this.combat = Math.min(1, this.combat + 0.12);
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
       this.hurtDir = Math.atan2(dx, dz) - this.camYaw;
     }
@@ -368,7 +370,7 @@ export class Game {
     const pv = push ?? tmpV.set(victim.pos.x - attacker.pos.x, 0, victim.pos.z - attacker.pos.z).normalize().multiplyScalar(4);
     if (!inVehicle) this.fx.breakApart(victim.model.damaged ? victim.model.parts : [...victim.model.parts, ...victim.model.loose], victim.vel, pv);
     this.fx.spark(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 25, this.teamCol[victim.team], 9);
-    sfx.clang(this.player.pos.distanceTo(victim.pos));
+    sfx.clang(this.player.pos.distanceTo(victim.pos), victim.pos);
     this.scene.remove(victim.model.root);
     const w = attacker.vehicle ? (attacker.vehicle.spec.kind === 'tank' ? 'tank' : 'buggy') : rocket ? attacker.gad.id : attacker.prim.id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
@@ -502,7 +504,7 @@ export class Game {
     this.ejectShell(u);
     if (w.id === 'rail') this.steamT = 1.2;
     if (!this.reduceShake()) this.fx.shake = Math.min(0.5, this.fx.shake + kk * 4);
-    sfx.shoot(0, w.id);
+    sfx.shoot(0, w.id); this.combat = Math.min(1, this.combat + 0.03);
     if (u.mag <= 0) this.startReload(u);
   }
 
@@ -525,7 +527,7 @@ export class Game {
     const R = gad.radius;
     if (world) for (const it of world.inRadius(p, R * 0.8)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, owner); }
     this.fx.explosion(p, gad.id === 'shell' ? 5 : 4, gad.id === 'grenade' ? 'grenade' : gad.id === 'shell' ? 'shell' : 'rocket');
-    sfx.boom(this.player.pos.distanceTo(p));
+    { const bd = this.camera.position.distanceTo(p); sfx.boom(bd, p); if (bd < 40) this.combat = Math.min(1, this.combat + 0.25); }
     for (const u of this.units) {
       if (!u.alive) continue;
       const d = tmpV.copy(u.pos).setY(u.pos.y + 1).distanceTo(p);
@@ -567,12 +569,19 @@ export class Game {
       const wt = rayHitWorld(from, dir, len);
       end = from.clone().addScaledVector(dir, wt);
       if (wt < len) this.fx.impact(end, 'ground');
+      // near miss on the player: bullet whizz past the head
+      if (t.isPlayer && !this.autopilot) {
+        const hx = t.pos.x - from.x, hy = t.pos.y + 1.7 - from.y, hz = t.pos.z - from.z; const along = hx * dir.x + hy * dir.y + hz * dir.z;
+        if (along > 0 && along < wt) { const cx = from.x + dir.x * along - t.pos.x, cz = from.z + dir.z * along - t.pos.z, cyy = from.y + dir.y * along - t.pos.y - 1.7; const md = Math.hypot(cx, cyy, cz);
+          if (md < 2.5 && md > 0.2 && Math.random() < 0.7) { const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw); sfx.whizz(Math.max(-1, Math.min(1, (cx * rx + cz * rz) / md))); } }
+      }
     }
     this.fx.tracer(from, end, u.team, w.id as FlashKind);
     const pdx = from.distanceToSquared(this.camera.position);
     this.fx.flash(from, w.id as FlashKind, tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1; if (pdx < 900) this.ejectShell(u);
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
-    if (pd < 90 && Math.random() < 0.6) sfx.shoot(pd, w.id);
+    if (pd < 150 && Math.random() < 0.6) sfx.shoot(pd, w.id, from);
+    if (pd < 40) this.combat = Math.min(1, this.combat + 0.04);
     if (hit) { this.damage(t, w.botDmg * (t.isPlayer && !this.autopilot ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot'); }
     u.mag--; if (u.mag <= 0) { u.reloadT = w.reload + 0.4; }
   }
@@ -656,7 +665,7 @@ export class Game {
     if (s.shell) {
       this.launchRocket(u, from, dir, SHELL);
       this.fx.flash(from, 'cannon', dir); this.fx.smoke(from, 1.2); v.recoil = 1; v.bsmoke = 2.5;
-      sfx.boom(this.player.pos.distanceTo(from) + 25);
+      sfx.boom(this.player.pos.distanceTo(from) + 25, from);
       if (u.isPlayer) this.recoil = 1.5;
       return;
     }
@@ -674,7 +683,7 @@ export class Game {
       this.fx.impact(end, 'robot');
     } else { end = o.clone().addScaledVector(d, Math.min(wt, 220)); if (wt < 220) this.fx.impact(end, 'ground'); }
     this.fx.tracer(from, end, u.team, 'rifle'); this.fx.flash(from, 'mg', d, u.isPlayer);
-    const pd = this.player.pos.distanceTo(from); if (u.isPlayer || Math.random() < 0.5) sfx.shoot(pd, 'mg');
+    const pd = this.player.pos.distanceTo(from); if (u.isPlayer || Math.random() < 0.5) sfx.shoot(pd, 'mg', from);
   }
 
   updateBotVehicle(u: Unit, dt: number) {
@@ -788,7 +797,7 @@ export class Game {
         tp.x += (Math.random() - 0.5) * d * 0.05; tp.z += (Math.random() - 0.5) * d * 0.05;
         this.launchRocket(u, from, tp.sub(from).normalize());
         u.rockets--; u.fireT = 1.4;
-        if (this.player.pos.distanceTo(u.pos) < 80) sfx.rocket();
+        if (this.player.pos.distanceTo(u.pos) < 80) sfx.rocket(u.pos, this.player.pos.distanceTo(u.pos));
       }
       // grenade into a cluster of enemies
       u.nadeCd -= dt;
@@ -1111,7 +1120,7 @@ export class Game {
   update(dt: number) {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
     if (this.over) { this.fx.update(dt); return; }
-    this.time += dt;
+    this.time += dt; this.combat = Math.max(0, this.combat - dt * 0.06);
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, GADGETS[0]); } }
     for (const u of this.units) {
       if (!u.alive) {
@@ -1126,11 +1135,15 @@ export class Game {
       if (u.vehicle) continue;
       const step0 = Math.floor(u.walk / Math.PI);
       u.walk += Math.hypot(u.pos.x - px, u.pos.z - pz) * 1.5;
-      // dust from footsteps and hard landings near the camera
-      if (u.onGround && u.pos.y > WATER + 1 && (!u.isPlayer || !this.firstPerson || this.sprinting)) {
+      // footsteps (metal clank) and dust near the camera
+      if (u.onGround && Math.floor(u.walk / Math.PI) !== step0 && u.moveAmt > 0.5) {
         const dc = u.pos.distanceToSquared(this.camera.position);
-        if (dc < 30 * 30 && Math.floor(u.walk / Math.PI) !== step0 && u.moveAmt > 0.5) this.fx.dust(tmpV.set(u.pos.x, u.pos.y + 0.1, u.pos.z), (Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6, 0.5);
+        if (dc < 30 * 30) {
+          sfx.step(u.isPlayer ? 0 : Math.sqrt(dc), u.pos, classHeavy(u) * (u.isPlayer ? 0.55 : 1));
+          if (u.pos.y > WATER + 1 && (!u.isPlayer || !this.firstPerson || this.sprinting)) this.fx.dust(tmpV.set(u.pos.x, u.pos.y + 0.1, u.pos.z), (Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6, 0.5);
+        }
       }
+      if (u.isPlayer && u.onGround && wasAir && vy0 < -6) sfx.land();
       if (u.onGround && wasAir && vy0 < -7 && u.pos.y > WATER + 1) for (let k = 0; k < 8; k++) { const a = k * 0.785; this.fx.dust(tmpV.set(u.pos.x + Math.cos(a) * 0.3, u.pos.y + 0.15, u.pos.z + Math.sin(a) * 0.3), Math.cos(a) * 2.5, 0.3, Math.sin(a) * 2.5, 0.8); }
       const m = u.model;
       m.root.position.copy(u.pos);

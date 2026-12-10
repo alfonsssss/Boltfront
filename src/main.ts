@@ -8,13 +8,13 @@ import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles } from './te
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
 import { GunPreview } from './preview';
 import { buildNav } from './nav';
-import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, VariantId } from './variants';
+import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
-import { initAudio, setMuted, sfx } from './audio';
+import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
@@ -74,13 +74,16 @@ async function boot() {
     { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
     { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
   ];
-  const gfxHtml = () => `<div class="seg dn"><span>Damage numbers</span><div>${['On', 'Off'].map((t, i) => `<button data-dn="${i}" class="${(save.dn !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
+  const gfxHtml = () => `<div class="seg dn"><span>Damage numbers</span><div>${['On', 'Off'].map((t, i) => `<button data-dn="${i}" class="${(save.dn !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg mu"><span>Music</span><div>${['On', 'Off'].map((t, i) => `<button data-mu="${i}" class="${(save.music !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
   const applyMotion = () => { if (game) game.fx.reduceMotion = !!save.rm; hud.reduceMotion = !!save.rm; document.body.classList.toggle('rm', !!save.rm); };
   const bindRm = () => overlay.querySelectorAll<HTMLElement>('.rm button').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation(); sfx.click(); save.rm = b.dataset.rm === '1'; persist(); applyMotion();
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   }));
-  const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.dn button').forEach((b) => b.addEventListener('click', (e) => {
+  const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.mu button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); sfx.click(); save.music = b.dataset.mu === '0'; persist(); setMusic(save.music);
+    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+  })); overlay.querySelectorAll<HTMLElement>('.dn button').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation(); sfx.click(); save.dn = b.dataset.dn === '0'; persist(); if (game) game.dmgNumbers = save.dn;
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   })); };
@@ -134,7 +137,7 @@ async function boot() {
   (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles;
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
 
-  const applySound = () => setMuted(!save.sound || Platform.muted);
+  const applySound = () => { setMuted(!save.sound || Platform.muted); setMusic(save.music !== false); };
   Platform.onMuteChange(applySound); applySound();
 
   const applyQuality = () => {
@@ -275,7 +278,7 @@ async function boot() {
   hud.onEvent = (e) => {
     if (e.type === 'died') { document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
-    if (e.type === 'over') { orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
+    if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
   document.addEventListener('pointerlockchange', () => {
@@ -339,6 +342,9 @@ async function boot() {
     shared.uTime.value += dt;
     world.update(dt, game.fx, camera.position, shared.uTime.value);
     updateVariant(dt);
+    setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);
+    { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog'); }
+    setMusicState(game.over ? 0.15 : game.lastStand[0] || game.lastStand[1] ? 1 : Math.min(0.8, 0.15 + game.combat), state === 'start');
     followSun(sun, game.player.alive ? game.player.pos : camera.position);
     // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;

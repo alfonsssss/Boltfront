@@ -103,3 +103,13 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Lagradio: korta textmeddelanden från lagkamrater (punkt tagen/förlorad/anfallen, last stand), max 4, tonas ut.
 - Förrådslåda vid varje punkt (lampa i ägarlagets färg): spelaren får full gadget, +50 pansar och fullt magasin (12 s nedkylning); botar fyller raketer/granat.
 - Verktyg: tools/p7.cjs (glid, dash, klättring, banderoll+radio, killcam, kartval, last stand).
+
+## Fas 8 – Ljud
+- Ny ljudmotor (src/audio.ts), helt procedurell (0 byte ljudfiler, så inget av 2 MB-utrymmet används). Bussar: effekter, musik, ambience → kompressor. Gemensam reverb (genererat impulssvar 2.4 s).
+- Varje ljud panoreras från lyssnaren (kamerans position och riktning), dämpas med avstånd, får lågpass som stängs med avstånd (nära = skarpt, långt = dovt) och kommer fram senare enligt ljudets hastighet (max 0.35 s). Långt bort = mer eko.
+- Vapen i lager: överljudssmäll + kropp/tryck + vapnets egen klang + mekaniskt klick (bara nära) + eko-svans. Egen profil för alla 7 vapen + fordons-MG.
+- Explosioner: sub-bas-svep, sprakande kropp, skräp som skallrar, stor reverb, och de duckar musik/ambience en kort stund.
+- Metalliska fotsteg (tyngre för LMG/Scatter-robotar, lättare för SMG/Rail), landningsduns, glid-, dash- och klätterljud, kulvissling när fiendeskott passerar nära huvudet (panorerat åt rätt sida).
+- Ambience: vind som andas, bränningar nära stranden, regn i Storm Night, avlägsna strider (dova smällar/salvor), fåglar på lugna kartor, åska efter blixtar.
+- Dynamisk musik (procedurell loop Am–F–C–G): lugn pad i menyn → bas, trummor och arpeggio läggs på när striden runt spelaren hettar till (skott, träffar, explosioner nära) → full intensitet och högre tempo vid last stand. Seger/förlust-stinger. Ny inställning: Music On/Off (Sound-knappen styr allt).
+- Test: alla röster körda utan fel; mixen ger signal (tools: window.__audioLevel).
