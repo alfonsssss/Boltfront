@@ -85,3 +85,10 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Kartvarianter (src/variants.ts), slumpas varje strid, ?map=sunset|fog|storm för test: **Sunset** (varm guldsol, blå skuggor), **Morning Mist** (blek sol, tät dimma 6–150 m, svalare färger), **Storm Night** (mörkt, regn runt kameran, blixtar med åska, våt mörk mark). Bara ljus/himmel/väder ändras; karta och balans är desamma.
 - Mätningar: sim 300 s → 217 kills (före 207), liknande biljettkurva; weapons.cjs oförändrat. Rendering i SwiftShader (CPU, 0.6 upplösning, mätt med tools-profil): 234 ms före fas 5 → ~310 ms efter. Ökningen är främst terrängens pixelshader och skuggpasset; på en riktig GPU är detta litet, och dynamisk upplösning fångar resten. Avvikelse noterad.
 - Verktyg: tools/points.cjs (en bild per punkt + mark), tools/variants.cjs (samma vyer i alla tre varianter).
+
+## Fas 6 – Effekter och fordon
+- Explosioner: brusförskjuten eldboll (shader, gul → orange → mörkröd → sot, aldrig vit), utkastade eldtungor, svart rökpelare som fortsätter stiga, dammkjol + chockring längs marken, studsande skräpbitar som drar rök, mjuk sotfläck med ojämn kant, ljus och skakning. Mätt: 0.2 % nästan vita pixlar vid 12 m (krav ≤ 15 %).
+- Tunnare spårljus (ca 45 % smalare). Kulhål i marken: pool på 200 som tonas bort efter ~20 s. Damm från fötter (bara nära kameran), hårda landningar och fordon.
+- Stridsvagn: 6 bärhjul + drivhjul/spännhjul per sida, rullande band, pansarkjolar, två svajande antenner, vagnchef i luckan, eldrörsrekyl och rykande eldrör efter skott. Buggy: individuell fjädring per hjul med synliga armar/fjädrar, antenn, synlig förare i sätet. Fordonen har nu PBR-material (metall/råhet).
+- Skadelägen: rök under 50 %, eld från motordäcket under 25 %, explosion med två eldbollar → brinnande vrak (eld ~9 s, sedan rök) tills fordonet återuppstår.
+- Verktyg: tools/fxshots.cjs (explosionssekvens 12 m, stridsvagn hel/brinnande/vrak, buggy).

@@ -165,14 +165,14 @@ export class Game {
 
   enterVehicle(u: Unit, v: Vehicle) {
     if (!v.alive || v.driver) return;
-    v.driver = u; v.claimedBy = null; u.vehicle = v; u.claim = null; v.idleT = 0;
+    v.driver = u; v.claimedBy = null; u.vehicle = v; u.claim = null; v.idleT = 0; v.driverFig.visible = true;
     u.model.root.visible = false; u.vel.set(0, 0, 0); u.vStuck = 0; u.revT = 0;
     if (u.isPlayer) { sfx.click(); this.events.push({ type: 'enter', data: v.spec.name }); }
   }
 
   exitVehicle(u: Unit) {
     const v = u.vehicle; if (!v) return;
-    v.driver = null; u.vehicle = null;
+    v.driver = null; u.vehicle = null; v.driverFig.visible = false;
     const sx = -Math.cos(v.yaw), sz = Math.sin(v.yaw), off = v.spec.half[0] + 1.2;
     let x = v.pos.x + sx * off, z = v.pos.z + sz * off;
     if (height(x, z) < WATER + 0.8) { x = v.pos.x - sx * off; z = v.pos.z - sz * off; }
@@ -203,7 +203,7 @@ export class Game {
     // turret parts fly off; the hull stays as a charred, smoking wreck until the vehicle respawns
     const tParts: THREE.Mesh[] = []; v.turret.traverse((o) => { if ((o as THREE.Mesh).isMesh) tParts.push(o as THREE.Mesh); });
     this.fx.breakApart(tParts, tmpV.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed), tmpV2.set(0, 8, 0));
-    v.turret.visible = false;
+    v.turret.visible = false; v.driverFig.visible = false; v.burnT = 9;
     v.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = this.wreckMat; });
     const d = v.driver as Unit | null;
     if (d) { this.exitVehicle(d); this.kill(d, attacker, true, undefined, true); }
@@ -591,7 +591,7 @@ export class Game {
     v.fireT = 1 / s.rate;
     if (s.shell) {
       this.launchRocket(u, from, dir, SHELL);
-      this.fx.flash(from, 'cannon', dir); this.fx.smoke(from, 1.2);
+      this.fx.flash(from, 'cannon', dir); this.fx.smoke(from, 1.2); v.recoil = 1; v.bsmoke = 2.5;
       sfx.boom(this.player.pos.distanceTo(from) + 25);
       if (u.isPlayer) this.recoil = 1.5;
       return;
@@ -954,11 +954,18 @@ export class Game {
         continue;
       }
       u.protectT -= dt;
-      const px = u.pos.x, pz = u.pos.z;
+      const px = u.pos.x, pz = u.pos.z, wasAir = !u.onGround, vy0 = u.vy;
       if (u.isPlayer && !this.autopilot) this.updatePlayer(u, dt); else this.updateBot(u, dt);
       if (!u.isPlayer) u.moveAmt = Math.min(1, Math.hypot(u.pos.x - px, u.pos.z - pz) / dt / 7);
       if (u.vehicle) continue;
+      const step0 = Math.floor(u.walk / Math.PI);
       u.walk += Math.hypot(u.pos.x - px, u.pos.z - pz) * 1.5;
+      // dust from footsteps and hard landings near the camera
+      if (u.onGround && u.pos.y > WATER + 1 && (!u.isPlayer || !this.firstPerson || this.sprinting)) {
+        const dc = u.pos.distanceToSquared(this.camera.position);
+        if (dc < 30 * 30 && Math.floor(u.walk / Math.PI) !== step0 && u.moveAmt > 0.5) this.fx.dust(tmpV.set(u.pos.x, u.pos.y + 0.1, u.pos.z), (Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6, 0.5);
+      }
+      if (u.onGround && wasAir && vy0 < -7 && u.pos.y > WATER + 1) for (let k = 0; k < 8; k++) { const a = k * 0.785; this.fx.dust(tmpV.set(u.pos.x + Math.cos(a) * 0.3, u.pos.y + 0.15, u.pos.z + Math.sin(a) * 0.3), Math.cos(a) * 2.5, 0.3, Math.sin(a) * 2.5, 0.8); }
       const m = u.model;
       m.root.position.copy(u.pos);
       m.root.rotation.y = u.yaw;
@@ -987,6 +994,8 @@ export class Game {
       if (!v.alive) {
         v.respawnT -= dt; v.smokeT -= dt;
         if (v.smokeT <= 0) { v.smokeT = 0.14; this.fx.wreckSmoke(tmpV.copy(v.pos).setY(v.pos.y + v.spec.half[1] * 1.6)); }
+        // burning wreck: flames for the first seconds, then only smoke
+        if (v.burnT > 0) { v.burnT -= dt; if (Math.random() < dt * 26) this.fx.fire(tmpV.set(v.pos.x + (Math.random() - 0.5) * v.spec.half[0], v.pos.y + v.spec.half[1] * 1.4, v.pos.z + (Math.random() - 0.5) * v.spec.half[2]), v.spec.kind === 'tank' ? 1.6 : 1.1); }
         if (v.respawnT <= 0) this.resetVehicle(v);
         continue;
       }
@@ -994,12 +1003,24 @@ export class Game {
         v.speed *= Math.pow(0.2, dt); if (Math.abs(v.speed) > 0.1) driveVehicle(v, 0, 0, dt);
         if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 75) { this.scene.remove(v.root); this.resetVehicle(v); } }
       }
+      // damage state: fire licks out of the engine deck below 25 %
+      if (v.hp < v.spec.hp * 0.25 && Math.random() < dt * 14) { v.exhaust.getWorldPosition(tmpV); this.fx.fire(tmpV, v.spec.kind === 'tank' ? 1.2 : 0.8); }
+      // cannon recoil + smoking barrel after a shot
+      if (v.recoil > 0) { v.recoil = Math.max(0, v.recoil - dt * 2.2); v.barrel.position.z = v.barrelZ - 0.55 * Math.sin(Math.min(1, v.recoil) * Math.PI * 0.5) ** 2; }
+      if (v.bsmoke > 0) { v.bsmoke -= dt; if (Math.random() < dt * 10) { v.muzzle.getWorldPosition(tmpV); this.fx.smoke(tmpV, 0.35); } }
+      // dust kicked up behind moving vehicles (only near the camera)
+      v.dustT -= dt;
+      if (Math.abs(v.speed) > 4 && v.dustT <= 0 && v.pos.distanceToSquared(this.camera.position) < 90 * 90 && v.pos.y > WATER + 1.5) {
+        v.dustT = 0.07; const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), k = Math.random() < 0.5 ? -1 : 1, hz = v.spec.half[2], hx = v.spec.half[0];
+        tmpV.set(v.pos.x + cy * hx * k - sy * hz, v.pos.y + 0.3, v.pos.z - sy * hx * k - cy * hz);
+        this.fx.dust(tmpV, -sy * v.speed * 0.15 + (Math.random() - 0.5), 0.8 + Math.random(), -cy * v.speed * 0.15 + (Math.random() - 0.5), v.spec.kind === 'tank' ? 1.6 : 1.1);
+      }
       // vehicles flatten crates, fences and glass they drive into (barrels go off)
       if (Math.abs(v.speed) > 2) for (const it of world.inRadius(v.pos, v.spec.half[0] + 0.3)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, v.driver ?? this.player); }
       // damaged vehicles smoke
       v.smokeT -= dt;
       if (v.smokeT <= 0) {
-        if (v.hp < v.spec.hp * 0.4) { v.smokeT = 0.2; this.fx.wreckSmoke(tmpV.copy(v.pos).setY(v.pos.y + v.spec.half[1] * 2)); }
+        if (v.hp < v.spec.hp * 0.5) { v.smokeT = v.hp < v.spec.hp * 0.25 ? 0.12 : 0.2; this.fx.wreckSmoke(tmpV.copy(v.pos).setY(v.pos.y + v.spec.half[1] * 2)); }
         else if (v.driver) { v.smokeT = 0.12; v.exhaust.getWorldPosition(tmpV); this.fx.exhaust(tmpV); }
         else v.smokeT = 0.3;
       }
