@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { height, normalAt, obstacles, MAP, WATER } from './terrain';
+import { height, normalAt, obstacles, MAP, WATER, world } from './terrain';
 import { TEAM_COLORS } from './robot';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -22,7 +22,7 @@ export interface Vehicle {
   pos: THREE.Vector3; yaw: number; speed: number; vy: number; tYaw: number; tPitch: number;
   hp: number; alive: boolean; respawnT: number; driver: any | null; claimedBy: any | null;
   fireT: number; mag: number; reloadT: number; parts: THREE.Mesh[]; smokeT: number; quat: THREE.Quaternion; idleT: number;
-  exhaust: THREE.Object3D; track: { value: number };
+  exhaust: THREE.Object3D; track: { value: number }; trackD?: number;
 }
 
 const mats = new Map<string, THREE.Material>();
@@ -149,6 +149,14 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
   v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
   for (const w of v.wheels) w.rotation.x += v.speed * dt / (s.kind === 'buggy' ? 0.45 : 0.28);
   v.track.value += v.speed * dt * 3;
+  // tyre / track marks behind both sides, roughly every 0.8 m driven
+  if (world && v.pos.y - g < 0.1) {
+    v.trackD = (v.trackD ?? 0) + Math.abs(v.speed) * dt;
+    if (v.trackD > 0.8) {
+      v.trackD = 0; const w = s.kind === 'tank' ? 0.55 : 0.32, o = s.half[0] * (s.kind === 'tank' ? 0.75 : 0.8);
+      for (const k of [-1, 1]) world.addTrack(nx + cy * o * k - sy * hz * 0.9, nz - sy * o * k - cy * hz * 0.9, v.yaw, w);
+    }
+  }
   void tmpM; void up;
 }
 

@@ -315,6 +315,15 @@ export class FX {
     this.soft.emit(p, (Math.random() - 0.5) * 0.5, 1.6 + Math.random(), (Math.random() - 0.5) * 0.5, 2.2 + Math.random(), 0.6, 2.4, this.tc.set('#221c1a'), this.tc2.set('#5a504c'), 0.55, -0.2, 0.4, 0, 0.1);
     if (Math.random() < 0.3) this.add.emit(p, 0, 1.5, 0, 0.3, 0.5, 0.2, this.tc.setRGB(3, 1.4, 0.4), this.tc2.setRGB(1, 0.2, 0), 0.8);
   }
+  /** Tan dust puff (feet, landings, wheels, dust devils). */
+  dust(p: THREE.Vector3, vx: number, vy: number, vz: number, s = 1) {
+    if (Math.random() > this.partMul) return;
+    this.soft.emit(p, vx, vy, vz, 0.9 + Math.random() * 0.6, 0.25 * s, 1.3 * s, this.tc.set('#b9a383'), this.tc2.set('#d8c8ae'), 0.32, -0.15, 1.2, 0, 0.1);
+  }
+  /** Big slow smoke plume far away on the horizon (ambient battle). */
+  distantSmoke(p: THREE.Vector3) {
+    this.soft.emit(p, (Math.random() - 0.5) * 1.5, 3 + Math.random() * 2, (Math.random() - 0.5) * 1.5, 9 + Math.random() * 4, 5, 22, this.tc.set('#3d3634'), this.tc2.set('#8a8280'), 0.4, -0.05, 0.1, 0, 0.15);
+  }
   exhaust(p: THREE.Vector3) {
     this.soft.emit(p, (Math.random() - 0.5) * 0.4, 0.6, (Math.random() - 0.5) * 0.4, 0.9, 0.12, 0.55, this.tc.set('#8a807a'), this.tc2.set('#b0a8a2'), 0.3, -0.3, 0.6);
   }

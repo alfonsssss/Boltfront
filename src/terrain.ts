@@ -1,7 +1,7 @@
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
 import { buildDecor } from './decor';
+import { World, coverVisual, themeAt } from './world';
 
 // Deterministic value noise so the map is the same every match.
 function hash(x: number, y: number) {
@@ -18,7 +18,7 @@ function noise(x: number, y: number) {
 }
 function fbm(x: number, y: number) {
   let s = 0, amp = 1, f = 1, n = 0;
-  for (let i = 0; i < 5; i++) { s += noise(x * f, y * f) * amp; n += amp; amp *= 0.5; f *= 2.03; }
+  for (let i = 0; i < 4; i++) { s += noise(x * f, y * f) * amp; n += amp; amp *= 0.45; f *= 2.03; }
   return s / n;
 }
 
@@ -60,7 +60,7 @@ function rawHalf(x: number, z: number) {
   let h = fbm(x * 0.012 + 11, z * 0.012 + 7) * 22 - 4;
   // mesas: terrace the upper heights for a canyon look
   const m = fbm(x * 0.02 + 40, z * 0.02 - 13);
-  if (m > 0.6) h += Math.min(1, (m - 0.6) * 9) * 9;
+  if (m > 0.6) { const t = Math.min(1, (m - 0.6) * 5); h += t * t * (3 - 2 * t) * 8; } // soft mesas
   // island falloff into the sea
   const fall = Math.max(0, edge - 0.78) / 0.22;
   h = h * (1 - fall) - fall * fall * 14 + 3;
@@ -68,7 +68,7 @@ function rawHalf(x: number, z: number) {
 }
 
 // Gameplay height = exact interpolation of the rendered terrain mesh (fast and matches the visuals).
-const SIZE = MAP * 2 + 80, SEG = 150, STEP = SIZE / SEG, ROW = SEG + 1;
+const SIZE = MAP * 2 + 80, SEG = 300, STEP = SIZE / SEG, ROW = SEG + 1;
 let grid: Float32Array | null = null;
 function buildGrid() {
   grid = new Float32Array(ROW * ROW);
@@ -155,6 +155,13 @@ function heightTexture() {
   return t;
 }
 
+export let world: World;
+export const terrainWet = { value: 0 }; // 1 = rain-darkened ground (storm variant)
+const VORO = `
+  float voroEdge(vec2 p){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = vec2(th21(i + g), th21(i + g + 17.0)); float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    return d2 - d1; }
+`;
 const GLSL_NOISE = `
   float th21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
   float tn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -163,33 +170,50 @@ const GLSL_NOISE = `
 `;
 
 function terrainMaterial() {
-  const m = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+  const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = shared.uTime; sh.uniforms.uLow = shared.uLow;
+    sh.uniforms.uTime = shared.uTime; sh.uniforms.uLow = shared.uLow; sh.uniforms.uWet = terrainWet;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vN1;\n' + GLSL_NOISE)
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vN1 = tfbm(vWP.xz * 0.04);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform float uTime, uLow;\n' + GLSL_NOISE)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vN1;\nuniform float uTime, uLow, uWet;\n' + GLSL_NOISE + VORO)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
         vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
         float ny = abs(fn.y), h = vWP.y;
         vec2 xz = vWP.xz;
-        float n = tfbm(xz * 0.045), n2 = tfbm(xz * 0.35);
-        vec3 sand = vec3(0.86, 0.66, 0.44), wet = vec3(0.52, 0.36, 0.26), dry = vec3(0.74, 0.47, 0.27);
-        vec3 grass = vec3(0.50, 0.55, 0.25), grass2 = vec3(0.38, 0.47, 0.21), rock = vec3(0.70, 0.38, 0.25), rock2 = vec3(0.50, 0.27, 0.20);
-        vec3 col = mix(dry, mix(grass, grass2, n2), smoothstep(0.40, 0.56, n + (h < 11.0 ? 0.06 : -0.18)));
-        col = mix(col, mix(dry, rock, 0.35), smoothstep(12.0, 18.0, h + n2 * 2.0) * 0.6);
-        col = mix(col, sand, 1.0 - smoothstep(1.6, 2.8, h + (n2 - 0.5) * 1.0));
-        col = mix(col, wet, 1.0 - smoothstep(0.5, 1.5, h));
-        float rk = 1.0 - smoothstep(0.66, 0.82, ny + (n2 - 0.5) * 0.08);
-        col = mix(col, mix(rock2, rock, n2) * (0.9 + 0.2 * smoothstep(0.0, 1.0, n)), rk);
-        col *= 0.93 + 0.14 * n2;
+        float n = vN1, n2 = tfbm(xz * 0.3), n3 = tn2(xz * 2.3), n4 = tn2(xz * 9.0);
+        // palette: warm sand, dry cracked earth, olive/yellow grassland, grey rock (no pink)
+        vec3 sand = vec3(0.84, 0.72, 0.53), wet = vec3(0.47, 0.40, 0.31), dry = vec3(0.66, 0.53, 0.38);
+        vec3 grass = vec3(0.50, 0.52, 0.25), grass2 = vec3(0.66, 0.60, 0.31), rock = vec3(0.53, 0.51, 0.48), rock2 = vec3(0.37, 0.36, 0.35);
+        float gm = smoothstep(0.42, 0.56, n + (h < 11.0 ? 0.05 : -0.16));
+        // cracked dry earth: dark voronoi edges
+        // (only in irregular patches, warped so it never reads as a tiled floor)
+        float crm = smoothstep(0.55, 0.72, tn2(xz * 0.06 + 3.1)) * (1.0 - gm);
+        crm *= 1.0 - smoothstep(50.0, 70.0, distance(vWP, cameraPosition));
+        float cr = crm > 0.01 ? voroEdge(xz * 0.7 + vec2(n3, n4) * 0.6) : 1.0;
+        vec3 dryC = dry * (1.0 - (1.0 - smoothstep(0.0, 0.035, cr)) * 0.28 * crm);
+        vec3 col = mix(dryC, mix(grass, grass2, n2 * 0.8 + n3 * 0.2), gm);
+        col = mix(col, rock * 0.95, smoothstep(13.0, 19.0, h + n2 * 2.0) * 0.45);
+        // sand with wind ripples near the coast
+        float sm = 1.0 - smoothstep(1.7, 3.0, h + (n2 - 0.5) * 1.0);
+        float rip = sin(dot(xz, vec2(0.8, 0.6)) * 5.0 + n3 * 5.0) * 0.5 + 0.5;
+        col = mix(col, sand * (0.94 + 0.08 * rip), sm);
+        col = mix(col, wet, 1.0 - smoothstep(0.4, 1.4, h));
+        // rock face on steep slopes, with horizontal strata
+        float rk = 1.0 - smoothstep(0.62, 0.8, ny + (n2 - 0.5) * 0.08);
+        float strata = 0.85 + 0.15 * sin(h * 3.1 + n3 * 2.0);
+        col = mix(col, mix(rock2, rock, n2) * strata, rk);
+        // micro detail (breaks up big flat areas)
+        col *= 0.9 + 0.12 * n2 + 0.08 * n3 + 0.05 * n4;
+        col = mix(col, col * vec3(0.62, 0.66, 0.72), uWet * 0.5);
         // animated foam line where the island meets the sea
-        float wave = 0.12 * sin(uTime * 1.3 + xz.x * 0.07 + xz.y * 0.05);
-        float foam = 1.0 - smoothstep(0.0, 0.22, abs(h - 0.12 - wave));
-        foam *= 0.55 + 0.45 * tn2(xz * 1.6 + uTime * 0.6);
-        col = mix(col, vec3(1.0, 0.97, 0.92), clamp(foam, 0.0, 1.0) * 0.85);
+        if (h < 0.7) {
+          float wave = 0.12 * sin(uTime * 1.3 + xz.x * 0.07 + xz.y * 0.05) + 0.25 * fract(uTime * 0.12 + tn2(xz * 0.05) * 0.5) - 0.1;
+          float foam = 1.0 - smoothstep(0.0, 0.22, abs(h - 0.12 - wave));
+          foam *= 0.55 + 0.45 * tn2(xz * 1.6 + uTime * 0.6);
+          col = mix(col, vec3(1.0, 0.97, 0.92), clamp(foam, 0.0, 1.0) * 0.85);
+        }
         vec4 diffuseColor = vec4(col, opacity);`);
   };
   return m;
@@ -246,6 +270,9 @@ function waterMaterial() {
 }
 
 let waterMat: THREE.ShaderMaterial | null = null;
+export function setWaterLook(sky: string, haze: string) {
+  if (!waterMat) return; waterMat.uniforms.uSky.value.set(sky); waterMat.uniforms.uHaze.value.set(haze); waterMat.uniforms.uSun.value.copy(SUN_LIGHT_DIR);
+}
 
 export function buildTerrain(scene: THREE.Scene) {
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
@@ -253,7 +280,7 @@ export function buildTerrain(scene: THREE.Scene) {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, terrainMaterial());
+  const mesh = new THREE.Mesh(geo, terrainMaterial()); mesh.name = 'terrain';
   mesh.receiveShadow = true;
   scene.add(mesh);
 
@@ -269,6 +296,7 @@ export function buildTerrain(scene: THREE.Scene) {
   scene.add(ring);
 
   buildProps(scene);
+  world = new World(scene, obstacles);
 }
 
 function rockMaterial(color: string) {
@@ -284,7 +312,7 @@ function rockMaterial(color: string) {
         vec3 wn = normalize(cross(dFdx(vWP2), dFdy(vWP2)));
         vec3 c = diffuse;
         c *= 1.0 + 0.18 * max(dot(wn, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-        c = mix(c, vec3(0.88, 0.70, 0.50), smoothstep(0.55, 0.85, wn.y + (tn2(vWP2.xz * 2.0) - 0.5) * 0.2) * 0.7);
+        c = mix(c, vec3(0.74, 0.66, 0.5), smoothstep(0.55, 0.85, wn.y + (tn2(vWP2.xz * 2.0) - 0.5) * 0.2) * 0.45);
         c *= mix(0.55, 1.0, smoothstep(-0.9, 0.3, vLY));
         vec4 diffuseColor = vec4(c, opacity);`);
   };
@@ -295,8 +323,8 @@ function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; 
 
 function buildProps(scene: THREE.Scene) {
   const r = rng(1234);
-  const rockMat = rockMaterial('#b25d3c');
-  const rockMat2 = rockMaterial('#cf8152');
+  const rockMat = rockMaterial('#8a857c');
+  const rockMat2 = rockMaterial('#a39b8c');
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
   const tooClose = (x: number, z: number, d: number) =>
     POINTS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + d) || BASES.some((b) => Math.hypot(b.x - x, b.z - z) < 18 + d);
@@ -328,33 +356,9 @@ function buildProps(scene: THREE.Scene) {
     bushSpots.push({ x, z, s, ry });
   }
 
-  // cover walls around capture points (concrete barriers)
-  const wallMat = new THREE.MeshLambertMaterial({ color: '#d9cdb4', flatShading: true });
-  // yellow/black hazard band (procedural diagonal stripes)
-  const stripe = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  stripe.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;')
-      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'float st = step(0.5, fract((vLP.x + vLP.y + vLP.z * 0.3) * 2.2)); vec4 diffuseColor = vec4(mix(vec3(0.95, 0.72, 0.12), vec3(0.12, 0.11, 0.12), st), opacity);');
-  };
-  const wallG = new THREE.BoxGeometry(3.2, 1.3, 0.8), bandG = new THREE.BoxGeometry(3.22, 0.22, 0.82);
-  const bagG = new THREE.CapsuleGeometry(0.17, 0.42, 2, 6).rotateZ(Math.PI / 2), bagMat = new THREE.MeshLambertMaterial({ color: '#b39b74', flatShading: true });
-  const bagParts: THREE.BufferGeometry[] = [];
-  for (const e of [-1, 1]) for (const zz of [-0.6, 0.6]) {
-    bagParts.push(bagG.clone().translate(e * 1.15, 0.17, zz), bagG.clone().translate(e * 0.62, 0.17, zz * 1.02));
-    bagParts.push(bagG.clone().rotateY(0.2 * e).translate(e * 0.9, 0.46, zz * 1.01));
-  }
-  const bagsG = mergeGeometries(bagParts)!;
-  const crateG = new THREE.BoxGeometry(0.7, 0.7, 0.7), crateMat = new THREE.MeshLambertMaterial({ color: '#7a6a52', flatShading: true });
   const wall = (x: number, z: number, a: number) => {
     const h = height(x, z);
-    const g = new THREE.Group();
-    const w = new THREE.Mesh(wallG, wallMat);
-    w.position.y = 0.65; w.castShadow = true; w.receiveShadow = true; g.add(w);
-    const s = new THREE.Mesh(bandG, stripe); s.position.y = 1.0; g.add(s);
-    // sandbags stacked against the wall ends + a supply crate (decoration only, inside the cover footprint)
-    const bags = new THREE.Mesh(bagsG, bagMat); bags.castShadow = true; g.add(bags);
-    if ((Math.round(x * 7 + z * 3) & 1) === 0) { const c = new THREE.Mesh(crateG, crateMat); c.position.set(0.7, 0.35, -0.72); c.rotation.y = 0.3; c.castShadow = true; g.add(c); }
+    const g = coverVisual(themeAt(x, z));
     g.position.set(x, h, z); g.rotation.y = a + Math.PI / 2;
     scene.add(g);
     const ux = Math.cos(a + Math.PI / 2), uz = -Math.sin(a + Math.PI / 2);

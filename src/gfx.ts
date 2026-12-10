@@ -21,11 +21,12 @@ export function buildSky() {
     uniforms: {
       uTime: shared.uTime, uLow: shared.uLow,
       top: { value: new THREE.Color('#1c2152') }, mid: { value: new THREE.Color('#7a4f8c') }, low: { value: new THREE.Color('#e9827a') }, haze: { value: HAZE.clone() },
-      sun: { value: SUN_SKY_DIR },
+      sun: { value: SUN_SKY_DIR }, cloudA: { value: new THREE.Color(0.42, 0.36, 0.46) }, cloudB: { value: new THREE.Color(1.0, 0.66, 0.42) },
+      uStars: { value: 1 }, uCloud: { value: 1 }, uFlash: { value: 0 }, sunCol: { value: new THREE.Color(1.0, 0.55, 0.28) }, uSunDisc: { value: 1 },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
     fragmentShader: `
-      uniform vec3 top, mid, low, haze, sun; uniform float uTime, uLow; varying vec3 vP;
+      uniform vec3 top, mid, low, haze, sun, cloudA, cloudB, sunCol; uniform float uTime, uLow, uStars, uCloud, uFlash, uSunDisc; varying vec3 vP;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
@@ -42,7 +43,7 @@ export function buildSky() {
         if (h > 0.35) {
           vec2 sp = d.xz / (d.y + 1.0) * 220.0;
           float st = step(0.996, h21(floor(sp))) * smoothstep(0.35, 0.8, h) * (0.6 + 0.4 * sin(uTime * 2.0 + h21(floor(sp)) * 40.0));
-          c += vec3(st) * 0.9;
+          c += vec3(st) * 0.9 * uStars;
         }
         // cloud bands: three slow layers of stretched noise
         vec2 q = d.xz / max(d.y + 0.12, 0.05);
@@ -52,12 +53,13 @@ export function buildSky() {
           cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
           cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
           cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
+          cl = clamp(cl * uCloud + (uCloud - 1.0) * 0.35 * smoothstep(0.02, 0.2, h), 0.0, 1.0);
         }
-        vec3 cloudCol = mix(vec3(0.55, 0.32, 0.5), vec3(1.0, 0.62, 0.42), pow(sd, 3.0) * 0.8 + 0.2);
-        c = mix(c, cloudCol, clamp(cl, 0.0, 0.85));
+        vec3 cloudCol = mix(cloudA, cloudB, pow(sd, 3.0) * 0.8 + 0.2) + vec3(0.9, 0.95, 1.1) * uFlash;
+        c = mix(c, cloudCol, clamp(cl, 0.0, 0.92)) + vec3(0.25, 0.28, 0.35) * uFlash;
         // sun disc + glow (HDR so it blooms)
-        c += vec3(1.0, 0.55, 0.28) * pow(sd, 6.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(sd, 60.0) * 0.8;
-        c += vec3(4.0, 3.0, 1.9) * smoothstep(0.9993, 0.9997, sd);
+        c += (sunCol * pow(sd, 6.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(sd, 60.0) * 0.8) * uSunDisc;
+        c += vec3(4.0, 3.0, 1.9) * smoothstep(0.9993, 0.9997, sd) * uSunDisc;
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -79,7 +81,7 @@ export function buildLights(scene: THREE.Scene, q: Quality) {
   sun.castShadow = true;
   scene.add(sun); scene.add(sun.target);
   setShadowQuality(sun, q);
-  return { hemi, sun };
+  return { hemi, sun, fill };
 }
 
 export function setShadowQuality(sun: THREE.DirectionalLight, q: Quality) {
@@ -105,10 +107,10 @@ export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   // Tone mapping + sRGB output + grade + edge chromatic aberration + film grain in ONE pass (replaces OutputPass).
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm; varying vec2 vUv;
     vec3 aces(vec3 x){ x *= uExposure; const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
     float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main(){
@@ -122,7 +124,7 @@ const GradeShader = {
       c = mix(c, vec3(l) * vec3(1.06, 1.0, 0.92), mag * 0.45);
       c = mix(vec3(l), c, 1.05);
       // split tone: gold highlights, cool blue shadows
-      c += vec3(0.05, 0.025, -0.03) * smoothstep(0.45, 0.95, l) + vec3(-0.025, 0.0, 0.035) * (1.0 - smoothstep(0.03, 0.35, l));
+      c += vec3(0.05, 0.025, -0.03) * uWarm * smoothstep(0.45, 0.95, l) + vec3(-0.025, 0.0, 0.035) * (1.0 - smoothstep(0.03, 0.35, l));
       c *= 1.0 - uVig * smoothstep(0.25, 0.85, r2 * 2.2);
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
       c += (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.035 * uGrain;

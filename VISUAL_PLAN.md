@@ -50,7 +50,7 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Gradering i samma pass som tonmappningen: magenta dras ur mellantonerna, gulddragna högdagrar, blå skuggor, mycket svag kromatisk aberration i kanterna och filmkorn. Ljus: varmare sol (#ffc27a), hemisfär-mark brun i stället för lila.
 - Kamera: riktig over-the-shoulder (1.0 m höger, 2.7 m bakom, sikte = tät zoom 1.45 m), kamerakollision mot terräng och hinder via rayHitWorld.
 - Lagkamrater nära kameran: dither-fade (screen door) i robotshadern, glöddelar släcks helt medan de tonas, helt dolda under 1.5 m.
-- Beslut: spelaren valde tidigare "alltid förstaperson". Därför är förstaperson standard och V växlar till den nya axelkameran (beslutskort skickat till användaren).
+- Beslut (användaren, beslutskort): **bara förstaperson** till fots. V-växlingen och axelkameran används inte; fordon behåller jaktkameran. Axelkamerakoden (med kollision) finns kvar men är avstängd.
 
 ## Fas 3 – Vapen: design och känsla
 - guns.ts omskriven: 7 primärvapen + raketgevär + arc-granat, 30–60 delar var (kylfenor, mynningsbromsar, rails med tänder, ventilationsslitsar, skruvar, kablar, greppskal, magasin/celler). All statisk geometri per vapen = EN PBR-mesh (MeshStandardMaterial; färg + metalness/roughness i vertexattribut, borstad struktur i shadern), lagfärg som accentpaneler, pulserande energiceller. Miljöljus: liten PMREM av solnedgångshimmel (gfx.buildEnv).
@@ -73,3 +73,15 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Spelarens robot: guldaccent på axelplåtar/kam/emblem, extra antenn och mantel.
 - LOD (> 60 m) byggs nu från samma delar som rena lådor utan småsaker.
 - tools/robots.cjs tar uppställning nära, på 30 m och skadad.
+
+## Fas 5 – Ön och världen
+- Terräng: 300×300 segment (4× fler trianglar än förut, ~1.1 m mellan hörn överallt, alltså även vid punkterna), mjuk skuggning i stället för platta trianglar, mjukare kullar (4 oktaver, mjukade mesa-kanter).
+- Terrängshader: sand med vindrippel vid kusten, torr jord med sprickor (voronoi, bara i oregelbundna fläckar och inom 70 m så det aldrig ser ut som kakel), oliv/gul gräsmark, grå sten med skikt i branta sluttningar, mikrodetalj. Ingen rosa ton. Skummet vid stranden rör sig.
+- Vegetation: ~6000 böjda grästuvor med vind (tunnas ut efter 55–72 m), 3 busktyper, 4 trädtyper + torra palmer vid stranden. Gamla glesa spikar och färgade skrotprickar borttagna. All dekor delad i 85 m-rutor så kamera och skuggkamera kan sålla bort hela rutor.
+- Däckspår: mjuka spårmärken läggs där fordon faktiskt kör (var 0.8 m per sida) och tonas bort på 25 s (900 i pool).
+- Temapunkter (src/world.ts): A radarstation med roterande parabol, B hamn (kaj, containrar, kran med krok), C borg med fyra torn och flaggor, D kraschat landstigningsfartyg som ryker, E raffinaderi med tankar och fackla. Skyddsmurarna har punktens stil (betongbarriär, containrar, stenmur, skrovplåt, rörställ) men exakt samma kollisionsyta som förut. Landmärkenas hinder är punktsymmetriska så inget lag får bättre skydd. Nav-fältet byggs efter världen, så botarna går runt allt.
+- Förstörbart (poolat, speglat): lådor, oljefat (exploderar och kan kedja), staket och glasrutor. Går sönder av skott, explosioner och fordon; kommer tillbaka efter 45 s när spelaren inte står nära.
+- Liv: fågelflockar, två dammvirvlar, rökpelare från strider vid horisonten, fyr med svepande ljuskägla, vågor.
+- Kartvarianter (src/variants.ts), slumpas varje strid, ?map=sunset|fog|storm för test: **Sunset** (varm guldsol, blå skuggor), **Morning Mist** (blek sol, tät dimma 6–150 m, svalare färger), **Storm Night** (mörkt, regn runt kameran, blixtar med åska, våt mörk mark). Bara ljus/himmel/väder ändras; karta och balans är desamma.
+- Mätningar: sim 300 s → 217 kills (före 207), liknande biljettkurva; weapons.cjs oförändrat. Rendering i SwiftShader (CPU, 0.6 upplösning, mätt med tools-profil): 234 ms före fas 5 → ~310 ms efter. Ökningen är främst terrängens pixelshader och skuggpasset; på en riktig GPU är detta litet, och dynamisk upplösning fångar resten. Avvikelse noterad.
+- Verktyg: tools/points.cjs (en bild per punkt + mark), tools/variants.cjs (samma vyer i alla tre varianter).

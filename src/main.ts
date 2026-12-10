@@ -4,10 +4,11 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, POINTS, BASES, height } from './terrain';
+import { buildTerrain, POINTS, BASES, height, world } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
 import { GunPreview } from './preview';
 import { buildNav } from './nav';
+import { applyVariant, pickVariant, updateVariant, refreshPostLook, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx } from './audio';
@@ -48,7 +49,7 @@ async function boot() {
   scene.environment = buildEnv(renderer); (scene as any).environmentIntensity = 0.8;
   const sky = buildSky();
   scene.add(sky);
-  const { sun } = buildLights(scene, quality);
+  const { sun, hemi, fill } = buildLights(scene, quality);
 
   buildTerrain(scene);
   buildNav();
@@ -111,6 +112,7 @@ async function boot() {
       overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.g === save.gad));
     }));
   };
+  let post: Post | null = null;
   let state: 'start' | 'play' | 'paused' | 'dead' | 'over' = 'start';
   const newGame = () => {
     // clear previous robots/fx
@@ -120,6 +122,7 @@ async function boot() {
       camera.remove(game.viewGun);
       game.dispose();
     }
+    applyVariant(pickVariant(), { renderer, scene, sky, sun, hemi, fill, post: () => post });
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
@@ -128,11 +131,11 @@ async function boot() {
   };
   newGame();
   (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height;
+  (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
 
   const applySound = () => setMuted(!save.sound || Platform.muted);
   Platform.onMuteChange(applySound); applySound();
 
-  let post: Post | null = null;
   const applyQuality = () => {
     setShadowQuality(sun, quality);
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -147,7 +150,7 @@ async function boot() {
     post?.setSize(w, h);
     document.documentElement.style.setProperty('--u', Math.min(w / 1280, h / 720) + '');
   };
-  addEventListener('resize', resize); applyQuality(); resize();
+  addEventListener('resize', resize); applyQuality(); resize(); refreshPostLook(post!);
 
   // ---------- overlays ----------
   const rankBlock = () => {
@@ -325,6 +328,8 @@ async function boot() {
     prevNow = now;
     game.fx.setViewport(renderer.domElement.height, camera.fov);
     shared.uTime.value += dt;
+    world.update(dt, game.fx, camera.position, shared.uTime.value);
+    updateVariant(dt);
     followSun(sun, game.player.alive ? game.player.pos : camera.position);
     // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER } from './terrain';
+import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world } from './terrain';
 import { animateGun } from './guns';
 import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, RobotModel, TEAM_COLORS } from './robot';
 import { buildGun } from './guns';
@@ -403,8 +403,13 @@ export class Game {
       const d = camDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
       const wt = rayHitWorld(o, d, w.range);
       const hit = this.rayTargets(o, d, w.range, 0);
+      const prop = world ? world.rayHit(o, d, Math.min(wt, w.range)) : null;
       let end: THREE.Vector3;
-      if (hit.veh && hit.t < wt) {
+      if (prop && prop.item && prop.t < hit.t) { // breakable crate / barrel / fence / glass in the way
+        end = o.clone().addScaledVector(d, prop.t);
+        const b = world.breakItem(prop.item, this.fx); if (b) this.queueBoom(b, u);
+        this.fx.impact(end, 'metal');
+      } else if (hit.veh && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
         this.damageVehicle(hit.veh, w.dmg, u, false);
         this.fx.impact(end, 'metal'); sfx.clang(0);
@@ -452,8 +457,12 @@ export class Game {
     this.rockets.push({ m, v: dir.clone().multiplyScalar(gad.speed), team: u.team, owner: u, t: 4, gad });
   }
 
+  /** oil barrels go off a moment after they are broken (chains through other barrels) */
+  booms: { p: THREE.Vector3; owner: Unit; t: number }[] = [];
+  queueBoom(p: THREE.Vector3, owner: Unit) { this.booms.push({ p, owner, t: 0.18 + Math.random() * 0.12 }); }
   explode(p: THREE.Vector3, owner: Unit, gad: Gadget = GADGETS[0]) {
     const R = gad.radius;
+    if (world) for (const it of world.inRadius(p, R * 0.8)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, owner); }
     this.fx.explosion(p, gad.id === 'shell' ? 5 : 4, gad.id === 'grenade' ? 'grenade' : gad.id === 'shell' ? 'shell' : 'rocket');
     sfx.boom(this.player.pos.distanceTo(p));
     for (const u of this.units) {
@@ -937,6 +946,7 @@ export class Game {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
     if (this.over) { this.fx.update(dt); return; }
     this.time += dt;
+    for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, GADGETS[0]); } }
     for (const u of this.units) {
       if (!u.alive) {
         if (!u.isPlayer || this.autopilot) { u.respawnT -= dt; if (u.respawnT <= 0 && (!u.squad || this.player.alive)) this.spawn(u); }
@@ -984,6 +994,8 @@ export class Game {
         v.speed *= Math.pow(0.2, dt); if (Math.abs(v.speed) > 0.1) driveVehicle(v, 0, 0, dt);
         if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 75) { this.scene.remove(v.root); this.resetVehicle(v); } }
       }
+      // vehicles flatten crates, fences and glass they drive into (barrels go off)
+      if (Math.abs(v.speed) > 2) for (const it of world.inRadius(v.pos, v.spec.half[0] + 0.3)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, v.driver ?? this.player); }
       // damaged vehicles smoke
       v.smokeT -= dt;
       if (v.smokeT <= 0) {
