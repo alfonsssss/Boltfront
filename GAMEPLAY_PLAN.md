@@ -14,3 +14,12 @@ Mål: mer kaos, snabbare tempo, tydliga mål och wow-ögonblick (Ravenfield-kän
 - **Final Battle** vid 4:00 eller när ett lag har < 25 tickets: alla botar till punkt C (eller den omstridda punkt som ligger närmast mitten), dubbel bleed, halverad respawn, musiken på max, röd himmel, banner. Tidsgräns 6:00 (Lång: 9:00 / 12:00), då vinner laget med flest tickets.
 - Inställningar: Match length Short (standard) / Long. Tickets 150/230/350. Robotar 8/16/22/30. Gamla sparfiler flyttas till de nya standardvärdena en gång.
 - **Resultat**: tools/matches.cjs, 6 matcher: snitt 5:12 (4:11–6:00), jämnt (3–3 i vinster). tools/p1.cjs: 65–70 % av botarna inom 40 m från fronterna (snitt 50–70 s), spawn vid squad-kamrat och flagga fungerar, Final Battle startar.
+
+## Fas 2 – Klasser och upplåsningar (klar)
+- `src/kits.ts`: fyra klasser. Assault jetpack (vy 15 + 0,75 s dragkraft ≈ 8 m upp, ~10 m framåt, 8 s), Engineer (håll F = reparera 25 hp/s med svetsgnistor, X = mina, max 3, 10 s, lampa i lagfärg), Recon (drönare cirklar siktpunkten 8 s, markerar fiender inom 35 m i hela laget: röd siluett genom väggar + minikarta, 20 s), Heavy (sköld 5 s / 400 skada, stoppar kulor framifrån men inte explosioner, spricker visuellt, 15 s; 125 HP, 10 % långsammare).
+- Tangent X (touch: egen knapp) + mätare nere till höger. F: kort tryck = fordon, håll = reparera.
+- Botar: klasser fördelas jämnt (id % 4) och använder förmågor via en gemensam "think" var 0,25 s (Assault hoppar mot omstridd punkt, Recon skickar drönare mot mål/front, Heavy skölden när den blir beskjuten, Engineer lägger minor på väg mot fronten och svetsar skadade fordon inom 40 m).
+- `src/progress.ts`: 30 ranker. rankXp(i) = (767i + 433i²) avrundat till 50 → rank 2 = 1 200 XP (en match), rank 5 ≈ 10 000 XP (~5 matcher). Upplåsningar enligt schemat; övriga ranker ger skins (21 st, Solid Gold på rank 30).
+- Beslut: befintliga spelare behåller vapnen de hade valt (save.owned = [prim, gad] vid migrering). XP-värden behölls (gamla sparfiler får alltså direkt sina ranker i nya skalan).
+- Låsta kort visar hänglås + "Rank X", går inte att välja (skakar + nekarljud). Garage-flik SKINS med färgprover; garage-roboten är 3D-förhandsvisningen. "Nästa upplåsning" i huvudmenyn och på segerskärmen, upplåsningar listas i PROMOTED-bannern och på segerskärmen.
+- Test: `node tools/p2.cjs` (lås, spara/ladda, migrering, varje förmåga för spelare, bot-användning per klass och botsvetsning). Alla OK.

@@ -356,3 +356,36 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .battle-over .minfo,.in-menu .minfo{opacity:0}
 
 .dbtns{margin:.2em 0 .6em}
+/* phase 2: class ability meter */
+.abil{position:absolute;right:max(1.2em,env(safe-area-inset-right));bottom:calc(7.6em + var(--safe-area-inset-bottom,0px));display:flex;align-items:center;gap:.45em;font-weight:800;font-size:max(.78em,11px);text-shadow:0 1px 2px rgba(0,0,0,.8);pointer-events:none}
+.abil .ab{width:5.5em;height:.45em;background:rgba(24,20,28,.6);border-radius:1em;overflow:hidden}
+.abil .ab i{display:block;height:100%;background:#9aa;border-radius:1em}
+.abil.ready .ab i{background:#ffcf6a}
+.abil.ready .an{color:#ffcf6a}
+.abil kbd{font-size:.85em;padding:0 .35em;border:1px solid rgba(255,255,255,.6);border-radius:.25em}
+.is-touch .abil kbd{display:none}
+.tb.abil{right:calc(212px + var(--safe-area-inset-right,0px));bottom:calc(92px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;border-color:#ffcf6a;color:#ffcf6a}
+.is-touch .abil{bottom:auto;top:calc(58px + 4.2em + var(--safe-area-inset-top,0px))}
+/* ---- classes, locks, skins, next unlock (gameplay fas 2) ---- */
+.wpn{position:relative}
+.wpn.kit em{display:block;font-style:normal;font-size:.72em;letter-spacing:.08em;color:#9ff9ff;margin-top:.1em}
+.wpn.locked{opacity:.55;filter:saturate(.3)}
+.wpn.locked.sel{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.07)}
+.wpn .lock{position:absolute;top:.35em;right:.35em;display:flex;align-items:center;gap:.25em;font-size:.72em;font-weight:700;letter-spacing:.04em;background:rgba(10,12,16,.82);color:#ffcf6a;padding:.15em .4em;border-radius:.3em}
+.wpn .lock svg{width:1em;height:1em;margin:0;display:inline}
+.wpn.shake{animation:wshake .32s}
+@keyframes wshake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+.ltabs{display:flex;gap:.4em;margin-bottom:.4em}
+.ltabs button{flex:1;padding:.4em;font-size:.78em;font-weight:700;letter-spacing:.1em;color:#fff;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.14);border-radius:.4em}
+.ltabs button.sel{border-color:#19c9d6;background:rgba(25,201,214,.18)}
+.load .row.skins{grid-template-columns:repeat(4,minmax(0,1fr));max-height:22em;overflow:auto}
+.wpn.skn{display:flex;flex-direction:column;align-items:flex-start;gap:.3em}
+.sw{display:block;width:100%;height:2.2em;border-radius:.3em;border:1px solid rgba(255,255,255,.25)}
+.nxt{display:flex;align-items:center;gap:.6em;margin-top:.55em;padding:.45em .6em;background:rgba(255,207,106,.1);border:1px solid rgba(255,207,106,.35);border-radius:.45em;text-align:left}
+.nxt canvas{width:5.5em;height:2.75em}
+.nxt .sw{width:2.8em;height:2.8em;flex:none}
+.nxt span{display:block;font-size:.68em;letter-spacing:.1em;color:#ffcf6a;font-weight:700}
+.nxt b{display:block;font-size:.95em}
+.nxt em{display:block;font-style:normal;font-size:.75em;opacity:.75}
+.unl{margin-top:.3em;font-size:.85em;color:#ffcf6a;letter-spacing:.04em}
+.unl b{color:#fff}

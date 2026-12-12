@@ -12,12 +12,14 @@ import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
-import { TEAM_COLORS } from './robot';
+import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
+import { KITS } from './kits';
+import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
-  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
+  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
   try { const s = Platform.getItem(SAVE_KEY); if (s) return { ...d, ...JSON.parse(s) }; } catch {}
   return d;
 }
@@ -30,6 +32,10 @@ async function boot() {
   save = loadSave();
   if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
+  if (!Array.isArray(save.owned)) { save.owned = [save.prim, save.gad]; persist(); } // unlock system: old saves keep the weapons they had picked
+  const unl = (id: string) => isUnlocked(id, save.xp, save.owned);
+  if (!unl(save.kit)) save.kit = 'assault'; if (!unl(save.skin)) save.skin = 'standard';
+  setPlayerSkin(save.skin);
   const touch = Platform.device !== 'desktop';
   document.body.classList.toggle('is-touch', touch);
 
@@ -68,6 +74,7 @@ async function boot() {
     if (!game) return;
     game.playerPrim = PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0];
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
+    game.playerKit = save.kit as any;
   };
   const SETS: { key: keyof BattleOpts; label: string; vals: { v: any; t: string }[] }[] = [
     { key: 'teamSize', label: 'Robots per team', vals: [{ v: 8, t: '8' }, { v: 16, t: '16' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
@@ -110,20 +117,44 @@ async function boot() {
   const st = (w: Weapon) => ({ dmg: w.dmg * w.pellets, rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
   const mx = { dmg: 0, rate: 0, range: 0, ctl: 0 }; for (const w of PRIMARIES) { const s = st(w); for (const k of Object.keys(mx) as (keyof typeof mx)[]) mx[k] = Math.max(mx[k], s[k]); }
   const statBars = (w: Weapon) => { const s = st(w); return `<div class="stats">${([['dmg', 'DAMAGE'], ['rate', 'FIRE RATE'], ['range', 'RANGE'], ['ctl', 'CONTROL']] as const).map(([k, l]) => `<div><span>${l}</span><i><em style="width:${Math.round((s[k] / mx[k]) * 100)}%"></em></i></div>`).join('')}</div>`; };
-  const loadoutHtml = () => `<div class="load">
+  const lockTag = (id: string) => unl(id) ? '' : `<div class="lock"><svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor"/></svg>Rank ${unlockOf(id)!.rank + 1}</div>`;
+  const lk = (id: string) => (unl(id) ? '' : 'locked');
+  let loadTab: 'gear' | 'skins' = 'gear';
+  const skinsHtml = () => `<div class="row skins">${Object.keys(SKINS).map((id) => `<button class="wpn skn ${id === save.skin ? 'sel' : ''} ${lk(id)}" data-s="${id}"><i class="sw" style="background:linear-gradient(135deg,${SKINS[id].swatch[0]} 50%,${SKINS[id].swatch[1]} 50%)"></i><b>${SKIN_NAMES[id]}</b>${lockTag(id)}</button>`).join('')}</div>`;
+  const loadoutHtml = (tabs = false) => `<div class="load">
+      ${tabs ? `<div class="ltabs"><button data-tab="gear" class="${loadTab === 'gear' ? 'sel' : ''}">LOADOUT</button><button data-tab="skins" class="${loadTab === 'skins' ? 'sel' : ''}">SKINS</button></div>` : ''}
+      ${tabs && loadTab === 'skins' ? skinsHtml() : `<div class="lt">CLASS</div>
+      <div class="row kits">${KITS.map((k) => `<button class="wpn kit ${k.id === save.kit ? 'sel' : ''} ${lk(k.id)}" data-k="${k.id}"><b>${k.name}</b><em>${k.abil}</em><span>${k.desc}</span>${lockTag(k.id)}</button>`).join('')}</div>
       <div class="lt">PRIMARY WEAPON</div>
-      <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''}" data-p="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}</button>`).join('')}</div>
+      <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''} ${lk(w.id)}" data-p="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}${lockTag(w.id)}</button>`).join('')}</div>
       <div class="lt">GADGET</div>
-      <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''}" data-g="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span></button>`).join('')}</div>
+      <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''} ${lk(w.id)}" data-g="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${lockTag(w.id)}</button>`).join('')}</div>`}
     </div>`;
+  /** pick an item; returns false (and does nothing) when it is still locked */
+  const pick = (kind: 'p' | 'g' | 'k' | 's', id: string) => {
+    if (!unl(id)) return false;
+    if (kind === 'p') save.prim = id; else if (kind === 'g') save.gad = id; else if (kind === 'k') save.kit = id;
+    else { save.skin = id; setPlayerSkin(id); garage?.clear(); }
+    persist(); applyLoadout(); return true;
+  };
+  (window as any).__pick = pick; (window as any).__save = () => save;
   const bindLoadout = () => {
+    overlay.querySelectorAll<HTMLElement>('.ltabs button').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click(); loadTab = b.dataset.tab as any;
+      const l = overlay.querySelector('.load')!; l.outerHTML = loadoutHtml(true); bindLoadout();
+    }));
     overlay.querySelectorAll<HTMLElement>('.wpn').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click();
-      if (b.dataset.p) save.prim = b.dataset.p; if (b.dataset.g) save.gad = b.dataset.g;
-      persist(); applyLoadout();
-      overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.g === save.gad));
+      e.stopPropagation();
+      const kind = b.dataset.p ? 'p' : b.dataset.g ? 'g' : b.dataset.k ? 'k' : 's';
+      const id = b.dataset.p ?? b.dataset.g ?? b.dataset.k ?? b.dataset.s!;
+      if (!pick(kind, id)) { sfx.deny(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
+      sfx.click();
+      overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.g === save.gad || x.dataset.k === save.kit || x.dataset.s === save.skin));
     }));
   };
+  const nextHtml = (xp: number) => { const n = nextUnlock(xp); if (!n) return '<div class="nxt">Everything unlocked</div>';
+    const sw = n.u.kind === 'skin' ? `<i class="sw" style="background:linear-gradient(135deg,${SKINS[n.u.id].swatch[0]} 50%,${SKINS[n.u.id].swatch[1]} 50%)"></i>` : n.u.kind === 'kit' ? '' : `<canvas data-gun="${n.u.id}"></canvas>`;
+    return `<div class="nxt">${sw}<div><span>NEXT UNLOCK · RANK ${n.u.rank + 1}</span><b>${n.u.name}</b><em>${n.left} XP left</em></div></div>`; };
   let post: Post | null = null;
   let state: 'start' | 'play' | 'paused' | 'dead' | 'over' = 'start';
   const newGame = () => {
@@ -169,7 +200,7 @@ async function boot() {
   const rankBlock = () => {
     const ri = rankOf(save.xp), next = ri < RANKS.length - 1 ? rankXp(ri + 1) : rankXp(ri), prev = rankXp(ri);
     const pct = ri < RANKS.length - 1 ? ((save.xp - prev) / (next - prev)) * 100 : 100;
-    return `<div class="rank"><div class="rn"><span>RANK ${ri + 1}</span> ${RANKS[ri]}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="rx">${save.xp} / ${next} XP</div></div>`;
+    return `<div class="rank"><div class="rn"><span>RANK ${ri + 1}</span> ${RANKS[ri]}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="rx">${save.xp} / ${next} XP</div></div>${nextHtml(save.xp)}`;
   };
   const show = (html: string) => { overlay.innerHTML = html; overlay.classList.add('show'); };
   const hide = () => { overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
@@ -190,7 +221,7 @@ async function boot() {
         <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR ROBOT · TIDE CORPS</div></div>
         ${rankBlock()}
       </div>
-      <div class="ocol">${loadoutHtml()}${settingsHtml()}</div>
+      <div class="ocol">${loadoutHtml(true)}${settingsHtml()}</div>
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
     bindLoadout(); bindSettings(); bindGfx();
@@ -268,6 +299,7 @@ async function boot() {
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
     persist();
     const after = rankOf(save.xp);
+    const newUn: string[] = []; for (let r = before + 1; r <= after; r++) newUn.push(...unlocksAt(r).map((u) => u.name));
     if (winner === 0) Platform.happytime();
     document.exitPointerLock?.();
     const pct = (x: number, ri: number) => ri < RANKS.length - 1 ? ((x - rankXp(ri)) / (rankXp(ri + 1) - rankXp(ri))) * 100 : 100;
@@ -289,8 +321,9 @@ async function boot() {
             <div><b data-n="${s.caps}">0</b><span>Captures</span></div><div><b data-n="${acc}" data-s="%">0%</b><span>Accuracy</span></div>
           </div>
           <div class="rew">${rows.map(([l, n, v]) => `<div><span>${l} <i>${n} × ${v}</i></span><b>+${n * v}</b></div>`).join('')}<div><span>${winner === 0 ? 'Victory bonus' : 'Battle bonus'}</span><b>+${winner === 0 ? 1500 : 500}</b></div>${s.best >= 3 ? `<div class="bst"><span>Best streak</span><b>${s.best}</b></div>` : ''}</div>
-          <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>
+          <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>${newUn.length ? `<div class="unl">UNLOCKED: <b>${newUn.join(' · ')}</b></div>` : ''}
           <div class="rank"><div class="rn"><span>RANK ${after + 1}</span> ${RANKS[after]}</div><div class="bar"><i class="xpfill" style="width:${startPct}%"></i></div><div class="rx">${save.xp} / ${after < RANKS.length - 1 ? rankXp(after + 1) : rankXp(after)} XP</div></div>
+          ${nextHtml(save.xp)}
         </div>
       </div>
       <button class="big go">NEXT BATTLE</button>

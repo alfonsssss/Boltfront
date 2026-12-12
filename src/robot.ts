@@ -21,6 +21,39 @@ const PALS: Pal[] = [
 ];
 const GOLD = '#e3b23c';
 
+// Player skins: palette overrides (Tide side) + a paint pattern on the main armour (1 camo, 2 digital, 3 tiger stripes, 4 carbon weave, 5 hazard stripes)
+interface Skin { base?: [string, number, number]; steel?: [string, number, number]; joint?: [string, number, number]; team?: string; glow?: string; pat?: number; patCol?: string; swatch: string[] }
+export const SKINS: Record<string, Skin> = {
+  standard: { swatch: ['#dcd6c8', '#16b8c6'] },
+  desert: { base: ['#c9a66e', 0.1, 0.7], pat: 1, patCol: '#8a6a3c', swatch: ['#c9a66e', '#8a6a3c'] },
+  arctic: { base: ['#e8ecef', 0.1, 0.6], pat: 2, patCol: '#9aa8b4', swatch: ['#e8ecef', '#9aa8b4'] },
+  night: { base: ['#24262b', 0.4, 0.55], steel: ['#3a3f46', 0.8, 0.4], glow: '#ff4a3a', team: '#b8282a', swatch: ['#24262b', '#ff4a3a'] },
+  jungle: { base: ['#5f7044', 0.1, 0.7], pat: 1, patCol: '#2f3b24', swatch: ['#5f7044', '#2f3b24'] },
+  crimson: { base: ['#9c2a24', 0.25, 0.5], pat: 3, patCol: '#1c1414', glow: '#ffb06a', swatch: ['#9c2a24', '#1c1414'] },
+  gunmetal: { base: ['#4a5058', 0.75, 0.35], steel: ['#2a2e34', 0.85, 0.3], swatch: ['#4a5058', '#2a2e34'] },
+  urban: { base: ['#8d9197', 0.15, 0.6], pat: 2, patCol: '#3e4248', swatch: ['#8d9197', '#3e4248'] },
+  hazard: { base: ['#e8b822', 0.2, 0.5], pat: 5, patCol: '#18181a', team: '#18181a', swatch: ['#e8b822', '#18181a'] },
+  ocean: { base: ['#3f6f8f', 0.2, 0.5], pat: 1, patCol: '#1f3a52', glow: '#9ff0ff', swatch: ['#3f6f8f', '#1f3a52'] },
+  violet: { base: ['#d8d0e0', 0.15, 0.5], glow: '#c07aff', team: '#8a4ad8', swatch: ['#d8d0e0', '#c07aff'] },
+  carbon: { base: ['#2b2d31', 0.35, 0.35], pat: 4, patCol: '#45484e', swatch: ['#2b2d31', '#45484e'] },
+  copper: { base: ['#b06a3e', 0.95, 0.3], steel: ['#6a4a34', 0.9, 0.35], swatch: ['#b06a3e', '#6a4a34'] },
+  bone: { base: ['#efe7d2', 0.1, 0.55], team: GOLD, glow: '#ffe08a', swatch: ['#efe7d2', GOLD] },
+  toxic: { base: ['#3a3f38', 0.3, 0.5], glow: '#8aff4a', team: '#5ad62a', pat: 3, patCol: '#22261f', swatch: ['#3a3f38', '#8aff4a'] },
+  steel: { base: ['#a8b0b8', 0.95, 0.28], steel: ['#6c747c', 0.95, 0.3], swatch: ['#a8b0b8', '#6c747c'] },
+  polar: { base: ['#f2f6fa', 0.1, 0.55], pat: 2, patCol: '#7fb4e0', glow: '#bfefff', swatch: ['#f2f6fa', '#7fb4e0'] },
+  obsidian: { base: ['#14141a', 0.85, 0.22], steel: ['#2a2836', 0.9, 0.25], glow: '#b06aff', team: '#6a3ad0', swatch: ['#14141a', '#b06aff'] },
+  chrome: { base: ['#e4e8ec', 1.0, 0.06], steel: ['#c8ccd0', 1.0, 0.08], joint: ['#5a5e64', 0.9, 0.2], swatch: ['#e4e8ec', '#9aa0a6'] },
+  royal: { base: ['#3a2466', 0.3, 0.4], team: GOLD, steel: [GOLD, 0.95, 0.25], glow: '#ffe08a', swatch: ['#3a2466', GOLD] },
+  gold: { base: [GOLD, 1.0, 0.18], steel: ['#c8922a', 1.0, 0.22], joint: ['#6a4a1a', 0.9, 0.3], team: '#fff1b8', glow: '#fff1b8', swatch: [GOLD, '#fff1b8'] },
+};
+let playerSkin = 'standard';
+export function setPlayerSkin(id: string) { playerSkin = SKINS[id] ? id : 'standard'; }
+function palOf(team: number, skin: string): Pal {
+  const k = SKINS[skin]; if (team !== 0 || !k || skin === 'standard') return PALS[team];
+  const b = PALS[team];
+  return { base: k.base ?? b.base, steel: k.steel ?? b.steel, joint: k.joint ?? b.joint, team: k.team ?? b.team, glow: k.glow ?? b.glow, rim: b.rim, emblem: k.team ?? b.emblem };
+}
+
 interface P { g: THREE.BufferGeometry; mat: Mat; em: number; small: boolean }
 interface Seg { name: string; parts: P[]; h0: number } // h0 = approx. height of the segment origin above the feet (for dirt)
 
@@ -127,22 +160,22 @@ function bake(parts: P[], pal: Pal, h0: number, xf?: THREE.Matrix4): THREE.Buffe
 }
 
 const geoCache = new Map<string, Record<string, THREE.BufferGeometry>>();
-function segGeos(team: number, cls: RobotClass, player: boolean) {
-  const key = team + cls + (player ? 'p' : ''); let r = geoCache.get(key);
-  if (!r) { r = {}; for (const s of segments(cls, player)) r[s.name] = bake(s.parts, PALS[team], s.h0); geoCache.set(key, r); }
+function segGeos(team: number, cls: RobotClass, player: boolean, skin = 'standard') {
+  const key = team + cls + (player ? 'p' + skin : ''); let r = geoCache.get(key);
+  if (!r) { r = {}; const pal = palOf(team, player ? skin : 'standard'); for (const s of segments(cls, player)) r[s.name] = bake(s.parts, pal, s.h0); geoCache.set(key, r); }
   return r;
 }
 
 /** Shared per-robot uniforms: hit flash, team rim light, dither fade. */
-export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color }; uFade: { value: number } }
+export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color }; uFade: { value: number }; uPat: { value: number }; uPatCol: { value: THREE.Color }; uBase: { value: THREE.Color } }
 
 function patch(sh: THREE.WebGLProgramParametersWithUniforms, u?: RobotUniforms) {
-  if (u) { sh.uniforms.uFlash = u.uFlash; sh.uniforms.uRim = u.uRim; sh.uniforms.uFade = u.uFade; }
-  else { sh.uniforms.uFlash = { value: 0 }; sh.uniforms.uRim = { value: new THREE.Color(0, 0, 0) }; sh.uniforms.uFade = { value: 1 }; }
+  if (u) { sh.uniforms.uFlash = u.uFlash; sh.uniforms.uRim = u.uRim; sh.uniforms.uFade = u.uFade; sh.uniforms.uPat = u.uPat; sh.uniforms.uPatCol = u.uPatCol; sh.uniforms.uBase = u.uBase; }
+  else { sh.uniforms.uFlash = { value: 0 }; sh.uniforms.uRim = { value: new THREE.Color(0, 0, 0) }; sh.uniforms.uFade = { value: 1 }; sh.uniforms.uPat = { value: 0 }; sh.uniforms.uPatCol = { value: new THREE.Color() }; sh.uniforms.uBase = { value: new THREE.Color() }; }
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 mr; attribute float em; attribute float hh; varying vec2 vMR; varying float vEm; varying float vH; varying vec3 vOP;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMR = mr; vEm = em; vH = hh; vOP = position;');
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform vec3 uRim; uniform float uFade; varying vec2 vMR; varying float vEm; varying float vH; varying vec3 vOP;\nfloat rh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+    .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform vec3 uRim; uniform float uFade; uniform float uPat; uniform vec3 uPatCol; uniform vec3 uBase; varying vec2 vMR; varying float vEm; varying float vH; varying vec3 vOP;\nfloat rh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
     .replace('void main() {', `void main() {
         if (uFade < 0.99) { vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float b = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x / 2.0) * 5.0, 16.0) / 16.0; if (b >= uFade) discard; }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -152,6 +185,17 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, u?: RobotUniforms) 
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + 0.05, scr * 0.4);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.54), chip * 0.25);
         float dirt = (1.0 - smoothstep(0.05, 0.55, vH)) * (0.55 + 0.45 * rh(floor(vOP * 14.0)));
+        if (uPat > 0.5 && vEm < 0.01 && distance(vColor.rgb, uBase) < 0.04) { // skin paint pattern on the main armour colour
+          vec3 q = vOP; float pm = 0.0;
+          if (uPat < 1.5) { vec3 i = floor(q * 4.0), f = fract(q * 4.0); f = f * f * (3.0 - 2.0 * f);
+            float n = mix(mix(mix(rh(i), rh(i + vec3(1,0,0)), f.x), mix(rh(i + vec3(0,1,0)), rh(i + vec3(1,1,0)), f.x), f.y), mix(mix(rh(i + vec3(0,0,1)), rh(i + vec3(1,0,1)), f.x), mix(rh(i + vec3(0,1,1)), rh(i + vec3(1,1,1)), f.x), f.y), f.z);
+            pm = step(0.56, n); }
+          else if (uPat < 2.5) pm = step(0.62, rh(floor(q * 16.0)));
+          else if (uPat < 3.5) pm = step(0.72, fract((q.y * 1.3 + q.x * 0.6) * 6.0 + sin(q.z * 11.0 + q.x * 7.0) * 0.35));
+          else if (uPat < 4.5) pm = 0.7 * step(0.5, fract((floor(q.x * 40.0) + floor(q.y * 40.0)) * 0.5));
+          else pm = step(0.5, fract((q.x + q.y) * 5.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uPatCol, pm);
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.24), dirt * 0.7);`)
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMR.x * (1.0 - chip * 0.0);')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMR.y + scr * 0.15 + dirt * 0.3, 0.05, 1.0);')
@@ -186,18 +230,19 @@ export interface RobotModel {
   fade: number; // 1 = fully visible
   stagger: number; reload: number; sprint: number; footL: number; footR: number;
   mats: THREE.Material[];
-  team: number; gunId: string; gunModel: THREE.Group | null; cls: RobotClass; isPlayer: boolean;
+  team: number; gunId: string; gunModel: THREE.Group | null; cls: RobotClass; isPlayer: boolean; skin: string;
 }
 
 const LOOSE_GEO = new Map<string, THREE.BufferGeometry>();
-function looseGeo(team: number, which: 'chest' | 'shoulder') {
-  const k = team + which; let g = LOOSE_GEO.get(k);
-  if (!g) { g = bake(which === 'chest' ? [B(0.4, 0.2, 0.05, 0, 0.08, 0.305, 'base', 0.02)] : [B(0.08, 0.16, 0.3, -0.3, 0.05, 0, 'steel', 0.02)], PALS[team], 1.4); LOOSE_GEO.set(k, g); }
+function looseGeo(team: number, which: 'chest' | 'shoulder', skin = 'standard') {
+  const k = team + which + skin; let g = LOOSE_GEO.get(k);
+  if (!g) { g = bake(which === 'chest' ? [B(0.4, 0.2, 0.05, 0, 0.08, 0.305, 'base', 0.02)] : [B(0.08, 0.16, 0.3, -0.3, 0.05, 0, 'steel', 0.02)], palOf(team, skin), 1.4); LOOSE_GEO.set(k, g); }
   return g;
 }
 
-export function buildRobot(team: number, isPlayer = false): RobotModel {
-  const uni: RobotUniforms = { uFlash: { value: 0 }, uRim: { value: new THREE.Color(PALS[team].rim) }, uFade: { value: 1 } };
+export function buildRobot(team: number, isPlayer = false, skinId?: string): RobotModel {
+  const skin = isPlayer && team === 0 ? skinId ?? playerSkin : 'standard', sk = SKINS[skin] ?? SKINS.standard;
+  const uni: RobotUniforms = { uFlash: { value: 0 }, uRim: { value: new THREE.Color(PALS[team].rim) }, uFade: { value: 1 }, uPat: { value: sk.pat ?? 0 }, uPatCol: { value: new THREE.Color(sk.patCol ?? '#000') }, uBase: { value: new THREE.Color(palOf(team, skin).base[0]) } };
   const mat = robotMat(uni);
   const root = new THREE.Group();
   const body = new THREE.Group(); body.position.y = 0.92; root.add(body);
@@ -213,25 +258,25 @@ export function buildRobot(team: number, isPlayer = false): RobotModel {
   const segs: Record<string, THREE.Mesh> = {}; const parts: THREE.Mesh[] = [];
   for (const n of Object.keys(holders)) { const me = new THREE.Mesh(undefined, mat); me.castShadow = true; holders[n].add(me); segs[n] = me; parts.push(me); }
   // armour plates that break off when the robot drops under half health
-  const chest = new THREE.Mesh(looseGeo(team, 'chest'), mat); chest.castShadow = true; torso.add(chest);
-  const sh = new THREE.Mesh(looseGeo(team, 'shoulder'), mat); sh.castShadow = true; armL.add(sh);
+  const chest = new THREE.Mesh(looseGeo(team, 'chest', skin), mat); chest.castShadow = true; torso.add(chest);
+  const sh = new THREE.Mesh(looseGeo(team, 'shoulder', skin), mat); sh.castShadow = true; armL.add(sh);
   let cape: THREE.Mesh | null = null;
   if (isPlayer) { // the player's own robot: a short team cape under the pack
-    const cg = bake([B(0.5, 0.7, 0.03, 0, -0.35, 0, 'team', 0.01)], PALS[team], 1.2);
+    const cg = bake([B(0.5, 0.7, 0.03, 0, -0.35, 0, 'team', 0.01)], palOf(team, skin), 1.2);
     cape = new THREE.Mesh(cg, mat); cape.position.set(0, 0.2, -0.45); cape.castShadow = true; torso.add(cape);
   }
   // weapon in the right hand
   const gun = new THREE.Group(); gun.position.set(0, -0.6, 0.1); gun.rotation.x = Math.PI / 2; armR.add(gun);
   const muzzle = new THREE.Object3D(); gun.add(muzzle);
   armR.rotation.x = -1.5; armL.rotation.x = -1.2; armL.rotation.z = 0.5;
-  const m: RobotModel = { root, body, torso, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts, segs, loose: [chest, sh], damaged: false, uni, cape, kick: 0, fade: 1, stagger: 0, reload: -1, sprint: 0, footL: 0, footR: 0, mats: [mat], team, gunId: '', gunModel: null, cls: 'medium', isPlayer };
+  const m: RobotModel = { root, body, torso, head, legL, legR, kneeL, kneeR, armL, armR, muzzle, gun, parts, segs, loose: [chest, sh], damaged: false, uni, cape, kick: 0, fade: 1, stagger: 0, reload: -1, sprint: 0, footL: 0, footR: 0, mats: [mat], team, gunId: '', gunModel: null, cls: 'medium', isPlayer , skin};
   setClass(m, 'medium');
   setGun(m, 'rifle');
   return m;
 }
 
 function setClass(m: RobotModel, cls: RobotClass) {
-  m.cls = cls; const g = segGeos(m.team, cls, m.isPlayer);
+  m.cls = cls; const g = segGeos(m.team, cls, m.isPlayer, m.skin);
   for (const n of Object.keys(m.segs)) m.segs[n].geometry = g[n];
 }
 
@@ -291,8 +336,8 @@ export function setGun(m: RobotModel, id: string) {
 
 // ---------- LOD: one merged plain-box mesh for robots far from the camera ----------
 const lodCache = new Map<string, THREE.BufferGeometry>();
-function lodGeo(team: number, cls: RobotClass, player: boolean) {
-  const key = team + cls + (player ? 'p' : ''); let g = lodCache.get(key);
+function lodGeo(team: number, cls: RobotClass, player: boolean, skin = 'standard') {
+  const key = team + cls + (player ? 'p' + skin : ''); let g = lodCache.get(key);
   if (g) return g;
   LOOD();
   return lodCache.get(key)!;
@@ -307,7 +352,7 @@ function lodGeo(team: number, cls: RobotClass, player: boolean) {
       legL: T(-0.16, 0.84, 0), legR: T(0.16, 0.84, 0), kneeL: T(-0.16, 0.4, 0), kneeR: T(0.16, 0.4, 0),
     };
     const segsL = segments(cls, player); const geos: THREE.BufferGeometry[] = [];
-    for (const s of segsL) geos.push(bake(s.parts.filter((p) => !p.small), PALS[team], 0, xf[s.name]));
+    for (const s of segsL) geos.push(bake(s.parts.filter((p) => !p.small), palOf(team, player ? skin : 'standard'), 0, xf[s.name]));
     g = mergeGeometries(geos)!; g.computeBoundingSphere(); lodCache.set(key, g);
     LOD = false;
   }
@@ -315,12 +360,21 @@ function lodGeo(team: number, cls: RobotClass, player: boolean) {
 /** Show the far LOD (true) or the full animated model (false). */
 export function setRobotLod(m: RobotModel & { lod?: THREE.Mesh; lodKey?: string }, far: boolean) {
   if (far) {
-    const key = m.team + m.cls + (m.isPlayer ? 'p' : '');
+    const key = m.team + m.cls + (m.isPlayer ? 'p' + m.skin : '');
     if (!m.lod || m.lodKey !== key) {
       if (m.lod) m.root.remove(m.lod);
-      m.lod = new THREE.Mesh(lodGeo(m.team, m.cls, m.isPlayer), lodMat); m.lod.castShadow = true; m.lodKey = key; m.root.add(m.lod);
+      m.lod = new THREE.Mesh(lodGeo(m.team, m.cls, m.isPlayer, m.skin), lodMat); m.lod.castShadow = true; m.lodKey = key; m.root.add(m.lod);
       const gl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.2), new THREE.MeshStandardMaterial({ color: '#2b3035', metalness: 0.6, roughness: 0.4 })); gl.position.set(0.5, 1.0, 0.75); m.lod.add(gl); // gun stand-in
     }
   }
   m.body.visible = !far; if (m.lod) m.lod.visible = far;
+}
+
+// ---------- x-ray silhouette (enemies marked by a spotter drone are seen through walls) ----------
+const xrayMat = new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.45, depthTest: false, depthWrite: false });
+export function setXray(m: RobotModel & { xray?: THREE.Mesh; xrayKey?: string }, on: boolean) {
+  if (!on) { if (m.xray) m.xray.visible = false; return; }
+  const key = m.team + m.cls;
+  if (!m.xray || m.xrayKey !== key) { if (m.xray) m.root.remove(m.xray); m.xray = new THREE.Mesh(lodGeo(m.team, m.cls, false), xrayMat); m.xray.renderOrder = 10; m.xray.scale.setScalar(1.03); m.xrayKey = key; m.root.add(m.xray); }
+  m.xray.visible = true;
 }

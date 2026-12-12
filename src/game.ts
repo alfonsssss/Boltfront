@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, Obstacle } from './terrain';
 import { animateGun } from './guns';
-import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, RobotModel, TEAM_COLORS } from './robot';
+import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, setXray, RobotModel, TEAM_COLORS } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
 import { sfx } from './audio';
 import { input } from './input';
 import { flowDir, routeCost } from './nav';
+import { Kits, KitId, KITS, attachKit, maxHp } from './kits';
 import { Vehicle, VSPECS, VKind, buildVehicle, driveVehicle, aimTurret, rayVehicle } from './vehicles';
 
 export interface BattleOpts { teamSize: number; tickets: number; difficulty: 0 | 1 | 2; vehicles: boolean; long: boolean }
@@ -71,6 +72,8 @@ export interface Unit {
   flank: number; nades: number; nadeCd: number; playerHitT: number; supplyT: number;
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
   role: number; grp: number; lead: Unit | null;
+  // class + ability state
+  kit: KitId; abilCd: number; jetT: number; jetLand: boolean; shieldT: number; shieldHp: number; markT: number; repairing: number;
 }
 
 export interface PointState { owner: number; ctl: number; contested: boolean; present: [number, number] }
@@ -103,7 +106,7 @@ export class Game {
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0];
+  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -138,7 +141,7 @@ export class Game {
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
     this.scene = scene; this.camera = camera; this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
-    this.fx = new FX(scene);
+    this.fx = new FX(scene); this.kits = new Kits(this);
     scene.add(this.worldRoot);
     this.buildPoints();
     this.viewGun = new THREE.Group(); this.viewGun.visible = false;
@@ -278,6 +281,7 @@ export class Game {
       kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
       cover: null, coverT: 0, coverCheck: 0, peek: false, peekT: 0, flank: 0, nades: 1, nadeCd: 6, playerHitT: -99, supplyT: 0,
       role: 0, grp: 0, lead: null,
+      kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0,
     };
   }
 
@@ -321,7 +325,7 @@ export class Game {
     for (const v of this.vehicles) this.scene.remove(v.root);
     this.camera.remove(this.viewGun);
     for (const r of this.rockets) this.scene.remove(r.m);
-    this.scene.remove(this.worldRoot); this.fx.dispose();
+    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose();
   }
 
   spawnSpots(team: number) {
@@ -392,9 +396,10 @@ export class Game {
     u.vy = 0; u.vel.set(0, 0, 0);
     u.yaw = yaw;
     u.pitch = 0;
+    u.kit = u.isPlayer && !this.autopilot ? this.playerKit : KITS[u.id % 4].id; attachKit(u); u.shieldT = 0; u.jetT = 0; u.jetLand = false; u.abilCd = u.isPlayer ? 0 : Math.random() * 4;
     if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
     else { let r = Math.random() * BOT_W; let k = 0; while (k < PRIMARIES.length - 1 && (r -= PRIMARIES[k].botW) > 0) k++; u.prim = PRIMARIES[k]; u.gad = GADGETS[0]; }
-    u.hp = 100; u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
+    u.hp = maxHp(u); u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
     u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0; u.vehicle = null; u.claim = null; u.cover = null; u.nades = 1; u.nadeCd = 6 + Math.random() * 6; u.flank = 0;
     if (!u.squad && !u.isPlayer && spot.pi < 0 && !initial || !u.isPlayer && initial && Math.random() < 0.5) {
       const free = this.vehicles.filter((v) => v.alive && v.team === u.team && !v.driver && !v.claimedBy && Math.hypot(v.pos.x - x, v.pos.z - z) < 40);
@@ -417,6 +422,7 @@ export class Game {
   damage(victim: Unit, dmg: number, attacker: Unit, rocket = false, push?: THREE.Vector3) {
     if (!victim.alive || victim.protectT > 0 || victim.team === attacker.team) return;
     if (victim.vehicle) { this.damageVehicle(victim.vehicle, dmg, attacker, rocket); return; }
+    dmg = this.kits.absorb(victim, dmg, attacker, rocket); if (dmg <= 0) { victim.lastHurt = this.time; return; }
     victim.hp -= dmg; victim.lastHurt = this.time;
     victim.model.uni.uFlash.value = 1; victim.model.stagger = Math.min(1, victim.model.stagger + 0.25 + dmg / 60);
     if (victim.hp < 50 && victim.hp > 0) { const lo = setRobotDamaged(victim.model, true); if (lo.length) this.fx.breakApart(lo, victim.vel, tmpV.set(Math.random() - 0.5, 2, Math.random() - 0.5)); }
@@ -664,10 +670,11 @@ export class Game {
   moveUnit(u: Unit, wishX: number, wishZ: number, speed: number, dt: number, jump: boolean, accOverride = 0) {
     const n = normalAt(u.pos.x, u.pos.z, tmpN);
     // uphill on steep ground is slow, cliffs block
+    if (u.kit === 'heavy') speed *= 0.9;
     let sx = wishX * speed, sz = wishZ * speed;
     const up = -(n.x * wishX + n.z * wishZ); // >0 means going uphill
     if (up > 0) { const k = Math.max(0, 1 - Math.max(0, up - 0.25) * 2.2); sx *= k; sz *= k; }
-    const acc = accOverride || (u.onGround ? 14 : 3);
+    const acc = accOverride || (u.onGround ? 14 : u.jetLand ? 0.6 : 3); // jetpack keeps its forward momentum
     u.vel.x += (sx - u.vel.x) * Math.min(1, acc * dt);
     u.vel.z += (sz - u.vel.z) * Math.min(1, acc * dt);
     if (jump && u.onGround) { u.vy = 7.5; u.onGround = false; }
@@ -752,7 +759,7 @@ export class Game {
       const dx = e.pos.x - ex, dz = e.pos.z - ez; const d = Math.hypot(dx, dz);
       if (d > bd) continue;
       const dot = (dx * fx + dz * fz) / (d || 1);
-      if (dot < -0.1 && d > 18) continue;
+      if (dot < -0.1 && d > 18 && e.markT < this.time) continue;
       if (!lineOfSight(ex, ey, ez, e.pos.x, e.pos.y + 1.4, e.pos.z)) continue;
       best = e; bd = d;
     }
@@ -869,6 +876,7 @@ export class Game {
         }
       }
     }
+    if (this.kits.botRepair(u, dt)) { u.thinkT -= dt; if (u.thinkT <= 0) { u.thinkT = 0.4; const nt = this.findTarget(u); if (nt) u.target = nt; } return; }
     u.thinkT -= dt;
     if (u.thinkT <= 0) {
       u.thinkT = 0.3 + Math.random() * 0.2;
@@ -1084,7 +1092,20 @@ export class Game {
       const d = Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) - v.spec.half[2];
       if (d < 2.5 && d < nd) { nd = d; this.nearVehicle = v; }
     }
-    if (input.usePressed) { input.usePressed = false; if (this.nearVehicle) { const v = this.nearVehicle; if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; } this.enterVehicle(u, v); this.nearVehicle = null; return; } }
+    // engineers: hold F next to a damaged own vehicle to weld it, tap F to get in
+    this.repairV = this.kits.repairTarget(u);
+    const useDown = input.keys.has('KeyF') || input.useHeld;
+    if (input.usePressed) { input.usePressed = false; if (this.repairV) this.useHold = 0; else if (this.nearVehicle) { this.enterNear(u); return; } }
+    if (this.useHold >= 0) {
+      if (useDown) { this.useHold += dt; if (this.useHold > 0.25 && this.repairV) this.kits.repair(u, this.repairV, dt); }
+      else { const tap = this.useHold < 0.25; this.useHold = -1; if (tap && this.nearVehicle) { this.enterNear(u); return; } }
+    }
+    if (input.abilPressed) {
+      input.abilPressed = false;
+      let aim: THREE.Vector3 | undefined;
+      if (u.kit === 'recon') { const d = new THREE.Vector3(); this.camera.getWorldDirection(d); const t = rayHitWorld(this.camera.position, d, 160); aim = this.camera.position.clone().addScaledVector(d, Math.min(t, 160)); }
+      if (!this.kits.use(u, aim) && u.abilCd > 0) sfx.dry();
+    }
     const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? (u.prim.id === 'rail' ? 0.3 : 0.6) : 1);
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
     this.swayX += input.lookX * sens * 0.6; this.swayY += input.lookY * sens * 0.6;
@@ -1153,8 +1174,10 @@ export class Game {
     this.viewKick = Math.max(0, this.viewKick - dt * 9);
     this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
     // regen after 5 s without damage
-    if (this.time - u.lastHurt > 5 && u.hp < 100) u.hp = Math.min(100, u.hp + 18 * dt);
+    if (this.time - u.lastHurt > 5 && u.hp < maxHp(u)) u.hp = Math.min(maxHp(u), u.hp + 18 * dt);
   }
+
+  enterNear(u: Unit) { const v = this.nearVehicle!; if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; } this.enterVehicle(u, v); this.nearVehicle = null; }
 
   /** Jump in front of a low wall/rock: vault over it instead of bumping into it. */
   tryMantle(u: Unit, dx: number, dz: number) {
@@ -1276,6 +1299,7 @@ export class Game {
       robotSphere.center.set(u.pos.x, u.pos.y + 1, u.pos.z);
       const far = !u.isPlayer && robotSphere.center.distanceToSquared(this.camera.position) > 60 * 60;
       setRobotLod(m, far);
+      setXray(m, u.team !== 0 && u.markT > this.time);
       m.stagger = Math.max(0, m.stagger - dt * 4);
       if (!far && this.viewFrustum.intersectsSphere(robotSphere)) {
         // feet follow the ground: height of the terrain under each foot relative to the body
@@ -1366,6 +1390,7 @@ export class Game {
     }
     this.updatePoints(dt);
     this.updateSupplies(dt);
+    this.kits.update(dt);
     // fronts + group leaders every 2 s
     this.frontT -= dt;
     if (this.frontT <= 0) {

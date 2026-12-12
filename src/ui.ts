@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Game, MATCH } from './game';
+import { kitById, maxHp } from './kits';
 import { POINTS, MAP, height, WATER } from './terrain';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
@@ -25,11 +26,10 @@ export const CONTROLS_HTML = `
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
   <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
   <div class="row"><kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
-  <div class="row"><kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
+  <div class="row"><kbd>X</kbd> Class ability <kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
 
-export const RANKS = ['Recruit', 'Private', 'Corporal', 'Sergeant', 'Lieutenant', 'Captain', 'Major', 'Colonel', 'Commander', 'Warlord'];
-export const rankXp = (i: number) => Math.round(4000 * i * (1 + i * 0.35)); // XP scale matches the in-battle popups (+100 per kill)
-export function rankOf(xp: number) { let i = 0; while (i < RANKS.length - 1 && xp >= rankXp(i + 1)) i++; return i; }
+import { RANKS, rankXp, rankOf, unlocksAt } from './progress';
+export { RANKS, rankXp, rankOf };
 
 export class HUD {
   root: HTMLElement;
@@ -63,6 +63,7 @@ export class HUD {
       <div class="killcam"><div class="kt">KILLED BY</div><div class="kn"></div><div class="kh"><i></i></div><div class="kw"></div></div>
       <div class="big-banner"><div class="bt"></div><div class="bs"></div></div>
       <div class="dash"><i></i></div>
+      <div class="abil"><div class="ab"><i></i></div><span class="an"></span><kbd>X</kbd></div>
       <div class="hp"><div class="lbl"><span>ARMOR</span><b class="hpn">100</b></div><div class="segs">${'<i><u></u></i>'.repeat(10)}</div></div>
       <div class="ammo"><div class="wn"><svg class="wic" viewBox="0 0 60 28" fill="currentColor"></svg><span></span></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
       <div class="capring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="cl"></div></div>
@@ -105,15 +106,15 @@ export class HUD {
     });
     // health / ammo
     const veh = p.vehicle;
-    const hpPct = veh ? (veh.hp / veh.spec.hp) * 100 : p.hp;
+    const hpPct = veh ? (veh.hp / veh.spec.hp) * 100 : (p.hp / maxHp(p)) * 100;
     // segmented armor: 10 cells, each fills its share
     r.querySelectorAll<HTMLElement>('.hp .segs u').forEach((u, i) => { u.style.width = Math.max(0, Math.min(1, hpPct / 10 - i)) * 100 + '%'; });
     $('.hp', r).classList.toggle('low', hpPct < 35);
-    $('.hp .lbl span', r).textContent = veh ? veh.spec.name : 'ARMOR'; $('.hpn', r).textContent = String(Math.max(0, Math.ceil(hpPct)));
+    $('.hp .lbl span', r).textContent = veh ? veh.spec.name : 'ARMOR'; $('.hpn', r).textContent = String(Math.max(0, Math.ceil(veh ? hpPct : p.hp)));
     const up = $('.usep', r);
     const useTxt = veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
-    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle));
+    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV));
     if (veh) {
       $('.ammo .wn span', r).textContent = veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
@@ -180,7 +181,7 @@ export class HUD {
       if (e.type === 'xp') {
         this.xpPop(e.data.n, e.data.label);
         const before = rankOf(this.baseXp + g.stats.xp - e.data.n), after = rankOf(this.baseXp + g.stats.xp);
-        if (after > before) this.banner('PROMOTED', `Rank ${after + 1} · ${RANKS[after]}`, '#ffcf6a');
+        if (after > before) { const un = unlocksAt(after).map((u) => u.name).join(' · '); this.banner('PROMOTED', `Rank ${after + 1} · ${RANKS[after]}${un ? ' — UNLOCKED: ' + un : ''}`, '#ffcf6a'); }
       }
       if (e.type === 'streak') this.banner(`${e.data} KILL STREAK`, e.data >= 8 ? 'Unstoppable' : e.data >= 5 ? 'Rampage' : 'On a roll', '#ffcf6a');
       if (e.type === 'final') this.banner('FINAL BATTLE', `All forces converge on ${e.data}. Bleed doubled, faster respawns.`, '#ff5a3a');
@@ -202,6 +203,11 @@ export class HUD {
     // dash charge
     const dsh = $<HTMLElement>('.dash', r); dsh.style.display = p.alive && !p.vehicle && !input.touch ? '' : 'none';
     $<HTMLElement>('.dash i', r).style.width = (1 - g.dashCd / 4) * 100 + '%'; dsh.classList.toggle('ready', g.dashCd <= 0);
+    // class ability meter
+    { const ab = $<HTMLElement>('.abil', r), k = kitById(p.kit); ab.style.display = p.alive && !p.vehicle ? '' : 'none';
+      const lbl = p.shieldT > 0 ? `SHIELD ${Math.ceil(p.shieldT)}s` : g.repairV ? (input.touch ? 'HOLD CAR BUTTON: REPAIR' : 'HOLD F: REPAIR') : p.abilCd > 0 ? `${k.abil} ${Math.ceil(p.abilCd)}s` : k.abil;
+      const an = $('.an', ab); if (an.textContent !== lbl) an.textContent = lbl;
+      $<HTMLElement>('.ab i', ab).style.width = (1 - p.abilCd / k.cd) * 100 + '%'; ab.classList.toggle('ready', p.abilCd <= 0); }
     this.updateRadio(dt);
     const hint = $('.hint', r), hm2 = $('.hintm', r);
     if (p.moveAmt > 0.3) this.moved = true; if (g.stats.shots > 0) this.shot = true; if (g.stats.caps > 0) this.capped = true;
@@ -295,10 +301,11 @@ export class HUD {
     });
     for (const u of g.units) {
       if (!u.alive || u.isPlayer || u.vehicle) continue;
-      if (u.team === 1) { // enemies only show when close to you or fighting
+      const spotted = u.team === 1 && u.markT > g.time;
+      if (u.team === 1 && !spotted) { // enemies only show when close to you, or spotted by a drone
         if (!g.player.alive || u.pos.distanceTo(g.player.pos) > 45) continue;
       }
-      c.fillStyle = u.squad ? '#d8ffff' : TEAM_COLORS[u.team]; c.strokeStyle = '#141018'; c.lineWidth = 1.5;
+      c.fillStyle = spotted ? '#ff3a2a' : u.squad ? '#d8ffff' : TEAM_COLORS[u.team]; c.strokeStyle = '#141018'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(tx(u.pos.x), tz(-u.pos.z), u.squad ? 5.5 : 4.5, 0, Math.PI * 2); c.fill(); c.stroke();
     }
     for (const v of g.vehicles) {

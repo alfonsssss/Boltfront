@@ -70,6 +70,8 @@ export class RobotPreview {
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[0]).multiplyScalar(2) }));
     this.ring.rotation.x = Math.PI / 2; this.ring.position.y = 0.01; this.scene.add(this.ring);
   }
+  /** drop cached player robots (after a skin change) */
+  clear() { for (const [k, m] of this.bots) if (k.endsWith(':true')) this.bots.delete(k); }
   private bot(team: number, isPlayer: boolean, gun: string) {
     const k = team + ':' + isPlayer; let m = this.bots.get(k);
     if (!m) { m = buildRobot(team, isPlayer); m.root.traverse((o) => { o.castShadow = true; }); this.bots.set(k, m); }
