@@ -5,7 +5,7 @@ import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
 import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles } from './terrain';
-import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon } from './game';
+import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav } from './nav';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
@@ -15,9 +15,10 @@ import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, s
 import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
 import { KITS } from './kits';
 import { STREAKS } from './streaks';
+import { SHOP, ShopId } from './waves';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; opts: BattleOpts }
+interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
@@ -214,6 +215,8 @@ async function boot() {
     requestLock();
     Platform.gameplayStart();
   };
+  const MODES: [GameMode, string, string][] = [['conquest', 'CONQUEST', 'Hold more flags, drain tickets'], ['frontline', 'FRONTLINE', 'One point at a time, push the line'], ['waves', 'WAVES', 'Defend the core against waves']];
+  const modesHtml = () => `<div class="lt">GAME MODE</div><div class="modes">${MODES.map(([m, n, d]) => `<button data-m="${m}" class="${(save.opts.mode ?? 'conquest') === m ? 'sel' : ''}"><b>${n}</b><span>${m === 'waves' && save.waveBest ? `Best: wave ${save.waveBest}` : d}</span></button>`).join('')}</div>`;
   const showStart = () => {
     state = 'start'; document.body.classList.add('in-menu');
     show(`<div class="panel start garage">
@@ -223,10 +226,14 @@ async function boot() {
         <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR ROBOT · TIDE CORPS</div></div>
         ${rankBlock()}
       </div>
-      <div class="ocol">${loadoutHtml(true)}${settingsHtml()}</div>
+      <div class="ocol">${modesHtml()}${loadoutHtml(true)}${settingsHtml()}</div>
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
     bindLoadout(); bindSettings(); bindGfx();
+    overlay.querySelectorAll<HTMLElement>('.modes button').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click(); save.opts.mode = b.dataset.m as GameMode; persist(); newGame();
+      overlay.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('sel', x === b));
+    }));
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
   };
   const showPause = () => {
@@ -296,7 +303,9 @@ async function boot() {
     state = 'over';
     Platform.gameplayStop();
     const s = game.stats;
-    const xp = s.xp + (winner === 0 ? 1500 : 500);
+    const W = game.waves, reached = W ? W.wave : 0, best = W && reached > (save.waveBest ?? 0);
+    if (W && best) save.waveBest = reached;
+    const xp = s.xp + (W ? 0 : winner === 0 ? 1500 : 500);
     const before = rankOf(save.xp), xpBefore = save.xp;
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
     persist();
@@ -312,8 +321,8 @@ async function boot() {
     const mvp = [...game.units].sort((a, b) => (b.kills * 2 + b.caps * 3 - b.deaths * 0.5) - (a.kills * 2 + a.caps * 3 - a.deaths * 0.5))[0];
     const rows: [string, number, number][] = [['Kills', s.kills, 100], ['Headshots', s.heads, 50], ['Captures', s.caps, 150], ['Assists', s.assists, 50]];
     show(`${confetti}<div class="overfull ${winner === 0 ? 'win' : 'lose'}">
-      <div class="otitle">${winner === 0 ? 'VICTORY' : 'DEFEAT'}</div>
-      <div class="osub">${winner === 0 ? 'Tide Corps holds the island' : 'Ember Legion took the island'}</div>
+      <div class="otitle">${W ? 'OVERRUN' : winner === 0 ? 'VICTORY' : 'DEFEAT'}</div>
+      <div class="osub">${W ? `You held out until wave ${reached}${best ? ' · NEW BEST!' : ` · Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? 'Tide Corps holds the island' : 'Ember Legion took the island'}</div>
       <div class="ogrid">
         <div class="mvp"><div class="mvl">MVP</div><canvas data-robot="mvp" data-team="${mvp.team}" data-gun="${mvp.prim.id}" data-player="${mvp.isPlayer ? 1 : 0}" data-close="1"></canvas>
           <div class="mvn" style="color:${TEAM_COLORS[mvp.team]}">${mvp.isPlayer ? 'YOU' : mvp.name}</div><div class="mvs">${mvp.kills} kills · ${mvp.caps} captures · ${mvp.deaths} deaths</div></div>
@@ -322,7 +331,7 @@ async function boot() {
             <div><b data-n="${s.kills}">0</b><span>Kills</span></div><div><b data-n="${s.deaths}">0</b><span>Deaths</span></div>
             <div><b data-n="${s.caps}">0</b><span>Captures</span></div><div><b data-n="${acc}" data-s="%">0%</b><span>Accuracy</span></div>
           </div>
-          <div class="rew">${rows.map(([l, n, v]) => `<div><span>${l} <i>${n} × ${v}</i></span><b>+${n * v}</b></div>`).join('')}<div><span>${winner === 0 ? 'Victory bonus' : 'Battle bonus'}</span><b>+${winner === 0 ? 1500 : 500}</b></div>${s.best >= 3 ? `<div class="bst"><span>Best streak</span><b>${s.best}</b></div>` : ''}</div>
+          <div class="rew">${rows.map(([l, n, v]) => `<div><span>${l} <i>${n} × ${v}</i></span><b>+${n * v}</b></div>`).join('')}${W ? `<div><span>Waves cleared <i>${Math.max(0, reached - 1)}</i></span><b>incl.</b></div>` : `<div><span>${winner === 0 ? 'Victory bonus' : 'Battle bonus'}</span><b>+${winner === 0 ? 1500 : 500}</b></div>`}${s.best >= 3 ? `<div class="bst"><span>Best streak</span><b>${s.best}</b></div>` : ''}</div>
           <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>${newUn.length ? `<div class="unl">UNLOCKED: <b>${newUn.join(' · ')}</b></div>` : ''}
           <div class="rank"><div class="rn"><span>RANK ${after + 1}</span> ${RANKS[after]}</div><div class="bar"><i class="xpfill" style="width:${startPct}%"></i></div><div class="rx">${save.xp} / ${after < RANKS.length - 1 ? rankXp(after + 1) : rankXp(after)} XP</div></div>
           ${nextHtml(save.xp)}
@@ -357,16 +366,37 @@ async function boot() {
     strikeEl.querySelector('button')!.addEventListener('click', (ev) => { ev.stopPropagation(); closeStrike(null); });
   };
   (window as any).__strikeAt = (x: number, z: number) => closeStrike(x, z);
+  // waves shop between waves (the battle keeps running, 20 s)
+  let shopEl: HTMLElement | null = null;
+  const shopHtml = () => { const W = game.waves!; return `<div class="sh"><h2>SHOP · NEXT WAVE ${W.wave + 1}</h2><span>Scrap <b>${W.scrap}</b> · ${Math.ceil(W.breakT)} s</span></div>
+    <div class="items">${SHOP.map((it, k) => `<button class="it ${W.canBuy(it.id) ? '' : 'no'}" data-id="${it.id}"><b>${it.name}</b><span>${it.desc}</span><em>${W.lv[it.id] >= it.max ? 'MAX' : W.price(it.id) + ' scrap'}</em>${it.id !== 'core' ? `<i>${W.lv[it.id]}/${it.max}</i>` : ''}${touch ? '' : `<kbd>${k + 1}</kbd>`}</button>`).join('')}</div>
+    <button class="go2">START WAVE ${W.wave + 1} NOW</button>`; };
+  const closeShop = (start: boolean) => { shopEl?.remove(); shopEl = null; if (start && game.waves && game.waves.state === 'break') game.waves.breakT = 0; if (state === 'play') requestLock(); };
+  const showShop = () => {
+    if (!game.waves || game.autopilot) return;
+    shopEl?.remove(); document.exitPointerLock?.();
+    shopEl = document.createElement('div'); shopEl.className = 'shop'; shopEl.innerHTML = shopHtml(); uiRoot.appendChild(shopEl);
+    shopEl.addEventListener('click', (ev) => {
+      ev.stopPropagation(); const t = (ev.target as HTMLElement).closest('button'); if (!t) return;
+      if (t.classList.contains('go2')) { closeShop(true); return; }
+      if (game.waves!.buy(t.dataset.id as ShopId)) sfx.click(); else sfx.deny();
+      shopEl!.innerHTML = shopHtml();
+    });
+  };
+  addEventListener('keydown', (e) => { if (!shopEl || !game.waves) return; const k = +e.key; if (k >= 1 && k <= SHOP.length) { if (game.waves.buy(SHOP[k - 1].id)) sfx.click(); else sfx.deny(); shopEl.innerHTML = shopHtml(); } });
+  setInterval(() => { if (shopEl && game.waves) { const sp = shopEl.querySelector('.sh span'); if (sp) sp.innerHTML = `Scrap <b>${game.waves.scrap}</b> · ${Math.ceil(game.waves.breakT)} s`; } }, 250);
   hud.onEvent = (e) => {
+    if (e.type === 'waveClear') { showShop(); return; }
+    if (e.type === 'shopClose') { if (shopEl) closeShop(false); return; }
     if (e.type === 'pickstrike') { showStrike(); return; }
-    if (e.type === 'died') { if (strikeEl) closeStrike(null); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
   document.addEventListener('pointerlockchange', () => {
-    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl) showPause();
+    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl && !shopEl) showPause();
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }

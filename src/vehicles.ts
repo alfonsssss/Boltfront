@@ -187,6 +187,7 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
   let nx = v.pos.x + Math.sin(v.yaw) * v.speed * dt, nz = v.pos.z + Math.cos(v.yaw) * v.speed * dt;
   const r = s.half[0] * 0.9 + 0.3;
   for (const o of obstacles) {
+    if (s.kind === 'mech' && o.r < 3) continue; // the mech steps over rocks, crates and walls
     const dx = nx - o.x, dz = nz - o.z, rr = o.r + r;
     if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
     const d2 = dx * dx + dz * dz;

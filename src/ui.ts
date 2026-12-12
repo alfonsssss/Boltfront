@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Game, MATCH } from './game';
+import { Game, MATCH, FL_CAP } from './game';
 import { kitById, maxHp } from './kits';
 import { STREAKS, streakById } from './streaks';
 import { POINTS, MAP, height, WATER } from './terrain';
@@ -9,6 +9,11 @@ import { input } from './input';
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
 
 // simple side-view silhouettes of each weapon (menus + killfeed)
+const GOALS: Record<string, string> = {
+  conquest: "Capture the flags. Hold more of them to drain the enemy's tickets.",
+  frontline: 'One point at a time. Take the open point to push the front toward the enemy HQ.',
+  waves: 'Defend the core at C. Kill every wave, spend scrap in the shop between waves.',
+};
 export const ICON: Record<string, string> = {
   streak: '<path d="M30 2l6 9 11 2-8 8 2 11-11-5-11 5 2-11-8-8 11-2z"/>',
   mech: '<path d="M22 2h16v8h6v8h-6v4l4 6h-6l-4-6h-4l-4 6h-6l4-6v-4h-6v-8h6z"/>',
@@ -82,7 +87,7 @@ export class HUD {
     $('.helpbtn', root).addEventListener('click', (e) => { e.stopPropagation(); this.toggleHelp(); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyH') this.toggleHelp(); });
   }
-  private iconId = '';
+  private iconId = ''; goalMode = '';
   setIcon(id: string) { if (id === this.iconId) return; this.iconId = id; $('.wic', this.root).innerHTML = ICON[id] ?? ICON.rifle; }
   toggleHelp() { this.hintT = this.hintT > 0 ? 0 : 9999; }
   /** Show the controls at the start of a battle until the player has moved, shot and captured (max ~20 s). */
@@ -97,7 +102,12 @@ export class HUD {
 
   update(dt: number) {
     const g = this.g, r = this.root, p = g.player;
-    for (let t = 0; t < 2; t++) {
+    if (this.goalMode !== g.mode) { this.goalMode = g.mode; const t = GOALS[g.mode]; r.querySelectorAll('.goal').forEach((e) => (e.textContent = t)); if (!g.waves) { $('.t0 .tn', r).textContent = TEAM_NAMES[0]; $('.t1 .tn', r).textContent = TEAM_NAMES[1]; } }
+    if (g.waves) { // waves: left = core health, right = enemies left this wave
+      const W = g.waves; $('.t0 .tn', r).textContent = 'CORE'; $('.t1 .tn', r).textContent = `WAVE ${W.wave}`;
+      $('.t0 b', r).textContent = Math.ceil((W.coreHp / W.coreMax) * 100) + '%'; $<HTMLElement>('.t0 .bar i', r).style.width = (W.coreHp / W.coreMax) * 100 + '%';
+      $('.t1 b', r).textContent = W.state === 'break' ? '0' : String(W.left); $<HTMLElement>('.t1 .bar i', r).style.width = (W.state === 'break' ? 0 : (W.left / Math.max(1, W.total)) * 100) + '%';
+    } else for (let t = 0; t < 2; t++) {
       $(`.t${t} b`, r).textContent = String(g.tickets[t]);
       $<HTMLElement>(`.t${t} .bar i`, r).style.width = (g.tickets[t] / g.opts.tickets) * 100 + '%';
     }
@@ -106,7 +116,8 @@ export class HUD {
       const fill = el.querySelector('.fill') as SVGCircleElement;
       fill.style.strokeDashoffset = String(100 - Math.abs(s.ctl) * 100);
       fill.style.stroke = s.ctl > 0 ? TEAM_COLORS[0] : TEAM_COLORS[1];
-      el.className = 'pt' + (s.owner === 0 ? ' own0' : s.owner === 1 ? ' own1' : '') + (s.contested ? ' cont' : '');
+      const cn = 'pt' + (s.owner === 0 ? ' own0' : s.owner === 1 ? ' own1' : '') + (s.contested ? ' cont' : '') + (g.mode === 'frontline' && g.locked(i) ? ' lock' : '') + (g.mode === 'waves' && i !== 2 ? ' off' : '');
+      if (el.className !== cn) el.className = cn;
     });
     // health / ammo
     const veh = p.vehicle;
@@ -153,9 +164,10 @@ export class HUD {
       r.querySelectorAll<HTMLElement>('.cpt').forEach((el, i) => { const pt = POINTS[i], s2 = g.points[i]; place(el, Math.atan2(pt.x - cam.x, pt.z - cam.z)); el.className = 'cpt' + (s2.owner === 0 ? ' own0' : s2.owner === 1 ? ' own1' : '') + (s2.contested ? ' cont' : '') + (g.fronts[0].includes(i) ? ' front' : ''); (el.querySelector('em') as HTMLElement).textContent = Math.round(Math.hypot(pt.x - cam.x, pt.z - cam.z)) + 'm'; });
       $('.compass', r).classList.toggle('hide', !p.alive); }
     // match clock (counts down to the time limit) + current front
-    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = Math.max(0, Math.ceil(mt.cap - g.time));
+    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = g.waves ? Math.ceil(g.waves.state === 'break' ? g.waves.breakT : g.time) : Math.max(0, Math.ceil((g.mode === 'frontline' ? FL_CAP : mt.cap) - g.time));
       const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
-      const ft = g.final ? `FINAL BATTLE: ${POINTS[g.finalPoint].name}` : 'FRONT: ' + g.fronts[0].map((i) => POINTS[i].name).join(' + ');
+      const ft = g.waves ? (g.waves.state === 'break' ? `NEXT WAVE ${g.waves.wave + 1} · SCRAP ${g.waves.scrap}` : `WAVE ${g.waves.wave} · ${g.waves.left} LEFT · SCRAP ${g.waves.scrap}`)
+        : g.mode === 'frontline' ? `FRONTLINE: ${POINTS[g.fronts[0][0]].name}` : g.final ? `FINAL BATTLE: ${POINTS[g.finalPoint].name}` : 'FRONT: ' + g.fronts[0].map((i) => POINTS[i].name).join(' + ');
       const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
       $('.minfo', r).classList.toggle('final', g.final); }
     // crosshair spread
@@ -193,8 +205,11 @@ export class HUD {
       if (e.type === 'radio') this.radioMsg(e.data.name, e.data.text);
       if (e.type === 'streakReady') this.banner(e.data + ' READY', input.touch ? 'Tap the star button to call it in' : 'Press Z to call it in', '#ffcf6a');
       if (e.type === 'enemyStreak') this.banner('WARNING', `Enemy ${e.data.toLowerCase()} incoming!`, '#ff5a3a');
+      if (e.type === 'wave') this.banner(`WAVE ${e.data}`, e.data % 5 === 0 ? 'Boss wave! A mech is coming.' : 'Defend the core!', '#ff5a3a');
+      if (e.type === 'waveClear') this.banner(`WAVE ${e.data} CLEARED`, 'Spend your scrap before the next wave', '#9fe07a');
+      if (e.type === 'flmove') this.toast(`FRONTLINE MOVES TO ${e.data.point}`, TEAM_COLORS[e.data.team]);
       if (e.type === 'supply') this.toast('SUPPLIES  +ARMOR  +AMMO', '#9fe07a', true);
-      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike') this.onEvent?.(e);
+      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike' || e.type === 'waveClear' || e.type === 'shopClose') this.onEvent?.(e);
     }
     // killcam card: who got you and how much armor they have left
     const kc = $('.killcam', r), kl = g.killer;

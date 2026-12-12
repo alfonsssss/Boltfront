@@ -17,7 +17,7 @@ export const KITS: Kit[] = [
   { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 armor, a bit slower', cd: 15 },
 ];
 export const kitById = (id: string) => KITS.find((k) => k.id === id) ?? KITS[0];
-export const maxHp = (u: Unit) => (u.kit === 'heavy' ? 125 : 100);
+export const maxHp = (u: Unit) => (u.hpMax ?? (u.kit === 'heavy' ? 125 : 100)) + (u.bonusHp ?? 0);
 export const MINE: Gadget = { id: 'mine', name: 'MINE', desc: '', count: 0, speed: 0, grav: 0, radius: 6, dmg: 150, vMul: 4 };
 const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25;
 
@@ -121,7 +121,7 @@ export class Kits {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;
       if (near) sfx.capture(true);
     }
-    u.abilCd = k.cd;
+    u.abilCd = k.cd * (u.cdMul ?? 1);
     return true;
   }
 

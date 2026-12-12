@@ -33,3 +33,14 @@ Mål: mer kaos, snabbare tempo, tydliga mål och wow-ögonblick (Ravenfield-kän
 - Botar: varje bot räknar sin egen streak; laget får kalla in högst en belöning per minut (flyganfall siktar på största fiendeklungan, aldrig nära egna). Killfeed visar "namn ★ BELÖNING"; motståndarens belöningar ger en röd WARNING-banner.
 - Beslut: mech-kills räknas inte mot nya streaks (annars kedjar mechen). W-tangenten ensam är framåt (KeyZ var en gammal AZERTY-reserv, Z är nu streak-tangenten; tangentkoder är fysiska så AZERTY fungerar ändå).
 - Test: `?streak=10` ger alla belöningar. `node tools/p3.cjs` testar varje belöning för spelaren och botar, kartväljaren, mechens vapen/livstid, och update()-kostnad 30 mot 30 med flyganfall+mech+drönare (0,97 → 1,08 ms per bildruta). Alla OK.
+
+## Fas 4 – Spellägen (klar)
+- Lägesval överst i garaget (CONQUEST / FRONTLINE / WAVES), sparas i save.opts.mode. Byte bygger om striden bakom menyn.
+- CONQUEST: som förut (fas 1).
+- FRONTLINE: punkterna tas en i taget i ordningen B–A–C–E–D (FL_CHAIN). Start: Tide äger B+A, Ember E+D, C är öppen. Den som tar den öppna punkten flyttar fronten ett steg mot fienden, och nästa punkt blir neutral (dragkamp, båda kan vända striden). Den som tar fiendens sista punkt vinner direkt. Övriga punkter är låsta (hänglås i topplisten, ingen erövring). Spawn bara vid HQ eller egen punkt närmast fronten (inga squad-spawns). Bleed ×1,4, tidsgräns 7:00 (flest tickets vinner). Sim: 5:33, 7:00, 6:42 → snitt 6,4 min.
+- VÅGOR (`src/waves.ts`): spelaren + 7 botar försvarar C, som byggs om med ringmur (4 portar), 4 torn och en kärnpylon (3000 HP). Våg n = 6 + 3n robotar från kartkanterna (max 26 samtidigt). Snabba skrot-robotar (små, ×1,55 fart, 45 HP) från våg 3, sköldrobotar (Heavy-sköld, 170 HP) från våg 6, fordon från våg 8 (buggy, tank från 10), boss-mech var 5:e våg (1500 + 150·n HP). Fiender skalar +15 % HP och +10 % skada per våg. Fiender inom 10 m från kärnan skadar den; kärnan 0 = OVERRUN.
+- Butik 20 s mellan vågorna (scrap från kills + vågbonus): skada, magasin, pansar, cooldown, extra bot, kärnreparation, torn-turrets (max 4). Klick eller tangent 1–7, START WAVE för att börja direkt. Spelet fortsätter under butiken (ingen paus).
+- Highscore (save.waveBest) visas på lägeskortet och slutskärmen. XP 200 + 50·n per avklarad våg.
+- Beslut: robotar som fastnar (inte närmat sig fortet 5 m på 30 s) flyttas till en ny spawn, och mechen kliver över små hinder (stenar/murar r < 3 m) så bossen inte fastnar.
+- Sim (botar + autopilot-spelare med auto-butik): når våg 16–17 innan kärnan faller (krav: minst 5).
+- Test: `node tools/p4.cjs` (varje läge från meny till slutskärm, låsta punkter, spawnval, frontflytt, butik, boss), `node tools/modes.cjs <mode> <runs>`.
