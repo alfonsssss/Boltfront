@@ -53,3 +53,11 @@ Mål: mer kaos, snabbare tempo, tydliga mål och wow-ögonblick (Ravenfield-kän
 - `src/chaos.ts` (bara grafik/ljud): jetpar sveper över ön var 25–45 s med jetljud, artillerieldsken på avlägsna stränder där smällen kommer efter avstånd/340 s (ljudhastighet), extra rökpelare vid horisonten. Följer Reduce motion.
 - Buggfix på vägen: ljud från avlägsna raketer kunde kasta ett fel (exponentialRamp mot 0) som stoppade spel-loopen. Gain spärras nu över 0.
 - Test: `node tools/p5.cjs` (hus sprängs ner till gångbar ruin, raketer skadar hus, spelaren flyger/strafar/skjuter raketer, nedskjutning → spinn → explosion → respawn, botar flyger helikoptrar, utmaningar skiljer per datum och är stabila, betalas ut, jetplan + artilleri, update() 0,32 ms). Alla OK.
+
+## Verifiering (klar)
+- `npx tsc --noEmit` och `npm run build` utan fel (zip 0,29 MB). Inga sidfel i fulla matcher av varje läge (`tools/modes.cjs`) eller i p1–p5.
+- Sim (autopilot, botar): Conquest 4:38–5:01 (snitt 4,83 min). Frontline 5:13–7:00 (snitt ~6,5 min). Vågor: våg 16 båda körningarna (krav 5+).
+- Stor strid (`tools/bigfight.cjs <port>`, 30 mot 30, flyganfall + Titan Mech + helikoptrar) mot versionen före rundan (2b63590): bildtid i SwiftShader 467 ms mot 517 ms före (mjukvarurendering, bara jämförbar sinsemellan), update() 1,35 ms mot 0,78 ms (av 16,7 ms budget). Inte märkbart sämre.
+- Fixar under verifieringen: övergiven helikopter långt från plattan återställs efter 15 s; fordonsreservationer som hängde kvar på döda/omspawnade botar rensas; en bot som inte når sitt fordon på 12 s släpper det; väntande pilot spawnar direkt i cockpit; helikopterpiloter kan inte ta eller blockera punkter; vkills räknas bara för spelaren.
+- Känt: i Frontline-simuleringarna vinner Ember (orange) ca 8 av 10, även med kartsidorna ombytta, utan helikoptrar/hus och redan i fas 4-versionen. Alltså en lagberoende skillnad i botlogiken som inte gäller Conquest (2–2). Orsaken är inte hittad; i riktigt spel styrs blått lag av spelaren, så effekten kan vara mindre. Nästa steg om det märks: jämföra squad-botarnas beteende (bara blått lag har squad).
+- Skärmdumpar i shots/gameplay/ (granskade: garage med dagliga utmaningar, hus före/efter, helikopter i luften, raketer, stor strid).

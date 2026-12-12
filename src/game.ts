@@ -76,7 +76,7 @@ export interface Unit {
   target: Unit | null; thinkT: number; goal: THREE.Vector3; goalPoint: number;
   burst: number; burstPause: number; aimErr: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number;
   kills: number; deaths: number; caps: number;
-  vehicle: Vehicle | null; claim: Vehicle | null; revT: number; vStuck: number; squad: boolean;
+  vehicle: Vehicle | null; claim: Vehicle | null; claimT?: number; revT: number; vStuck: number; squad: boolean;
   // cover / flank / grenade AI, assist tracking
   cover: { x: number; z: number; px: number; pz: number } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number;
   flank: number; nades: number; nadeCd: number; playerHitT: number; supplyT: number;
@@ -263,7 +263,7 @@ export class Game {
       v.alive = false; v.hp = 0; v.respawnT = v.spec.respawn + 8; v.crash = 0; (v as any).crashBy = attacker; v.hvy = Math.min(0, v.hvy ?? 0);
       const d = v.driver as Unit | null; if (d) { this.exitVehicle(d); this.kill(d, attacker, true, undefined, true); }
       if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; }
-      if (attacker.isPlayer && attacker.team !== v.team) this.events.push({ type: 'vkill', data: v.spec.name }); this.stats.vkills++;
+      if (attacker.isPlayer && attacker.team !== v.team) { this.events.push({ type: 'vkill', data: v.spec.name }); this.stats.vkills++; }
       this.fx.explosion(tmpV.copy(v.pos).setY(v.pos.y + 1.5), 3, 'rocket'); sfx.boom(this.player.pos.distanceTo(v.pos), v.pos);
       return;
     }
@@ -455,7 +455,7 @@ export class Game {
     u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0; u.vehicle = null; u.claim = null; u.cover = null; u.nades = 1; u.nadeCd = 6 + Math.random() * 6; u.flank = 0;
     if (!u.squad && !u.isPlayer && spot.pi < 0 && !initial || !u.isPlayer && initial && Math.random() < 0.5) {
       const free = this.vehicles.filter((v) => v.alive && v.team === u.team && !v.driver && !v.claimedBy && Math.hypot(v.pos.x - x, v.pos.z - z) < 40);
-      if (free.length && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; }
+      if (free.length && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; u.claimT = 0; }
     }
     if (!u.model.root.parent) this.scene.add(u.model.root); // same model is reused (debris are pooled copies)
     u.model.uni.uFlash.value = 0; u.model.kick = 0; u.model.stagger = 0; setRobotDamaged(u.model, false);
@@ -942,7 +942,9 @@ export class Game {
     if (u.vehicle) { this.updateBotVehicle(u, dt); return; }
     if (u.claim) {
       const v = u.claim;
+      u.claimT = (u.claimT ?? 0) + dt;
       if (!v.alive || v.driver || v.claimedBy !== u) u.claim = null;
+      else if (u.claimT > 12) { v.claimedBy = null; u.claim = null; } // never reached it (fighting / blocked): let someone else take it
       else {
         const dx = v.pos.x - u.pos.x, dz = v.pos.z - u.pos.z, d = Math.hypot(dx, dz);
         if (d < 3.5 + v.spec.half[2]) { this.enterVehicle(u, v); return; }
@@ -1312,7 +1314,7 @@ export class Game {
     for (let i = 0; i < POINTS.length; i++) {
       const p = POINTS[i], s = this.points[i];
       const n: [number, number] = [0, 0];
-      for (const u of this.units) if (u.alive && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) < p.r) n[u.team]++;
+      for (const u of this.units) if (u.alive && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) < p.r && u.vehicle?.spec.kind !== 'heli') n[u.team]++; // gunships can't capture or contest
       s.present = n;
       s.contested = n[0] > 0 && n[1] > 0;
       const prevOwner = s.owner;
@@ -1414,18 +1416,23 @@ export class Game {
         if (v.respawnT <= 0) this.resetVehicle(v);
         continue;
       }
+      // drop stale claims (claimant died, respawned with another plan or took another vehicle)
+      if (v.claimedBy) { const c = v.claimedBy as Unit; if (!c.alive || c.claim !== v || c.vehicle) v.claimedBy = null; }
       if (!v.driver && !v.claimedBy && Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) < 25) {
         // a fresh vehicle at base: get a bot into it within a few seconds (nearest free bot, else a waiting one respawns next to it)
         v.waitT = (v.waitT ?? 0) + dt;
         if (v.waitT > 1.2) {
           let best: Unit | null = null, bd = 70 * 70;
           for (const u of this.units) if (u.alive && u.team === v.team && !u.isPlayer && !u.squad && !u.vehicle && !u.claim && !u.target) { const d = u.pos.distanceToSquared(v.pos); if (d < bd) { bd = d; best = u; } }
-          if (!best && v.waitT > 3) { best = this.units.find((u) => !u.alive && u.team === v.team && !u.isPlayer && !u.squad) ?? null; if (best) { this.spawn(best); best.pos.set(v.pos.x + 4, height(v.pos.x + 4, v.pos.z), v.pos.z); } }
-          if (best) { v.claimedBy = best; best.claim = v; v.waitT = 0; }
+          if (!best && v.waitT > 3) { best = this.units.find((u) => !u.alive && u.team === v.team && !u.isPlayer && !u.squad) ?? null; if (best) { this.spawn(best); best.pos.set(v.pos.x + 4, height(v.pos.x + 4, v.pos.z), v.pos.z); if (v.spec.kind === 'heli') { this.enterVehicle(best, v); best = null; v.waitT = 0; } } }
+          if (best) { v.claimedBy = best; best.claim = v; best.claimT = 0; v.waitT = 0; }
         }
       } else v.waitT = 0;
-      if (!v.driver && v.spec.kind === 'heli') this.helis.idle(v, dt);
-      else if (!v.driver) {
+      if (!v.driver && v.spec.kind === 'heli') {
+        this.helis.idle(v, dt);
+        // an abandoned gunship away from the pad is flown back (reset) after 15 s so it never sits unused
+        if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 15) { this.scene.remove(v.root); this.resetVehicle(v); } }
+      } else if (!v.driver) {
         v.speed *= Math.pow(0.2, dt); if (Math.abs(v.speed) > 0.1) driveVehicle(v, 0, 0, dt);
         if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 75) { this.scene.remove(v.root); this.resetVehicle(v); } }
       }
