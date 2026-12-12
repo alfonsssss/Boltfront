@@ -14,7 +14,7 @@ import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
 import { TEAM_COLORS } from './robot';
 
-interface Save { music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
+interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', opts: { ...DEFAULT_OPTS } };
@@ -87,8 +87,14 @@ async function boot() {
     e.stopPropagation(); sfx.click(); save.dn = b.dataset.dn === '0'; persist(); if (game) game.dmgNumbers = save.dn;
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   })); };
-  const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+  const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}<div class="seg wx"><span>Weather</span><div>${WEATHER.map(([v, t]) => `<button data-wx="${v}" class="${(save.weather ?? 'random') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+  const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm']];
   const bindSettings = () => {
+    overlay.querySelectorAll<HTMLElement>('.wx button').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click(); save.weather = b.dataset.wx; persist();
+      b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+      if (save.weather !== 'random') applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
+    }));
     overlay.querySelectorAll<HTMLElement>('.seg button[data-k]').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click();
       const k = b.dataset.k as keyof BattleOpts; const raw = b.dataset.v!;
@@ -126,7 +132,7 @@ async function boot() {
       camera.remove(game.viewGun);
       game.dispose();
     }
-    applyVariant(pickVariant(), { renderer, scene, sky, sun, hemi, fill, post: () => post });
+    applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();

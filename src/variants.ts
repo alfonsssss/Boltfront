@@ -19,17 +19,17 @@ const LOOKS: Record<VariantId, Look> = {
   sunset: {
     sunEl: 0.55, sunSkyEl: 0.1, sun: '#ffbf78', sunI: 3.2, hemiS: '#93a9d6', hemiG: '#6a5a4a', hemiI: 1.15, fill: '#a8b8f0', fillI: 1.05,
     top: '#263a6a', mid: '#b88470', low: '#f2a868', haze: '#f0b88e', cloudA: '#7a6a6c', cloudB: '#ffb070', sunCol: '#ff9a50', stars: 1, cloud: 1, disc: 1,
-    fogNear: 120, fogFar: 430, env: ['#4a5a8a', '#f0b07a', '#5a4a3c'], envI: 1.05, exposure: 0.95, warm: 1, bloom: 0.42, water: '#8a86a8', wet: 0, rain: false,
+    fogNear: 160, fogFar: 520, env: ['#4a5a8a', '#f0b07a', '#5a4a3c'], envI: 1.05, exposure: 0.95, warm: 1, bloom: 0.42, water: '#8a86a8', wet: 0, rain: false,
   },
   fog: {
     sunEl: 0.72, sunSkyEl: 0.32, sun: '#fff0d6', sunI: 2.5, hemiS: '#b9c8da', hemiG: '#7a7262', hemiI: 1.15, fill: '#a8bcd8', fillI: 0.5,
     top: '#7a98bc', mid: '#b4c4d2', low: '#e0dfd6', haze: '#d4d8d4', cloudA: '#c8ccd2', cloudB: '#fff4e0', sunCol: '#fff0d0', stars: 0, cloud: 0.6, disc: 0.6,
-    fogNear: 6, fogFar: 150, env: ['#8fa8c8', '#e4e2d8', '#6a6458'], envI: 0.9, exposure: 1.0, warm: 0.4, bloom: 0.35, water: '#9aa8b0', wet: 0.25, rain: false,
+    fogNear: 45, fogFar: 340, env: ['#8fa8c8', '#e4e2d8', '#6a6458'], envI: 0.9, exposure: 1.0, warm: 0.4, bloom: 0.35, water: '#9aa8b0', wet: 0.25, rain: false,
   },
   storm: {
     sunEl: 0.62, sunSkyEl: 0.25, sun: '#9fb6e6', sunI: 1.25, hemiS: '#5c6c8e', hemiG: '#2e2a2a', hemiI: 0.75, fill: '#7d90c0', fillI: 0.45,
     top: '#070b16', mid: '#151d2e', low: '#2a3446', haze: '#263040', cloudA: '#1c2232', cloudB: '#3c465a', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
-    fogNear: 50, fogFar: 300, env: ['#1e2840', '#3a465c', '#1c1a1a'], envI: 0.7, exposure: 1.15, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
+    fogNear: 90, fogFar: 420, env: ['#1e2840', '#3a465c', '#1c1a1a'], envI: 0.7, exposure: 1.15, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
   },
 };
 
@@ -41,9 +41,11 @@ let lastK = 0, lastTarget = 0; const tmpC = new THREE.Color();
 let flashT = 0, nextBolt = 8, thunderT = -1, flashK = 0;
 
 export function currentVariant() { return cur; }
-export function pickVariant(): VariantId {
+export function pickVariant(pref?: string): VariantId {
   const m = location.search.match(/map=(sunset|fog|storm)/);
-  return m ? (m[1] as VariantId) : VARIANTS[Math.floor(Math.random() * VARIANTS.length)].id;
+  if (m) return m[1] as VariantId;
+  if (pref && VARIANTS.some((v) => v.id === pref)) return pref as VariantId;
+  return VARIANTS[Math.floor(Math.random() * VARIANTS.length)].id;
 }
 
 export function applyVariant(id: VariantId, c: VariantCtx) {

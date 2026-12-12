@@ -131,3 +131,7 @@ Före-bilder: shots/r2-before/ (tagg `fore-kvalitetsrunda-2` = utgångsläget, a
 - Storlek: dist 0.8 MB, zip 0.26 MB (gräns 8 MB). Inget ljud- eller bildfiler, allt procedurellt.
 - CrazyGames: ingen egen helskärmsknapp, ingen Escape, inga externa länkar, all fysik med delta-tid, text läsbar i 800×450.
 - Kvarstående avvikelse: renderingen är tyngre än före runda 2 (mest terräng och skuggor); dynamisk upplösning (0.6–1.0) tar hand om det på svagare datorer.
+
+## Efter runda 2 (2026-12-12): mindre dimma + väderval
+- Användaren: för mycket dimma. Dimavstånd nu Sunset 160–520 m (förut 120–430), Mist 45–340 m (förut 6–150), Storm 90–420 m (förut 50–300).
+- Nytt val "Weather" i startmenyn: Random / Sunset / Mist / Storm, sparas (save.weather). Byter ljuset bakom menyn direkt. ?map= i adressen vinner fortfarande (för tester).
