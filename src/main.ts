@@ -14,6 +14,7 @@ import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
 import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
 import { KITS } from './kits';
+import { STREAKS } from './streaks';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
 interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; opts: BattleOpts }
@@ -171,6 +172,7 @@ async function boot() {
     applyMotion();
     applyLoadout();
     hud.g = game; hud.baseXp = save.xp; setLastStand(0);
+    const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
   (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles;
@@ -337,15 +339,34 @@ async function boot() {
     });
   };
 
+  // airstrike: pick the spot on a map (the battle keeps running)
+  let strikeEl: HTMLElement | null = null;
+  const closeStrike = (x: number | null, z = 0) => { strikeEl?.remove(); strikeEl = null; game.streaks.pickStrike(x, z); if (state === 'play') requestLock(); };
+  const showStrike = () => {
+    document.exitPointerLock?.(); strikeEl?.remove();
+    strikeEl = document.createElement('div'); strikeEl.className = 'strike';
+    const p = game.player, pts = POINTS.map((q, i) => `<i style="left:${smx(q.x)}%;top:${smz(q.z)}%;width:1.6em;height:1.6em;margin:-.8em;background:${game.points[i].owner < 0 ? '#e8e2d4' : TEAM_COLORS[game.points[i].owner]};font-size:.8em;font-style:normal;font-weight:700;text-align:center;line-height:1.6em;color:#141018">${q.name}</i>`).join('');
+    const en = game.units.filter((u) => u.alive && u.team === 1 && (u.markT > game.time || game.streaks.spyT[0] > game.time || u.pos.distanceTo(p.pos) < 45)).map((u) => `<i class="en" style="left:${smx(u.pos.x)}%;top:${smz(u.pos.z)}%"></i>`).join('');
+    strikeEl.innerHTML = `<h2>AIRSTRIKE · ${touch ? 'TAP' : 'CLICK'} THE TARGET</h2><div class="sm"><img alt="" src="${mapUrl()}">${pts}${en}<i class="me" style="left:${smx(p.pos.x)}%;top:${smz(p.pos.z)}%"></i></div><button>CANCEL</button>`;
+    uiRoot.appendChild(strikeEl);
+    strikeEl.querySelector('.sm')!.addEventListener('click', (ev) => {
+      ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(), me = ev as MouseEvent;
+      const px = ((me.clientX - r.left) / r.width) * 100, pz = ((me.clientY - r.top) / r.height) * 100;
+      sfx.click(); closeStrike((50 - px) * MAP * 2 / 100, (50 - pz) * MAP * 2 / 100);
+    });
+    strikeEl.querySelector('button')!.addEventListener('click', (ev) => { ev.stopPropagation(); closeStrike(null); });
+  };
+  (window as any).__strikeAt = (x: number, z: number) => closeStrike(x, z);
   hud.onEvent = (e) => {
-    if (e.type === 'died') { document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'pickstrike') { showStrike(); return; }
+    if (e.type === 'died') { if (strikeEl) closeStrike(null); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
   document.addEventListener('pointerlockchange', () => {
-    if (!touch && !document.pointerLockElement && state === 'play') showPause();
+    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl) showPause();
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }

@@ -4,7 +4,7 @@ export const input = {
   lookX: 0, lookY: 0,
   fire: false, aim: false, qAim: false,
   moveX: 0, moveY: 0, // touch stick
-  jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false, slidePressed: false, dashPressed: false, abilPressed: false, useHeld: false,
+  jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false, slidePressed: false, dashPressed: false, abilPressed: false, useHeld: false, streakPressed: false,
   locked: false,
   touch: false,
   wheel: 0,
@@ -34,6 +34,7 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
     if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyE') input.switchPressed = true;
     if (e.code === 'KeyQ') input.qAim = true;
     if (e.code === 'KeyX') input.abilPressed = true;
+    if (e.code === 'KeyZ') input.streakPressed = true;
     if (e.code === 'KeyC' || e.code === 'ControlLeft') input.slidePressed = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const now = performance.now(); if (now - lastShift < 300) input.dashPressed = true; lastShift = now; }
   });
@@ -61,6 +62,7 @@ export function buildTouchControls(root: HTMLElement) {
     <button class="tb swap" aria-label="Switch weapon"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
     <button class="tb use" aria-label="Enter or exit vehicle"><svg viewBox="0 0 24 24"><path d="M4 15l2-6h12l2 6v4h-3v-2H7v2H4zM7 13h2M15 13h2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     <button class="tb order" aria-label="Squad order"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="16" cy="8" r="3" fill="currentColor"/><path d="M3 19c0-4 10-4 10 0M11 19c0-4 10-4 10 0" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tb streak" aria-label="Kill streak reward"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z" fill="currentColor"/></svg></button>
     <button class="tb abil" aria-label="Class ability"><svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-2 8 9-12h-6z" fill="currentColor"/></svg></button>
     <button class="tb reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>`;
   root.appendChild(wrap);
@@ -77,6 +79,7 @@ export function buildTouchControls(root: HTMLElement) {
   btn('.reload', () => (input.reloadPressed = true));
   btn('.use', () => { input.usePressed = true; input.useHeld = true; }, () => (input.useHeld = false));
   btn('.abil', () => (input.abilPressed = true));
+  btn('.streak', () => (input.streakPressed = true));
   btn('.order', () => (input.orderPressed = true));
   // the fire button also aims while held: drag on it to look
   const fireBtn = wrap.querySelector('.fire') as HTMLElement;

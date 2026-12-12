@@ -3,7 +3,7 @@ import { height, normalAt, obstacles, MAP, WATER, world } from './terrain';
 import { TEAM_COLORS } from './robot';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-export type VKind = 'buggy' | 'tank';
+export type VKind = 'buggy' | 'tank' | 'mech';
 export interface VSpec {
   kind: VKind; name: string; hp: number; maxSpeed: number; accel: number; turn: number; reverse: number;
   // weapon
@@ -13,6 +13,7 @@ export interface VSpec {
 }
 export const VSPECS: Record<VKind, VSpec> = {
   buggy: { kind: 'buggy', name: 'SCOUT BUGGY', hp: 420, maxSpeed: 24, accel: 16, turn: 1.9, reverse: 8, rate: 10, dmg: 15, shell: false, mag: 60, reload: 2.2, spread: 0.02, half: [1.1, 0.8, 1.9], seatY: 1.1, camBack: 8, camUp: 2.6, respawn: 25 },
+  mech: { kind: 'mech', name: 'TITAN MECH', hp: 1500, maxSpeed: 6.5, accel: 5, turn: 1.2, reverse: 4, rate: 7, dmg: 38, shell: false, mag: 90, reload: 2.4, spread: 0.014, half: [1.7, 3.3, 1.5], seatY: 4.6, camBack: 15, camUp: 6.5, respawn: 1e9 },
   tank: { kind: 'tank', name: 'HAMMER TANK', hp: 1400, maxSpeed: 11, accel: 6, turn: 0.9, reverse: 5, rate: 0.4, dmg: 260, shell: true, mag: 1, reload: 2.6, spread: 0.004, half: [1.7, 1.1, 2.6], seatY: 1.6, camBack: 11, camUp: 3.6, respawn: 45 },
 };
 
@@ -24,6 +25,7 @@ export interface Vehicle {
   fireT: number; mag: number; reloadT: number; parts: THREE.Mesh[]; smokeT: number; quat: THREE.Quaternion; idleT: number;
   exhaust: THREE.Object3D; track: { value: number }; trackD?: number;
   ants: THREE.Object3D[]; driverFig: THREE.Object3D; barrelZ: number; recoil: number; bsmoke: number; burnT: number; dustT: number; waitT?: number;
+  legs?: THREE.Object3D[]; pods?: THREE.Object3D[];
 }
 
 const mats = new Map<string, THREE.Material>();
@@ -66,7 +68,44 @@ export function buildVehicle(kind: VKind, team: number) {
     const vi = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.02), dv); vi.position.set(0, 0.84, 0.18); driverFig.add(vi);
     for (const sx of [-1, 1]) { const ar = new THREE.Mesh(cb(0.14, 0.14, 0.5, 0.04), dm); ar.position.set(sx * 0.3, 0.38, 0.28); ar.rotation.x = 0.3; driverFig.add(ar); }
     driverFig.traverse((o) => { (o as THREE.Mesh).castShadow = true; }); }
-  if (kind === 'buggy') {
+  const legs: THREE.Object3D[] = [], pods: THREE.Object3D[] = [];
+  if (kind === 'mech') {
+    // ~6.5 m walker: two jointed legs (hip/knee groups animated by streaks.ts), torso = turret, autocannon arm + rocket pod
+    box(2.0, 0.8, 1.5, dark, root, 0, 3.45, 0, 0.15);                                   // pelvis
+    for (const sx of [-1, 1]) {
+      const hip = new THREE.Group(); hip.position.set(sx * 1.15, 3.4, 0); root.add(hip); legs.push(hip);
+      box(0.8, 0.8, 0.8, acc2, hip, 0, 0, 0, 0.12);                                      // hip joint
+      box(0.75, 1.7, 0.85, body, hip, 0, -0.95, 0.05, 0.14);                              // thigh
+      box(0.82, 0.5, 0.95, acc, hip, 0, -0.55, 0.1, 0.08);                                // thigh armour band
+      const knee = new THREE.Group(); knee.position.set(0, -1.8, 0.05); hip.add(knee); legs.push(knee);
+      box(0.7, 0.7, 0.7, dark, knee, 0, 0, 0, 0.12);
+      box(0.66, 1.6, 0.75, body, knee, 0, -0.85, -0.12, 0.14);                            // shin
+      box(0.72, 0.9, 0.3, acc, knee, 0, -0.7, 0.32, 0.06);                                // shin plate
+      box(1.05, 0.34, 1.6, dark, knee, 0, -1.6, 0.15, 0.1);                               // foot
+    }
+    turret.position.set(0, 3.85, 0); root.add(turret);
+    box(2.6, 1.7, 2.1, body, turret, 0, 0.9, 0, 0.25);                                    // torso
+    box(2.3, 0.35, 1.9, acc, turret, 0, 1.85, -0.05, 0.1);                                // collar
+    box(1.4, 0.55, 0.3, dark, turret, 0, 1.2, 1.08, 0.08);                                // cockpit frame
+    flat(1.15, 0.22, 0.05, glow, turret, 0, 1.22, 1.24);                                   // visor
+    flat(0.5, 0.08, 0.05, glow, turret, 0, 0.55, 1.07);
+    box(1.6, 1.0, 0.7, dark, turret, 0, 0.9, -1.35, 0.12);                                // backpack
+    exhaust.position.set(0, 0.6, -1.75); turret.add(exhaust);
+    for (const sx of [-0.5, 0.5]) { const n = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.5, 8), dark); n.position.set(sx, 0.35, -1.6); n.rotation.x = 0.4; turret.add(n); parts.push(n); }
+    // right arm: twin autocannon
+    barrel.position.set(1.75, 0.95, 0.2); turret.add(barrel);
+    box(0.8, 0.9, 1.0, acc2, barrel, 0, 0, 0, 0.12);
+    box(0.7, 0.7, 1.4, body, barrel, 0, -0.05, 0.9, 0.1);
+    for (const sy of [-0.15, 0.15]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.6, 8), dark); b.rotation.x = Math.PI / 2; b.position.set(0, sy, 2.2); b.castShadow = true; barrel.add(b); parts.push(b); }
+    muzzle.position.set(0, 0, 3.0); barrel.add(muzzle);
+    // left shoulder: 6-tube rocket pod
+    const pod = new THREE.Group(); pod.position.set(-1.7, 1.55, 0.1); turret.add(pod);
+    box(1.0, 0.9, 1.4, acc, pod, 0, 0, 0, 0.12);
+    for (let i = 0; i < 6; i++) { const t = new THREE.Object3D(); t.position.set(-0.25 + (i % 2) * 0.5, 0.25 - Math.floor(i / 2) * 0.25, 0.72); pod.add(t); pods.push(t); flat(0.2, 0.14, 0.04, tail, pod, t.position.x, t.position.y, 0.71); }
+    box(0.5, 0.5, 0.5, dark, turret, -1.45, 0.9, 0.2, 0.1);                               // left fist
+    driverFig.position.set(0, 0.7, 0.4); turret.add(driverFig);
+    { const a = new THREE.Group(); a.position.set(-0.9, 1.9, -0.7); const w = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 2.0, 4).translate(0, 1.0, 0), dark); a.add(w); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), glow); tip.position.y = 2.0; a.add(tip); turret.add(a); ants.push(a); }
+  } else if (kind === 'buggy') {
     box(1.9, 0.35, 3.4, body, root, 0, 0.75, 0, 0.12);
     box(1.75, 0.32, 1.1, acc, root, 0, 0.99, 1.15, 0.1);          // hood
     box(1.6, 0.25, 0.9, acc2, root, 0, 0.95, -1.35, 0.08);       // rear deck
@@ -127,7 +166,8 @@ export function buildVehicle(kind: VKind, team: number) {
     const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.4, 8), dark); brake.rotation.x = Math.PI / 2; brake.position.z = 2.7; barrel.add(brake); parts.push(brake);
     muzzle.position.set(0, 0, 2.95); barrel.add(muzzle);
   }
-  return { root, turret, barrel, muzzle, wheels, parts, exhaust, track, ants, driverFig, barrelZ: barrel.position.z, recoil: 0, bsmoke: 0, burnT: 0, dustT: 0 };
+  root.traverse((o) => { if ((o as THREE.Mesh).isMesh && kind === 'mech') o.castShadow = true; });
+  return { root, turret, barrel, muzzle, wheels, parts, exhaust, track, ants, driverFig, barrelZ: barrel.position.z, recoil: 0, bsmoke: 0, burnT: 0, dustT: 0, legs, pods };
 }
 
 const tmpN = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
@@ -142,7 +182,7 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
   if (slope > 0.3) target *= Math.max(slope > 0.75 ? 0 : 0.4, 1 - (slope - 0.3) * 1.1);
   const a = throttle === 0 ? s.accel * 0.6 : s.accel;
   v.speed += Math.max(-a * dt, Math.min(a * dt, target - v.speed));
-  const turnK = Math.min(1, Math.abs(v.speed) / 4 + (s.kind === 'tank' ? 0.6 : 0));
+  const turnK = Math.min(1, Math.abs(v.speed) / 4 + (s.kind === 'buggy' ? 0 : s.kind === 'mech' ? 1 : 0.6));
   v.yaw -= steer * s.turn * dt * turnK * (v.speed < -0.5 ? -1 : 1);
   let nx = v.pos.x + Math.sin(v.yaw) * v.speed * dt, nz = v.pos.z + Math.cos(v.yaw) * v.speed * dt;
   const r = s.half[0] * 0.9 + 0.3;
@@ -165,7 +205,7 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
   const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
   const hf = height(nx + sy * hz, nz + cy * hz), hb = height(nx - sy * hz, nz - cy * hz);
   const hr = height(nx - cy * hx, nz + sy * hx), hl = height(nx + cy * hx, nz - sy * hx);
-  const pitch = Math.atan2(hb - hf, hz * 2), roll = Math.atan2(hr - hl, hx * 2);
+  const mech = s.kind === 'mech'; const pitch = mech ? 0 : Math.atan2(hb - hf, hz * 2), roll = mech ? 0 : Math.atan2(hr - hl, hx * 2);
   const e = new THREE.Euler(pitch, v.yaw, roll, 'YXZ');
   tmpQ.setFromEuler(e);
   v.quat.slerp(tmpQ, Math.min(1, dt * 8));
@@ -183,7 +223,7 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
   for (const a of v.ants) { a.rotation.x += ((-v.speed * 0.012) + Math.sin(performance.now() * 0.004 + a.position.x) * 0.03 - a.rotation.x) * Math.min(1, dt * 5); a.rotation.z = Math.sin(performance.now() * 0.006 + a.position.x * 3) * 0.04 * Math.min(1, Math.abs(v.speed) / 5 + 0.3); }
   v.track.value += v.speed * dt * 3;
   // tyre / track marks behind both sides, roughly every 0.8 m driven
-  if (world && v.pos.y - g < 0.1) {
+  if (world && !mech && v.pos.y - g < 0.1) {
     v.trackD = (v.trackD ?? 0) + Math.abs(v.speed) * dt;
     if (v.trackD > 0.8) {
       v.trackD = 0; const w = s.kind === 'tank' ? 0.55 : 0.32, o = s.half[0] * (s.kind === 'tank' ? 0.75 : 0.8);
@@ -195,7 +235,7 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
 
 /** Aim the turret at world yaw/pitch (smoothly, limited turn rate). */
 export function aimTurret(v: Vehicle, yaw: number, pitch: number, dt: number) {
-  const rate = v.spec.kind === 'tank' ? 1.6 : 6;
+  const rate = v.spec.kind === 'tank' ? 1.6 : v.spec.kind === 'mech' ? 2.4 : 6;
   let d = yaw - v.tYaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
   v.tYaw += Math.max(-rate * dt, Math.min(rate * dt, d));
   v.tPitch += Math.max(-rate * dt, Math.min(rate * dt, pitch - v.tPitch));

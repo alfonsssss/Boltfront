@@ -159,6 +159,12 @@ export const sfx = {
   capture(good: boolean) { if (good) { tone(520, 520, 0.1, 0.12, 'triangle'); tone(780, 780, 0.18, 0.12, 'triangle', 0.1); tone(1040, 1040, 0.25, 0.08, 'triangle', 0.22); } else { tone(400, 400, 0.1, 0.12, 'triangle'); tone(300, 300, 0.2, 0.12, 'triangle', 0.1); } },
   click() { tone(800, 600, 0.04, 0.08, 'square'); },
   deny() { tone(220, 160, 0.12, 0.1, 'square'); },
+  /** air-raid style warning (airstrike incoming) */
+  siren() { for (let i = 0; i < 3; i++) { tone(560, 880, 0.32, 0.07, 'sawtooth', i * 0.62); tone(880, 560, 0.28, 0.07, 'sawtooth', i * 0.62 + 0.32); } },
+  /** jet flyby roar */
+  jet(dist = 0, p?: P) { const c = chain(dist, panOf(p), 0.3); if (!c) return; noiseTo(c, 2.2, 700, 0.6, 0.35 * att(dist * 0.4), 'bandpass', 0, 2200, 1.2); toneTo(c, 180, 90, 2, 0.05 * att(dist * 0.4), 'sawtooth'); },
+  /** streak ready chime */
+  ready() { tone(660, 660, 0.08, 0.1, 'triangle'); tone(990, 990, 0.16, 0.1, 'triangle', 0.09); },
   stinger(win: boolean) { const n = win ? [523, 659, 784, 1047] : [392, 349, 311, 262]; n.forEach((f, i) => { tone(f, f, 0.5, 0.09, 'triangle', i * 0.16); tone(f / 2, f / 2, 0.6, 0.06, 'sawtooth', i * 0.16); }); },
 };
 

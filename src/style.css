@@ -365,6 +365,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .abil kbd{font-size:.85em;padding:0 .35em;border:1px solid rgba(255,255,255,.6);border-radius:.25em}
 .is-touch .abil kbd{display:none}
 .tb.abil{right:calc(212px + var(--safe-area-inset-right,0px));bottom:calc(92px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;border-color:#ffcf6a;color:#ffcf6a}
+.tb.streak{right:calc(212px + var(--safe-area-inset-right,0px));bottom:calc(156px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;color:#ffcf6a;align-items:center;justify-content:center}
 .is-touch .abil{bottom:auto;top:calc(58px + 4.2em + var(--safe-area-inset-top,0px))}
 /* ---- classes, locks, skins, next unlock (gameplay fas 2) ---- */
 .wpn{position:relative}
@@ -389,3 +390,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .nxt em{display:block;font-style:normal;font-size:.75em;opacity:.75}
 .unl{margin-top:.3em;font-size:.85em;color:#ffcf6a;letter-spacing:.04em}
 .unl b{color:#fff}
+/* ---- kill streaks (gameplay fas 3) ---- */
+.ks{position:absolute;right:1.2em;bottom:11.6em;display:flex;flex-direction:column;align-items:flex-end;gap:.3em;font-size:calc(14px*var(--u,1));pointer-events:none;text-align:right}
+.ks .kr{display:flex;align-items:center;gap:.4em;padding:.3em .6em;background:rgba(255,207,106,.2);border:1px solid #ffcf6a;border-radius:.35em;color:#fff;animation:krp 1.2s infinite}
+.ks .kr b{letter-spacing:.06em}.ks .kr em{font-style:normal;color:#ffcf6a;font-size:.85em}
+@keyframes krp{50%{box-shadow:0 0 0 3px rgba(255,207,106,.25)}}
+.ks .kn{display:flex;align-items:center;gap:.25em;font-size:.8em;color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000}
+.ks .kn i{font-style:normal;font-weight:700;width:1.6em;height:1.6em;line-height:1.6em;text-align:center;border-radius:50%;background:rgba(10,12,16,.55);border:1px solid rgba(255,255,255,.25)}
+.ks .kn i.on{background:#ffcf6a;color:#141018;border-color:#ffcf6a}
+.ks .kn span{margin-left:.35em}
+.ks .mk{display:flex;flex-direction:column;align-items:flex-end;gap:.2em;padding:.4em .6em;background:rgba(10,12,16,.6);border-radius:.4em;color:rgba(255,255,255,.7)}
+.ks .mk b{color:#fff;letter-spacing:.06em}.ks .mk .rdy{color:#9fe07a}
+.tb.streak{display:none}
+body.has-streak .tb.streak{display:flex;background:rgba(255,207,106,.35);border-color:#ffcf6a}
+.strike{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6em;background:rgba(10,8,12,.55);pointer-events:auto;z-index:30}
+.strike h2{margin:0;color:#ff5a3a;letter-spacing:.12em}
+.strike .sm{position:relative;width:min(62vh,80vw);aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid rgba(255,255,255,.6);cursor:crosshair}
+.strike .sm img{width:100%;height:100%;display:block}
+.strike .sm i{position:absolute;width:.8em;height:.8em;margin:-.4em;border-radius:50%;border:1px solid #141018}
+.strike .sm .me{background:#fff}.strike .sm .en{background:#ff3a2a}
+.strike button{padding:.5em 1.4em;font-weight:700;letter-spacing:.08em;color:#fff;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.3);border-radius:.4em}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Game, MATCH } from './game';
 import { kitById, maxHp } from './kits';
+import { STREAKS, streakById } from './streaks';
 import { POINTS, MAP, height, WATER } from './terrain';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
@@ -9,6 +10,8 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = docum
 
 // simple side-view silhouettes of each weapon (menus + killfeed)
 export const ICON: Record<string, string> = {
+  streak: '<path d="M30 2l6 9 11 2-8 8 2 11-11-5-11 5 2-11-8-8 11-2z"/>',
+  mech: '<path d="M22 2h16v8h6v8h-6v4l4 6h-6l-4-6h-4l-4 6h-6l4-6v-4h-6v-8h6z"/>',
   rifle: '<path d="M4 14h40l4-3h10v4H48l-2 2H30l-3 6h-6l2-6H4z"/>',
   smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
   scatter: '<path d="M2 12h44v6H32l-3 6h-7l2-6H2zM46 13h12v4H46z"/>',
@@ -26,7 +29,7 @@ export const CONTROLS_HTML = `
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
   <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
   <div class="row"><kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
-  <div class="row"><kbd>X</kbd> Class ability <kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
+  <div class="row"><kbd>X</kbd> Class ability <kbd>Z</kbd> Streak reward <kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
 
 import { RANKS, rankXp, rankOf, unlocksAt } from './progress';
 export { RANKS, rankXp, rankOf };
@@ -64,6 +67,7 @@ export class HUD {
       <div class="big-banner"><div class="bt"></div><div class="bs"></div></div>
       <div class="dash"><i></i></div>
       <div class="abil"><div class="ab"><i></i></div><span class="an"></span><kbd>X</kbd></div>
+      <div class="ks"></div>
       <div class="hp"><div class="lbl"><span>ARMOR</span><b class="hpn">100</b></div><div class="segs">${'<i><u></u></i>'.repeat(10)}</div></div>
       <div class="ammo"><div class="wn"><svg class="wic" viewBox="0 0 60 28" fill="currentColor"></svg><span></span></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
       <div class="capring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><div class="cl"></div></div>
@@ -116,7 +120,7 @@ export class HUD {
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV));
     if (veh) {
-      $('.ammo .wn span', r).textContent = veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'tank' ? 'tank' : 'buggy');
+      $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
       $('.ammo .cnt span', r).textContent = veh.spec.shell ? '' : ` / ${veh.spec.mag}`;
       $('.ammo .rk', r).innerHTML = '';
@@ -187,8 +191,10 @@ export class HUD {
       if (e.type === 'final') this.banner('FINAL BATTLE', `All forces converge on ${e.data}. Bleed doubled, faster respawns.`, '#ff5a3a');
       if (e.type === 'laststand') this.banner('LAST STAND', e.data === 0 ? 'Tide Corps is almost out. Hold the line!' : 'Ember Legion is breaking. Finish them!', e.data === 0 ? '#ff5a3a' : TEAM_COLORS[0]);
       if (e.type === 'radio') this.radioMsg(e.data.name, e.data.text);
+      if (e.type === 'streakReady') this.banner(e.data + ' READY', input.touch ? 'Tap the star button to call it in' : 'Press Z to call it in', '#ffcf6a');
+      if (e.type === 'enemyStreak') this.banner('WARNING', `Enemy ${e.data.toLowerCase()} incoming!`, '#ff5a3a');
       if (e.type === 'supply') this.toast('SUPPLIES  +ARMOR  +AMMO', '#9fe07a', true);
-      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final') this.onEvent?.(e);
+      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike') this.onEvent?.(e);
     }
     // killcam card: who got you and how much armor they have left
     const kc = $('.killcam', r), kl = g.killer;
@@ -208,6 +214,18 @@ export class HUD {
       const lbl = p.shieldT > 0 ? `SHIELD ${Math.ceil(p.shieldT)}s` : g.repairV ? (input.touch ? 'HOLD CAR BUTTON: REPAIR' : 'HOLD F: REPAIR') : p.abilCd > 0 ? `${k.abil} ${Math.ceil(p.abilCd)}s` : k.abil;
       const an = $('.an', ab); if (an.textContent !== lbl) an.textContent = lbl;
       $<HTMLElement>('.ab i', ab).style.width = (1 - p.abilCd / k.cd) * 100 + '%'; ab.classList.toggle('ready', p.abilCd <= 0); }
+    // kill streaks: earned rewards (Z) + progress to the next one; mech pilot info
+    { const ks = $<HTMLElement>('.ks', r), st = g.streaks, m = st.mechOf(p.vehicle);
+      let h = '';
+      if (m) h = `<div class="mk"><b>TITAN MECH ${Math.ceil(m.t)}s</b><span class="${m.salvoCd > 0 ? '' : 'rdy'}">${input.touch ? 'ABILITY' : '<kbd>X</kbd>'} ROCKETS ${m.salvoCd > 0 ? Math.ceil(m.salvoCd) + 's' : ''}</span><span class="${m.stompCd > 0 ? '' : 'rdy'}">${input.touch ? 'JUMP' : '<kbd>Space</kbd>'} STOMP ${m.stompCd > 0 ? Math.ceil(m.stompCd) + 's' : ''}</span></div>`;
+      else if (p.alive) {
+        const nx = STREAKS.find((q) => q.kills > p.ks);
+        const top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null;
+        h = (top ? `<div class="kr">${input.touch ? '' : '<kbd>Z</kbd>'}<b>${top.name}</b>${st.avail.length > 1 ? `<em>+${st.avail.length - 1}</em>` : ''}</div>` : '')
+          + (nx ? `<div class="kn">${STREAKS.map((q) => `<i class="${p.ks >= q.kills ? 'on' : ''}">${q.kills}</i>`).join('')}<span>${nx.kills - p.ks} kill${nx.kills - p.ks > 1 ? 's' : ''} to ${nx.name}</span></div>` : '');
+      }
+      if (ks.innerHTML !== h) ks.innerHTML = h;
+      document.body.classList.toggle('has-streak', p.alive && st.avail.length > 0 && !p.vehicle); }
     this.updateRadio(dt);
     const hint = $('.hint', r), hm2 = $('.hintm', r);
     if (p.moveAmt > 0.3) this.moved = true; if (g.stats.shots > 0) this.shot = true; if (g.stats.caps > 0) this.capped = true;
@@ -301,7 +319,7 @@ export class HUD {
     });
     for (const u of g.units) {
       if (!u.alive || u.isPlayer || u.vehicle) continue;
-      const spotted = u.team === 1 && u.markT > g.time;
+      const spotted = u.team === 1 && (u.markT > g.time || g.streaks.spyT[0] > g.time);
       if (u.team === 1 && !spotted) { // enemies only show when close to you, or spotted by a drone
         if (!g.player.alive || u.pos.distanceTo(g.player.pos) > 45) continue;
       }
@@ -310,8 +328,8 @@ export class HUD {
     }
     for (const v of g.vehicles) {
       if (!v.alive) continue;
-      if (v.team === 1 && (!g.player.alive || v.pos.distanceTo(g.player.pos) > 70)) continue;
-      const s2 = v.spec.kind === 'tank' ? 7 : 5;
+      if (v.team === 1 && g.streaks.spyT[0] < g.time && v.spec.kind !== 'mech' && (!g.player.alive || v.pos.distanceTo(g.player.pos) > 70)) continue;
+      const s2 = v.spec.kind === 'mech' ? 9 : v.spec.kind === 'tank' ? 7 : 5;
       c.fillStyle = TEAM_COLORS[v.team]; c.strokeStyle = '#141018'; c.lineWidth = 2;
       c.fillRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2); c.strokeRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2);
     }
