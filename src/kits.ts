@@ -121,7 +121,7 @@ export class Kits {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;
       if (near) sfx.capture(true);
     }
-    u.abilCd = k.cd * (u.cdMul ?? 1);
+    u.abilCd = k.cd * (u.cdMul ?? 1); if (u.isPlayer) g.stats.abil++;
     return true;
   }
 

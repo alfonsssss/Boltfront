@@ -16,9 +16,10 @@ import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
 import { KITS } from './kits';
 import { STREAKS } from './streaks';
 import { SHOP, ShopId } from './waves';
+import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; opts: BattleOpts }
+interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
@@ -200,6 +201,30 @@ async function boot() {
   addEventListener('resize', resize); applyQuality(); resize(); refreshPostLook(post!);
 
   // ---------- overlays ----------
+  // ---------- daily challenges ----------
+  const daily = () => (save.daily = ensureDay(save.daily));
+  const dailyExtra = () => ({ wave: game.waves ? game.waves.wave : 0, win: game.winner === 0, mode: game.mode, over: game.over });
+  const dailyVal = (k: number) => { const d = daily(), c = chById(d.ids[k]), v = battleValue(c.metric, game.stats, dailyExtra()); return c.metric === 'wave' ? Math.max(d.prog[k], v) : d.prog[k] + v; };
+  const rewardText = (k: number) => { if (k < 2) return `+${XP_REWARD[k]} XP`; const sk = skinReward(save.xp, save.owned); return sk ? `Skin: ${sk.name}` : `+${XP_REWARD[2]} XP`; };
+  /** check live progress; completing one pays out at once */
+  const dailyCheck = () => {
+    const d = daily();
+    d.ids.forEach((id, k) => {
+      if (d.done[k]) return; const c = chById(id);
+      if (dailyVal(k) >= c.n) {
+        d.done[k] = true; d.prog[k] = c.n;
+        const sk = k === 2 ? skinReward(save.xp, save.owned) : null;
+        if (sk) save.owned.push(sk.id); else { save.xp += XP_REWARD[k]; hud.baseXp += XP_REWARD[k]; }
+        persist(); sfx.capture(true);
+        hud.banner('CHALLENGE COMPLETE', `${c.text} · ${sk ? 'New skin: ' + sk.name : '+' + XP_REWARD[k] + ' XP'}`, '#9fe07a');
+      }
+    });
+  };
+  /** end of battle: bank the battle's progress */
+  const dailyCommit = () => { dailyCheck(); const d = daily(); d.ids.forEach((id, k) => { if (!d.done[k]) d.prog[k] = Math.min(chById(id).n, dailyVal(k)); }); persist(); };
+  const dailyHtml = () => { const d = daily(); return `<div class="daily"><div class="dt">DAILY CHALLENGES</div>${d.ids.map((id, k) => { const c = chById(id), v = Math.min(c.n, d.prog[k]);
+    return `<div class="dc ${d.done[k] ? 'done' : ''}"><div><span>${c.text}</span><em>${d.done[k] ? 'DONE' : rewardText(k)}</em></div><i><u style="width:${(v / c.n) * 100}%"></u></i><b>${v}/${c.n}</b></div>`; }).join('')}</div>`; };
+  (window as any).__daily = () => daily(); (window as any).__dailyCheck = () => dailyCheck();
   const rankBlock = () => {
     const ri = rankOf(save.xp), next = ri < RANKS.length - 1 ? rankXp(ri + 1) : rankXp(ri), prev = rankXp(ri);
     const pct = ri < RANKS.length - 1 ? ((save.xp - prev) / (next - prev)) * 100 : 100;
@@ -225,6 +250,7 @@ async function boot() {
         <div class="sub">Two robot armies. Five flags. One island.</div>
         <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR ROBOT · TIDE CORPS</div></div>
         ${rankBlock()}
+        ${dailyHtml()}
       </div>
       <div class="ocol">${modesHtml()}${loadoutHtml(true)}${settingsHtml()}</div>
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
@@ -303,6 +329,7 @@ async function boot() {
     state = 'over';
     Platform.gameplayStop();
     const s = game.stats;
+    dailyCommit();
     const W = game.waves, reached = W ? W.wave : 0, best = W && reached > (save.waveBest ?? 0);
     if (W && best) save.waveBest = reached;
     const xp = s.xp + (W ? 0 : winner === 0 ? 1500 : 500);
@@ -418,6 +445,7 @@ async function boot() {
   let last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0, frameNo = 0;
   const noAuto = location.search.includes('noauto');
   const tmpCam = new THREE.Vector3();
+  let dailyT = 0;
   const loop = (now: number) => {
     requestAnimationFrame(loop);
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -428,6 +456,7 @@ async function boot() {
       if (state === 'start') { input.lookX = input.lookY = 0; game.camYaw += dt * 0.05; game.player.protectT = 1; }
       game.update(dt);
     }
+    dailyT -= dt; if (dailyT <= 0 && (state === 'play' || state === 'dead')) { dailyT = 0.5; dailyCheck(); }
     if (state === 'dead' && deathPending !== null) { if (now >= deathT || game.killcamT >= 3.2) { const k = deathPending; deathPending = null; showDeath(k); } }
     if (state === 'dead' && deathPending === null) {
       const cd = overlay.querySelector('.cd'); const left = Math.max(0, game.player.respawnT);

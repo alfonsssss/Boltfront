@@ -16,6 +16,7 @@ const GOALS: Record<string, string> = {
 };
 export const ICON: Record<string, string> = {
   streak: '<path d="M30 2l6 9 11 2-8 8 2 11-11-5-11 5 2-11-8-8 11-2z"/>',
+  heli: '<path d="M4 6h52v2H4zM28 8h4v4h-4zM14 12h22l6 4h14v3H42l-6 4H18l-6-5z"/>',
   mech: '<path d="M22 2h16v8h6v8h-6v4l4 6h-6l-4-6h-4l-4 6h-6l4-6v-4h-6v-8h6z"/>',
   rifle: '<path d="M4 14h40l4-3h10v4H48l-2 2H30l-3 6h-6l2-6H4z"/>',
   smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
@@ -131,7 +132,7 @@ export class HUD {
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV));
     if (veh) {
-      $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
+      $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.kind === 'heli' ? 'CHIN GUN' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'heli' ? 'heli' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
       $('.ammo .cnt span', r).textContent = veh.spec.shell ? '' : ` / ${veh.spec.mag}`;
       $('.ammo .rk', r).innerHTML = '';
@@ -233,6 +234,8 @@ export class HUD {
     { const ks = $<HTMLElement>('.ks', r), st = g.streaks, m = st.mechOf(p.vehicle);
       let h = '';
       if (m) h = `<div class="mk"><b>TITAN MECH ${Math.ceil(m.t)}s</b><span class="${m.salvoCd > 0 ? '' : 'rdy'}">${input.touch ? 'ABILITY' : '<kbd>X</kbd>'} ROCKETS ${m.salvoCd > 0 ? Math.ceil(m.salvoCd) + 's' : ''}</span><span class="${m.stompCd > 0 ? '' : 'rdy'}">${input.touch ? 'JUMP' : '<kbd>Space</kbd>'} STOMP ${m.stompCd > 0 ? Math.ceil(m.stompCd) + 's' : ''}</span></div>`;
+      else if (p.vehicle?.spec.kind === 'heli') { const v = p.vehicle, rc = v.hrocketT ?? 0;
+        h = `<div class="mk"><b>HORNET GUNSHIP</b><span class="${rc > 0 ? '' : 'rdy'}">${input.touch ? 'ABILITY' : '<kbd>X</kbd>'} ROCKETS</span><span>${input.touch ? 'JUMP / CROUCH' : '<kbd>W</kbd><kbd>S</kbd>'} ALTITUDE</span><span>${input.touch ? 'STICK' : '<kbd>A</kbd><kbd>D</kbd>'} STRAFE</span></div>`; }
       else if (p.alive) {
         const nx = STREAKS.find((q) => q.kills > p.ks);
         const top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null;

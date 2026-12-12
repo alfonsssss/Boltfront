@@ -36,7 +36,7 @@ const markMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff3020').
 const blobGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
 const blobMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false });
 
-function buildJet() {
+export function buildJet() {
   const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: '#5a6168', metalness: 0.6, roughness: 0.45, flatShading: true });
   const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, mm: THREE.Material = m) => { const me = new THREE.Mesh(geo, mm); me.position.set(x, y, z); me.castShadow = true; g.add(me); return me; };
   add(new THREE.BoxGeometry(1.4, 1.1, 9), 0, 0, 0);
@@ -109,6 +109,7 @@ export class Streaks {
     return true;
   }
   private announce(u: Unit, id: StreakId) {
+    if (u.isPlayer) this.g.stats.streaks++;
     const s = streakById(id), g = this.g;
     g.feed.unshift({ killer: u.name, kTeam: u.team, victim: s.name, vTeam: u.team, rocket: false, t: 6, w: 'streak', me: u.isPlayer });
     if (g.feed.length > 5) g.feed.pop();
