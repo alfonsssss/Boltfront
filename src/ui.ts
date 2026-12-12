@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Game } from './game';
+import { Game, MATCH } from './game';
 import { POINTS, MAP, height, WATER } from './terrain';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
@@ -48,6 +48,7 @@ export class HUD {
         <div class="tk t1"><b>0</b><div class="bar"><i></i></div><span class="tn">${TEAM_NAMES[1]}</span></div>
       </div>
       <div class="compass"><div class="cticks">${Array.from({ length: 24 }, (_, i) => `<span class="${i % 6 === 0 ? 'card' : ''}">${['N', '', '', '', '', '', 'E', '', '', '', '', '', 'S', '', '', '', '', '', 'W', '', '', '', '', ''][i] || (i % 2 === 0 ? String(i * 15) : '·')}</span>`).join('')}</div>${POINTS.map((p) => `<div class="cpt" data-p="${p.name}"><b>${p.name}</b><em></em></div>`).join('')}<i class="cnd"></i></div>
+      <div class="minfo"><span class="clk">0:00</span><span class="frt"></span></div>
       <canvas class="mini" width="300" height="300"></canvas>
       <div class="feed"></div>
       <div class="toast"><span></span></div>
@@ -144,8 +145,14 @@ export class HUD {
     { const cw = $<HTMLElement>('.compass', r).clientWidth || 1, FOV = (120 * Math.PI) / 180, yaw = g.camYaw, cam = g.camera.position;
       const place = (el: HTMLElement, bearing: number) => { let d = bearing - yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; const x = (-d / FOV) * cw; el.style.transform = `translateX(${x}px)`; el.style.opacity = Math.abs(d) > FOV / 2 ? '0' : String(1 - Math.max(0, Math.abs(d) - FOV * 0.38) / (FOV * 0.12)); };
       r.querySelectorAll<HTMLElement>('.cticks span').forEach((el, i) => place(el, -(i * 15 * Math.PI) / 180));
-      r.querySelectorAll<HTMLElement>('.cpt').forEach((el, i) => { const pt = POINTS[i], s2 = g.points[i]; place(el, Math.atan2(pt.x - cam.x, pt.z - cam.z)); el.className = 'cpt' + (s2.owner === 0 ? ' own0' : s2.owner === 1 ? ' own1' : '') + (s2.contested ? ' cont' : ''); (el.querySelector('em') as HTMLElement).textContent = Math.round(Math.hypot(pt.x - cam.x, pt.z - cam.z)) + 'm'; });
+      r.querySelectorAll<HTMLElement>('.cpt').forEach((el, i) => { const pt = POINTS[i], s2 = g.points[i]; place(el, Math.atan2(pt.x - cam.x, pt.z - cam.z)); el.className = 'cpt' + (s2.owner === 0 ? ' own0' : s2.owner === 1 ? ' own1' : '') + (s2.contested ? ' cont' : '') + (g.fronts[0].includes(i) ? ' front' : ''); (el.querySelector('em') as HTMLElement).textContent = Math.round(Math.hypot(pt.x - cam.x, pt.z - cam.z)) + 'm'; });
       $('.compass', r).classList.toggle('hide', !p.alive); }
+    // match clock (counts down to the time limit) + current front
+    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = Math.max(0, Math.ceil(mt.cap - g.time));
+      const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
+      const ft = g.final ? `FINAL BATTLE: ${POINTS[g.finalPoint].name}` : 'FRONT: ' + g.fronts[0].map((i) => POINTS[i].name).join(' + ');
+      const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
+      $('.minfo', r).classList.toggle('final', g.final); }
     // crosshair spread
     // the crosshair gap shows the real cone of the next shot (radians -> pixels at the current fov)
     const ph = innerHeight / 2 / Math.tan((g.camera.fov * Math.PI) / 360);
@@ -176,10 +183,11 @@ export class HUD {
         if (after > before) this.banner('PROMOTED', `Rank ${after + 1} · ${RANKS[after]}`, '#ffcf6a');
       }
       if (e.type === 'streak') this.banner(`${e.data} KILL STREAK`, e.data >= 8 ? 'Unstoppable' : e.data >= 5 ? 'Rampage' : 'On a roll', '#ffcf6a');
+      if (e.type === 'final') this.banner('FINAL BATTLE', `All forces converge on ${e.data}. Bleed doubled, faster respawns.`, '#ff5a3a');
       if (e.type === 'laststand') this.banner('LAST STAND', e.data === 0 ? 'Tide Corps is almost out. Hold the line!' : 'Ember Legion is breaking. Finish them!', e.data === 0 ? '#ff5a3a' : TEAM_COLORS[0]);
       if (e.type === 'radio') this.radioMsg(e.data.name, e.data.text);
       if (e.type === 'supply') this.toast('SUPPLIES  +ARMOR  +AMMO', '#9fe07a', true);
-      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand') this.onEvent?.(e);
+      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final') this.onEvent?.(e);
     }
     // killcam card: who got you and how much armor they have left
     const kc = $('.killcam', r), kl = g.killer;
@@ -199,7 +207,7 @@ export class HUD {
     if (p.moveAmt > 0.3) this.moved = true; if (g.stats.shots > 0) this.shot = true; if (g.stats.caps > 0) this.capped = true;
     if (this.moved && this.shot && this.capped && this.hintT < 100) this.hintT = Math.min(this.hintT, 0.5);
     this.hintT -= dt;
-    hint.classList.toggle('show', this.hintT > 0 && !input.touch); hm2.classList.toggle('show', this.hintT > 0 && input.touch);
+    hint.classList.toggle('show', this.hintT > 0 && !input.touch && p.alive); hm2.classList.toggle('show', this.hintT > 0 && input.touch && p.alive);
   }
   onEvent?: (e: { type: string; data?: any }) => void;
   baseXp = 0; // saved XP at the start of the battle (for rank-up during play)
@@ -273,6 +281,9 @@ export class HUD {
     c.globalAlpha = 0.88; c.drawImage(this.terrainImg, 0, 0); c.globalAlpha = 1;
     // map is drawn north-up with the player's team at the bottom
     const tx = (x: number) => W / 2 - x * s, tz = (z: number) => W / 2 + z * s;
+    // pulsing ring on the current front(s)
+    const pulse = (performance.now() / 1000) % 1.2 / 1.2;
+    for (const i of g.fronts[0]) { const p = POINTS[i]; c.strokeStyle = `rgba(255,120,70,${1 - pulse})`; c.lineWidth = 4; c.beginPath(); c.arc(tx(p.x), tz(-p.z), 18 + pulse * 22, 0, Math.PI * 2); c.stroke(); }
     POINTS.forEach((p, i) => {
       const st = g.points[i];
       c.fillStyle = st.owner === 0 ? TEAM_COLORS[0] : st.owner === 1 ? TEAM_COLORS[1] : '#e8e2d4';

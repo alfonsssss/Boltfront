@@ -332,3 +332,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .setg .lt,.load .lt{font-size:max(9.5px,.75em)}
 .capring .cl,.hp .lbl,.ammo .wn{font-size:max(9.5px,.75em)}
 .garage .bayname,.overfull .mvs{font-size:max(9px,.7em)}
+/* gameplay round, phase 1: spawn screen, match clock, front */
+.smap .spots{position:absolute;inset:0;display:block}
+.smap .spot.mate{border-radius:.35em;min-width:0;width:auto;height:auto;padding:.15em .4em;font-size:max(.72em,11px);border-color:#d8ffff;background:rgba(20,40,48,.85)}
+.smap .spot.mate.sel{background:#d8ffff;color:var(--ink)}
+.smap .spot.off{opacity:.55;border-color:#777;background:rgba(40,40,40,.85);cursor:not-allowed}
+.smap .spot em{display:block;font-style:normal;font-size:max(.62em,9px);color:#ffb08a;font-weight:700}
+.smap .spot.def:not(.sel){box-shadow:0 0 0 3px rgba(255,207,106,.7)}
+.smap .enemy.front{animation:frontp 1.2s ease-out infinite}
+@keyframes frontp{0%{box-shadow:0 0 0 0 rgba(255,110,60,.9)}100%{box-shadow:0 0 0 14px rgba(255,110,60,0)}}
+.sp-title span{margin-left:.6em;color:#ff9a6a}
+.dbtns{display:flex;gap:.6em;justify-content:center}
+.dbtns .big{flex:1;max-width:14em}
+.dbtns .quick{background:linear-gradient(#ffb06a,#ff7a2a)}
+.dbtns kbd{font-size:.7em;padding:.05em .35em;border:1px solid rgba(0,0,0,.4);border-radius:.25em;margin-left:.3em}
+.minfo{position:absolute;left:50%;top:calc(6.6em + var(--safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:.7em;align-items:center;pointer-events:none;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.8);font-size:max(.8em,11px)}
+.minfo .clk{background:rgba(24,20,28,.65);padding:.1em .5em;border-radius:.3em;letter-spacing:.05em}
+.minfo .frt{color:#ff9a6a;animation:frtp 1.6s ease-in-out infinite}
+.minfo.final .clk{background:#c8361f;animation:frtp .8s ease-in-out infinite}
+.minfo.final .frt{color:#fff;background:rgba(200,54,31,.85);padding:.1em .5em;border-radius:.3em}
+@keyframes frtp{50%{opacity:.55}}
+.compass .cpt.front b{animation:frontp 1.2s ease-out infinite;border-radius:50%}
+.battle-over .minfo,.in-menu .minfo{opacity:0}
+
+.dbtns{margin:.2em 0 .6em}

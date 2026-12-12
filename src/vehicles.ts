@@ -23,7 +23,7 @@ export interface Vehicle {
   hp: number; alive: boolean; respawnT: number; driver: any | null; claimedBy: any | null;
   fireT: number; mag: number; reloadT: number; parts: THREE.Mesh[]; smokeT: number; quat: THREE.Quaternion; idleT: number;
   exhaust: THREE.Object3D; track: { value: number }; trackD?: number;
-  ants: THREE.Object3D[]; driverFig: THREE.Object3D; barrelZ: number; recoil: number; bsmoke: number; burnT: number; dustT: number;
+  ants: THREE.Object3D[]; driverFig: THREE.Object3D; barrelZ: number; recoil: number; bsmoke: number; burnT: number; dustT: number; waitT?: number;
 }
 
 const mats = new Map<string, THREE.Material>();

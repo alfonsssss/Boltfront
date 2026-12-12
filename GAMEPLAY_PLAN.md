@@ -1,0 +1,16 @@
+# Gameplay-runda (2026-12-12)
+
+Mål: mer kaos, snabbare tempo, tydliga mål och wow-ögonblick (Ravenfield-känsla). Beslut och avvikelser per fas.
+
+## Fas 1 – Snabbare tempo
+- **Spawnskärm** (efter killcam): karta med HQ, egna flaggor som inte är omstridda och levande squad-kamrater. En kamrat är gråad med orsak (IN COMBAT / IN VEHICLE) om den tagit skada de senaste 4 s eller har en fiende inom 15 m. Spawn vid kamrat = 2–3 m bakom, samma riktning. Förvalt alternativ (guldring) = det som ligger närmast fronten; squad-kamrater föredras lite. Knappen **QUICK SPAWN** (mellanslag) väljer det direkt och spawnar så fort timern tillåter. Knapparna uppdateras 3 ggr/s medan man väntar.
+- **Respawn**: spelaren 3 s, botar 3–5 s (halveras i Final Battle).
+- **Bot-spawn**: squad-botar vid spelaren om hen är säker. Övriga botar spawnar hos en gruppkamrat (eller annan lagkamrat, 80 %) som står vid en front och inte träffats på 1,5 s utan fiende inom 10 m; annars 70 % vid egen flagga närmast fronten, resten vid basen. *Avvikelse:* specen sa bara flagga/bas, men flaggorna ligger ~90 m från varandra så botarna gick för länge; med kamrat-spawn klarar fronttestet 60 %.
+- **Fordon**: ett fordon som står vid basen får en bot inom ~1–3 s (närmaste lediga bot inom 70 m, annars spawnar en väntande bot bredvid).
+- **Fronter** (computeFronts, varannan sekund): primärfronten är gemensam för båda lagen = omstridd punkt, annars punkten mitt emellan lagens territorier (lika långt via nav-rutten från båda lagens flaggor/bas). Den ligger kvar tills ett lag hållit den ostört i 45 s (så det hinner bli motanfall) och nästa front väljs nära den förra. Sekundärfronten är lagets egen bästa anfallspunkt (närmaste flagga laget inte har). Försvar = egen punkt med fiender på. *Avvikelse:* när båda lagen räknade sina egna fronter gick de förbi varandra; med gemensam primärfront möts de.
+- Botar: ~65 % primär, ~25 % sekundär, ~10 % försvar. Grupper om 3–6 med en ledare; följare håller ihop med ledaren på vägen, ledaren saktar in för eftersläntrare. Botar i strid långt från fronten fortsätter trycka mot den i stället för att stå still på fältet.
+- HUD: matchklocka (nedräkning till tidsgränsen) + "FRONT: C + B" under kompassen, pulserande ring på fronten i minikartan, kompassen och spawnkartan.
+- **Kortare matcher**: standard 16 robotar/lag, **230 tickets** (inte 120: fronterna ger ungefär dubbelt så många kills per minut, och med 120 tog matcherna ~2 min). Bleed: 1 punkts underläge = 0,06 tickets/s, 2+ = 0,08/s per punkt, dubbelt i Final Battle.
+- **Final Battle** vid 4:00 eller när ett lag har < 25 tickets: alla botar till punkt C (eller den omstridda punkt som ligger närmast mitten), dubbel bleed, halverad respawn, musiken på max, röd himmel, banner. Tidsgräns 6:00 (Lång: 9:00 / 12:00), då vinner laget med flest tickets.
+- Inställningar: Match length Short (standard) / Long. Tickets 150/230/350. Robotar 8/16/22/30. Gamla sparfiler flyttas till de nya standardvärdena en gång.
+- **Resultat**: tools/matches.cjs, 6 matcher: snitt 5:12 (4:11–6:00), jämnt (3–3 i vinster). tools/p1.cjs: 65–70 % av botarna inom 40 m från fronterna (snitt 50–70 s), spawn vid squad-kamrat och flagga fungerar, Final Battle startar.

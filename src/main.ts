@@ -28,6 +28,7 @@ async function boot() {
   Platform.loadingStart();
   await Platform.init();
   save = loadSave();
+  if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
   const touch = Platform.device !== 'desktop';
   document.body.classList.toggle('is-touch', touch);
@@ -69,9 +70,10 @@ async function boot() {
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
   };
   const SETS: { key: keyof BattleOpts; label: string; vals: { v: any; t: string }[] }[] = [
-    { key: 'teamSize', label: 'Robots per team', vals: [{ v: 8, t: '8' }, { v: 14, t: '14' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
+    { key: 'teamSize', label: 'Robots per team', vals: [{ v: 8, t: '8' }, { v: 16, t: '16' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
     { key: 'difficulty', label: 'Difficulty', vals: [{ v: 0, t: 'Easy' }, { v: 1, t: 'Normal' }, { v: 2, t: 'Hard' }] },
-    { key: 'tickets', label: 'Tickets', vals: [{ v: 120, t: '120' }, { v: 220, t: '220' }, { v: 350, t: '350' }] },
+    { key: 'tickets', label: 'Tickets', vals: [{ v: 150, t: '150' }, { v: 230, t: '230' }, { v: 350, t: '350' }] },
+    { key: 'long', label: 'Match length', vals: [{ v: false, t: 'Short' }, { v: true, t: 'Long' }] },
     { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
   ];
   const gfxHtml = () => `<div class="seg dn"><span>Damage numbers</span><div>${['On', 'Off'].map((t, i) => `<button data-dn="${i}" class="${(save.dn !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg mu"><span>Music</span><div>${['On', 'Off'].map((t, i) => `<button data-mu="${i}" class="${(save.music !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
@@ -142,6 +144,7 @@ async function boot() {
   newGame();
   (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles;
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
+  (window as any).__newGame = () => newGame();
 
   const applySound = () => { setMuted(!save.sound || Platform.muted); setMusic(save.music !== false); };
   Platform.onMuteChange(applySound); applySound();
@@ -215,30 +218,38 @@ async function boot() {
   let mapCache = '';
   const mapUrl = () => (mapCache ||= ((hud as any).terrainImg ?? hud.renderTerrain(300)).toDataURL());
   const smx = (x: number) => 50 - (x / (MAP * 2)) * 100, smz = (z: number) => 50 - (z / (MAP * 2)) * 100;
+  const spotsHtml = () => {
+    const def = game.defaultSpawn();
+    if (game.playerSpawnPoint === -2 || !game.spawnOptions().some((o) => o.key === game.playerSpawnPoint && o.ok)) game.playerSpawnPoint = def;
+    const f = game.fronts[0];
+    return POINTS.map((p, i) => game.points[i].owner === 0 && !game.points[i].contested ? '' : `<div class="enemy ${f.includes(i) ? 'front' : ''}" style="left:${smx(p.x)}%;top:${smz(p.z)}%;background:${game.points[i].owner === 1 ? TEAM_COLORS[1] : '#e8e2d4'}">${p.name}</div>`).join('')
+      + game.spawnOptions().map((o) => `<button class="spot ${o.squad ? 'mate' : ''} ${o.key === game.playerSpawnPoint ? 'sel' : ''} ${o.ok ? '' : 'off'} ${o.key === def ? 'def' : ''}" data-pi="${o.key}" style="left:${smx(o.x)}%;top:${smz(o.z)}%"${o.ok ? '' : ' disabled'}>${o.label}${o.ok ? '' : `<em>${o.why}</em>`}</button>`).join('');
+  };
+  const bindSpots = () => overlay.querySelectorAll<HTMLElement>('.spot').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); if (b.classList.contains('off')) return; game.playerSpawnPoint = +b.dataset.pi!; sfx.click();
+    overlay.querySelectorAll('.spot').forEach((x) => x.classList.toggle('sel', x === b));
+  }));
+  let spotRefresh = 0;
   const showDeath = (killer: string) => {
     state = 'dead';
-    deployT = 5;
-    const spots = game.spawnSpots(0);
+    deployT = 5; game.playerSpawnPoint = -2; // -2 = pick the default (closest to the front)
     show(`<div class="panel death">
       <h2>DESTROYED</h2><div class="by">by <b style="color:${TEAM_COLORS[1]}">${killer}</b></div>
-      <div class="sp-title">CHOOSE DEPLOY POINT</div>
-      <div class="smap"><img alt="" src="${mapUrl()}">
-        ${POINTS.map((p, i) => game.points[i].owner === 0 && !game.points[i].contested ? '' : `<div class="enemy" style="left:${smx(p.x)}%;top:${smz(p.z)}%;background:${game.points[i].owner === 1 ? TEAM_COLORS[1] : '#e8e2d4'}">${p.name}</div>`).join('')}
-        ${spots.map((s) => `<button class="spot ${s.pi === game.playerSpawnPoint ? 'sel' : ''}" data-pi="${s.pi}" style="left:${smx(s.x)}%;top:${smz(s.z)}%">${s.pi < 0 ? 'HQ' : POINTS[s.pi].name}</button>`).join('')}
-      </div>
+      <div class="sp-title">CHOOSE DEPLOY POINT <span>FRONT: ${game.fronts[0].map((i) => POINTS[i].name).join(' + ')}</span></div>
+      <div class="smap"><img alt="" src="${mapUrl()}"><div class="spots">${spotsHtml()}</div></div>
+      <div class="dbtns"><button class="big go">DEPLOY <span class="cd"></span></button><button class="big quick">QUICK SPAWN${touch ? '' : ' <kbd>Space</kbd>'}</button></div>
       ${loadoutHtml()}
-      <button class="big go">DEPLOY <span class="cd"></span></button>
     </div>`);
-    bindLoadout();
-    if (!spots.some((s) => s.pi === game.playerSpawnPoint)) game.playerSpawnPoint = -1;
-    overlay.querySelectorAll<HTMLElement>('.spot').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); game.playerSpawnPoint = +b.dataset.pi!;
-      overlay.querySelectorAll('.spot').forEach((x) => x.classList.toggle('sel', x === b));
-    }));
+    bindLoadout(); bindSpots();
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
+    overlay.querySelector('.quick')!.addEventListener('click', (e) => { e.stopPropagation(); quickSpawn(); });
   };
+  let quickWanted = false;
+  /** spawn at the default (front) option as soon as the respawn timer allows */
+  const quickSpawn = () => { if (state !== 'dead') return; game.playerSpawnPoint = game.defaultSpawn(); quickWanted = true; deploy(); };
   const deploy = () => {
     if (state !== 'dead' || game.player.respawnT > 0.01) return;
+    quickWanted = false;
     game.spawn(game.player);
     hide(); state = 'play'; requestLock();
   };
@@ -296,6 +307,7 @@ async function boot() {
   hud.onEvent = (e) => {
     if (e.type === 'died') { document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
+    if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
@@ -304,7 +316,8 @@ async function boot() {
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }
-    if ((e.code === 'Enter' || e.code === 'Space') && state === 'dead') deploy();
+    if (e.code === 'Enter' && state === 'dead') deploy();
+    if (e.code === 'Space' && state === 'dead' && deathPending === null) quickSpawn();
   });
   // touch: a pause button
   if (touch) {
@@ -337,7 +350,10 @@ async function boot() {
       if (cd) cd.textContent = left > 0.01 ? `(${Math.ceil(left)})` : '';
       overlay.querySelector('.go')?.classList.toggle('wait', left > 0.01);
       deployT -= dt;
-      if (left <= 0.01 && deployT < -6) deploy(); // auto deploy if idle
+      if (left <= 0.01 && (quickWanted || deployT < -6)) deploy(); // quick spawn queued, or auto deploy if idle
+      // squad mates move and get into fights: refresh the spawn buttons a few times a second
+      spotRefresh -= dt;
+      if (spotRefresh <= 0) { spotRefresh = 0.3; const box = overlay.querySelector('.spots'); if (box) { box.innerHTML = spotsHtml(); bindSpots(); } }
     }
     game.updateCamera(dt);
     if (game.over) { // slow orbit around the battlefield after the battle
