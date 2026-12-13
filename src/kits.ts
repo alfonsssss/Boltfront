@@ -54,11 +54,12 @@ function kitParts(id: KitId) {
   r = [mergeGeometries(body)!, mergeGeometries(dark)!, mergeGeometries(glow)!]; kitGeo.set(id, r); return r;
 }
 export function attachKit(u: Unit) {
-  const m = u.model as any; if (m.kitId === u.kit) return;
-  if (m.kitGrp) m.torso.remove(m.kitGrp);
+  const m = u.model as any; const key = u.kit + (u.isPlayer ? '' : '-bot'); if (m.kitId === key) return;
+  if (m.kitGrp) { m.torso.remove(m.kitGrp); m.kitGrp = null; }
+  m.kitId = key; if (u.kit === 'assault' && !u.isPlayer) return; // only the player has a jetpack
   const [b, d, g] = kitParts(u.kit); const grp = new THREE.Group();
   const mb = new THREE.Mesh(b, bodyMat), md = new THREE.Mesh(d, darkMat), mg = new THREE.Mesh(g, u.kit === 'engineer' ? weldMat : glowMats[u.team]);
-  mb.castShadow = md.castShadow = true; grp.add(mb, md, mg); m.torso.add(grp); m.kitGrp = grp; m.kitId = u.kit;
+  mb.castShadow = md.castShadow = true; grp.add(mb, md, mg); m.torso.add(grp); m.kitGrp = grp;
 }
 
 // ---------- shield (curved energy panel, cracks as it takes damage) ----------
@@ -104,7 +105,7 @@ export class Kits {
     const k = kitById(u.kit), g = this.g, near = u.pos.distanceToSquared(g.camera.position) < 70 * 70;
     if (u.kit === 'assault') {
       // X / bots: a boost jump up and forward that costs 45 % of the tank (holding Space flies on the rest)
-      if ((!u.onGround && !u.isPlayer) || u.fuel < BOOST_COST) return false;
+      if (!u.isPlayer || u.fuel < BOOST_COST) return false; // only the player has a jetpack
       u.fuel -= BOOST_COST; u.jetRest = 0;
       u.vy = 15; u.onGround = false; u.jetT = 0.75; u.jetLand = true;
       const f = Math.hypot(u.vel.x, u.vel.z) > 1 ? tv.set(u.vel.x, 0, u.vel.z).normalize() : tv.set(Math.sin(u.yaw), 0, Math.cos(u.yaw));
@@ -250,7 +251,7 @@ export class Kits {
     for (const u of g.units) {
       if (!u.alive || u.vehicle || (u.isPlayer && !g.autopilot) || u.abilCd > 0 || Math.random() < 0.5) continue;
       const gp = u.goalPoint >= 0 ? POINTS[u.goalPoint] : null, pd = gp ? Math.hypot(gp.x - u.pos.x, gp.z - u.pos.z) : 999;
-      if (u.kit === 'assault') { if (gp && pd > 14 && pd < 45 && u.onGround && (u.target || g.points[u.goalPoint].contested || g.points[u.goalPoint].owner !== u.team)) { u.yaw = Math.atan2(gp.x - u.pos.x, gp.z - u.pos.z); u.vel.set(Math.sin(u.yaw) * 6, 0, Math.cos(u.yaw) * 6); this.use(u); } }
+      if (u.kit === 'assault') { /* bots have no jetpack: only the player flies */ }
       else if (u.kit === 'recon') { if ((u.target && u.target.pos.distanceTo(u.pos) > 25) || (gp && pd < 80 && pd > 20)) this.use(u); }
       else if (u.kit === 'heavy') { if (g.time - u.lastHurt < 0.6 && u.target) this.use(u); }
       else if (u.kit === 'engineer') { if (!u.target && gp && pd > 25 && pd < 70 && Math.random() < 0.3) this.use(u); }

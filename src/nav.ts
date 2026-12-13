@@ -97,3 +97,9 @@ export function routeCost(pi: number, x: number, z: number) {
   const v = fields[pi]?.[cellOf(z) * N + cellOf(x)];
   return v === undefined || !isFinite(v) ? Math.hypot(POINTS[pi].x - x, POINTS[pi].z - z) * 1.5 : v;
 }
+
+/** a reachable, walkable spot for robots on foot (has a route to point pi) */
+export function walkableTo(pi: number, x: number, z: number) {
+  const i = cellOf(x), j = cellOf(z); if (i < 0 || j < 0 || i >= N || j >= N) return false;
+  const k = j * N + i; return !!walkFoot[k] && isFinite(fields[pi]?.[k] ?? Infinity);
+}

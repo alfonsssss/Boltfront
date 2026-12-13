@@ -13,6 +13,7 @@ import { Streaks, StreakId, STREAKS } from './streaks';
 import { Waves } from './waves';
 import { Buildings } from './buildings';
 import { Chaos } from './chaos';
+import { Tactics } from './tactics';
 import { Helis } from './heli';
 /** FRONTLINE: points are fought over one at a time in this order (team 0's side first) */
 export const FL_CHAIN = [1, 0, 2, 4, 3];
@@ -81,7 +82,7 @@ export interface Unit {
   cover: { x: number; z: number; px: number; pz: number } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number;
   flank: number; nades: number; nadeCd: number; playerHitT: number; supplyT: number;
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
-  role: number; grp: number; lead: Unit | null;
+  role: number; grp: number; lead: Unit | null; ordV: number; wpOn: boolean;
   // class + ability state
   kit: KitId; abilCd: number; jetT: number; jetLand: boolean; fuel: number; jetOn: boolean; jetHold: number; jetRest: number; shieldT: number; shieldHp: number; markT: number; repairing: number; ks: number;
   wave?: boolean; etype?: 'n' | 'scrap' | 'shield'; spd?: number; hpMax?: number; bonusHp?: number; cdMul?: number; dmgMul?: number;
@@ -117,7 +118,7 @@ export class Game {
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
+  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -154,7 +155,7 @@ export class Game {
     if (this.mode === 'waves') opts = { ...opts, teamSize: 8, vehicles: false };
     this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
-    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene);
+    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this);
     scene.add(this.worldRoot);
     this.buildPoints();
     this.viewGun = new THREE.Group(); this.viewGun.visible = false;
@@ -319,7 +320,7 @@ export class Game {
       burst: 0, burstPause: 0, aimErr: 1, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0,
       kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
       cover: null, coverT: 0, coverCheck: 0, peek: false, peekT: 0, flank: 0, nades: 1, nadeCd: 6, playerHitT: -99, supplyT: 0,
-      role: 0, grp: 0, lead: null,
+      role: 0, grp: 0, lead: null, ordV: -1, wpOn: false,
       kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, fuel: 1, jetOn: false, jetHold: 0, jetRest: 0, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0, ks: 0,
     };
   }
@@ -806,6 +807,7 @@ export class Game {
   frontScore: number[] = []; frontHeld = [0, 0, 0, 0, 0];
   /** the point this bot should be heading for, from its role and the team's fronts */
   wantPoint(u: Unit) {
+    const o = this.tactics.orderOf(u); if (o) return o.pt;
     const f = this.fronts[u.team];
     if (u.role === 1 && f.length > 1) return f[1];
     if (u.role === 2 && this.defendPt[u.team] >= 0) return this.defendPt[u.team];
@@ -813,6 +815,9 @@ export class Game {
   }
 
   pickGoal(u: Unit) {
+    const o = this.tactics.orderOf(u);
+    if (o) { u.goalPoint = o.pt; this.tactics.goalFor(u, o, u.goal); u.ordV = o.v; u.wpOn = o.wp; u.flank = 0; return; }
+    u.wpOn = false;
     const best = this.wantPoint(u);
     u.goalPoint = best;
     const p = POINTS[best];
@@ -963,7 +968,7 @@ export class Game {
       const nt = this.findTarget(u);
       if (nt && nt !== u.target) { u.target = nt; u.aimErr = 1; }
       if (u.squad && this.player.alive && !this.autopilot) this.squadGoal(u);
-      else if (u.goalPoint !== this.wantPoint(u)) this.pickGoal(u);
+      else if (u.goalPoint !== this.wantPoint(u) || (this.tactics.orderOf(u)?.v ?? u.ordV) !== u.ordV) this.pickGoal(u);
       // stuck detection
       const moved = Math.hypot(u.pos.x - u.lastX, u.pos.z - u.lastZ);
       if (moved < 0.3 && !u.target) { u.stuckT += 0.4; if (u.stuckT > 1.2) { u.detour = (Math.random() < 0.5 ? -1 : 1) * 1.3; u.stuckT = 0; if (u.onGround) u.vy = 7; } }
@@ -1020,7 +1025,10 @@ export class Game {
         wishX = fz * u.strafe; wishZ = -fx * u.strafe;
         if (d > Math.min(35, u.prim.botRange * 0.6)) { wishX += fx * 0.8; wishZ += fz * 0.8; }
         // keep pushing toward the front while trading shots far from it (fights happen at the fronts, not in the fields)
-        if (!u.squad && !u.cover) { const pt = POINTS[u.goalPoint], pd = Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z); if (pd > pt.r + 6) { const f = flowDir(u.goalPoint, u.pos.x, u.pos.z); if (f) { const k = pd > 40 ? 0.9 : 0.6; wishX += f[0] * k; wishZ += f[1] * k; } } }
+        const ord = this.tactics.orderOf(u);
+        if (ord && ord.tactic === 'overwatch' && !u.wpOn) { /* overwatch holds its spot and covers the attack */ }
+        else if (ord && u.wpOn && !u.cover) { const wx = ord.wx - u.pos.x, wz = ord.wz - u.pos.z, wd = Math.hypot(wx, wz); if (wd < 7) u.wpOn = false; else { wishX += (wx / wd) * 0.8; wishZ += (wz / wd) * 0.8; } }
+        else if (!u.squad && !u.cover) { const pt = POINTS[u.goalPoint], pd = Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z); if (pd > pt.r + 6) { const f = flowDir(u.goalPoint, u.pos.x, u.pos.z); if (f) { const k = pd > 40 ? 0.9 : 0.6; wishX += f[0] * k; wishZ += f[1] * k; } } }
         speed = 4.2;
       }
       // shooting
@@ -1037,7 +1045,13 @@ export class Game {
       if (dg > 1.5) {
         let dirX = dxg / dg, dirZ = dzg / dg;
         const pt = POINTS[u.goalPoint];
-        if (!(u.squad && this.squadOrder !== 'attack' && this.player.alive) && Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2) {
+        const ord = this.tactics.orderOf(u);
+        if (u.wpOn && ord) {
+          // tactic waypoint first (flank route / overwatch spot), straight there; then on to the point
+          const wx = ord.wx - u.pos.x, wz = ord.wz - u.pos.z, wd = Math.hypot(wx, wz);
+          if (wd < 7) u.wpOn = false; else { dirX = wx / wd; dirZ = wz / wd; }
+        } else if (ord && ord.tactic === 'overwatch') { /* hold the overwatch spot: straight to the slot */ }
+        else if (!(u.squad && this.squadOrder !== 'attack' && this.player.alive) && Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2) {
           const f = flowDir(u.goalPoint, u.pos.x, u.pos.z);
           if (f) { dirX = f[0]; dirZ = f[1]; }
           // flankers swing wide on the approach instead of walking straight in
@@ -1066,8 +1080,9 @@ export class Game {
         speed = dg > 30 ? 7.6 : 6.2; // sprint when far
         if (!u.lead && u.grp >= 0 && dg > 30) { const g = this.groups[u.team][u.grp]; if (g && g.some((m) => m !== u && m.alive && !m.vehicle && m.lead === u && m.pos.distanceToSquared(u.pos) > 14 * 14)) speed = 5.4; }
       } else if (!(u.squad && this.squadOrder !== 'attack') && Math.random() < dt * 0.5) {
-        const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8;
-        u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
+        const o = this.tactics.orderOf(u);
+        if (o) this.tactics.goalFor(u, o, u.goal);
+        else { const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8; u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r); }
       }
       if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; } else if (u.mag < u.prim.mag * 0.5) u.reloadT = u.prim.reload;
     }
@@ -1488,7 +1503,7 @@ export class Game {
     }
     this.updatePoints(dt);
     this.updateSupplies(dt);
-    this.kits.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
+    this.kits.update(dt); this.tactics.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
     // fronts + group leaders every 2 s
     this.frontT -= dt;
     if (this.frontT <= 0) {
