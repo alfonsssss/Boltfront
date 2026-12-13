@@ -22,7 +22,7 @@ export interface Vehicle {
   id: number; spec: VSpec; team: number; home: { x: number; z: number; yaw: number };
   root: THREE.Group; turret: THREE.Group; barrel: THREE.Object3D; muzzle: THREE.Object3D; wheels: THREE.Object3D[];
   pos: THREE.Vector3; yaw: number; speed: number; vy: number; tYaw: number; tPitch: number;
-  hp: number; alive: boolean; respawnT: number; driver: any | null; claimedBy: any | null;
+  hp: number; alive: boolean; respawnT: number; driver: any | null; claimedBy: any | null; empT?: number;
   fireT: number; mag: number; reloadT: number; parts: THREE.Mesh[]; smokeT: number; quat: THREE.Quaternion; idleT: number;
   exhaust: THREE.Object3D; track: { value: number }; trackD?: number;
   ants: THREE.Object3D[]; driverFig: THREE.Object3D; barrelZ: number; recoil: number; bsmoke: number; burnT: number; dustT: number; waitT?: number;

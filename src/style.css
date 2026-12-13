@@ -443,7 +443,6 @@ body.has-streak .tb.streak{display:flex;background:rgba(255,207,106,.35);border-
 .daily .dc b{font-size:.8em;color:rgba(255,255,255,.7)}
 .daily .dc.done span{color:rgba(255,255,255,.55);text-decoration:line-through}.daily .dc.done em{color:#ffcf6a}
 /* FPV drone: thermal camera, world grey, enemy robots glow white (uFlash) */
-body.thermal #gl{filter:grayscale(1) brightness(.62) contrast(1.6)}
 body.thermal::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);
   outline:2px solid rgba(255,255,255,.25);outline-offset:-3.5em}
 body.thermal .hp,body.thermal .ks,body.thermal .wpn{opacity:.35}
@@ -464,3 +463,9 @@ body.thermal .hp,body.thermal .ks,body.thermal .wpn{opacity:.35}
 .usep.warn{color:#fff;background:rgba(200,40,30,.85);font-weight:700;letter-spacing:.04em;font-size:1.05em;animation:warnp .8s ease-in-out infinite alternate}
 @keyframes warnp{from{opacity:.75}to{opacity:1}}
 body.thermal .ammo.lowres .cnt b{color:#ff5a3a}
+
+/* hit by an enemy EMP: guns dead, picture flickers */
+body.emped #gl{animation:empfl .18s steps(2) infinite}
+body.emped::before{content:'EMP · WEAPONS OFFLINE';position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:3;pointer-events:none;color:#9fe8ff;font-weight:700;letter-spacing:.12em;font-size:1.1em;text-shadow:0 0 8px #000}
+@keyframes empfl{0%{filter:saturate(.3) brightness(1.25) hue-rotate(160deg)}100%{filter:saturate(.6) brightness(.85)}}
+.rm.emped #gl,body.rm.emped #gl{animation:none;filter:saturate(.4) brightness(1.1)}

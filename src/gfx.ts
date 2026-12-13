@@ -1,3 +1,4 @@
+import { thermalU } from './robot';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -107,18 +108,29 @@ export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   // Tone mapping + sRGB output + grade + edge chromatic aberration + film grain in ONE pass (replaces OutputPass).
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm, uTherm; varying vec2 vUv;
     vec3 aces(vec3 x){ x *= uExposure; const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
     float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main(){
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
       vec2 off = d * r2 * 0.012 * uCA;
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      vec3 raw = c;
       c = aces(c);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      if (uTherm > 0.5) {
+        // FPV thermal camera: the world as dim grey, enemy robots (drawn in HDR magenta by robot.ts) white hot with a glow halo.
+        // Independent of weather and time of day, so storm nights and mist still show targets far away.
+        float hot = clamp((min(raw.r, raw.b) - raw.g) * 1.5, 0.0, 1.0);
+        float w = 0.05 + pow(l, 0.9) * 0.3;
+        c = vec3(mix(w, 1.0, hot));
+        c *= 1.0 - 0.55 * smoothstep(0.2, 0.9, r2 * 2.2);
+        c = pow(c, vec3(1.0 / 2.2)) + (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.06;
+        gl_FragColor = vec4(c, 1.0); return;
+      }
       // pull pink/magenta out of the mid tones (sunset stays warm gold instead of candy pink)
       float mag = clamp((c.r + c.b) * 0.5 - c.g, 0.0, 1.0);
       c = mix(c, vec3(l) * vec3(1.06, 1.0, 0.92), mag * 0.45);
@@ -138,7 +150,7 @@ export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.35, 1.6);
   composer.addPass(bloom);
-  const grade = new ShaderPass(GradeShader); composer.addPass(grade);
+  const grade = new ShaderPass(GradeShader); grade.uniforms.uTherm = thermalU; composer.addPass(grade); // ShaderPass clones uniforms: re-share the thermal switch
   const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); // MSAA is off with the composer: FXAA on the final image
   return { composer, bloom, grade, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (w2 * pr), 1 / (h2 * pr)); } };
 }

@@ -13,6 +13,10 @@ export function initAudio() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
   try {
     ctx = new AudioContext();
+    // the browser can suspend/interrupt the context (other audio, device change, tab switch): bring it back on its own
+    const wake = () => { if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
+    ctx.addEventListener('statechange', () => setTimeout(wake, 250));
+    for (const ev of ['pointerdown', 'keydown', 'visibilitychange']) addEventListener(ev, wake, { passive: true });
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
     master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(comp); comp.connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.connect(master);
@@ -29,6 +33,7 @@ export function initAudio() {
     startAmbience(); startMusic();
     // test aid: RMS level of the mix
     const an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); const buf = new Float32Array(2048);
+    (window as any).__voices = () => live.length; (window as any).__audioState = () => ctx?.state;
     (window as any).__audioLevel = () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length); };
   } catch { ctx = null; }
 }
@@ -39,8 +44,15 @@ export function setListener(x: number, y: number, z: number, yaw: number) { list
 
 // ---------- voice chain: in -> distance lowpass -> pan -> dry + reverb send ----------
 interface Ch { inp: GainNode; t: number }
+// Voice budget: every sound builds a few short-lived nodes. In big fights 50+ robots fire at once; too many live nodes
+// overload the audio thread and the browser drops the whole output for a moment. Far/quiet voices are skipped first.
+const live: number[] = [];
 function chain(dist: number, pan: number, verb = 0.15, vol = 1): Ch | null {
   if (!ctx || !sfxBus || !verbIn) return null;
+  if (!Number.isFinite(dist)) dist = 0; if (!Number.isFinite(pan)) pan = 0;
+  const now = ctx.currentTime; while (live.length && live[0] < now) live.shift();
+  const n = live.length; if ((n > 60 && dist > 6) || (n > 40 && dist > 40) || (n > 25 && dist > 90) || n > 110) return null;
+  live.push(now + 0.5);
   const t = ctx.currentTime + Math.min(0.35, dist / 343); // far shots arrive a little later
   const inp = ctx.createGain(); inp.gain.value = vol;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(900, 17000 * Math.pow(0.965, dist)); lp.Q.value = 0.4;
@@ -176,6 +188,10 @@ export const sfx = {
   siren() { for (let i = 0; i < 3; i++) { tone(560, 880, 0.32, 0.07, 'sawtooth', i * 0.62); tone(880, 560, 0.28, 0.07, 'sawtooth', i * 0.62 + 0.32); } },
   /** jet flyby roar */
   jet(dist = 0, p?: P) { const c = chain(dist, panOf(p), 0.3); if (!c) return; noiseTo(c, 2.2, 700, 0.6, 0.35 * att(dist * 0.4), 'bandpass', 0, 2200, 1.2); toneTo(c, 180, 90, 2, 0.05 * att(dist * 0.4), 'sawtooth'); },
+  /** EMP: falling electric whine + thump */
+  emp(dist = 0, p?: P) { const a = att(dist * 0.5, 160); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.4); if (!c) return; toneTo(c, 2400, 60, 0.9, 0.22 * a, 'sawtooth'); toneTo(c, 70, 30, 0.6, 0.5 * a, 'sine'); noiseTo(c, 0.5, 3000, 1.5, 0.25 * a, 'bandpass', 0, 400); },
+  /** orbital laser hum/crackle, called a few times a second while it burns */
+  laser(dist = 0, p?: P) { const a = att(dist * 0.6, 160); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.3); if (!c) return; toneTo(c, 120, 110, 0.36, 0.25 * a, 'sawtooth'); toneTo(c, 880, 840, 0.36, 0.05 * a, 'square'); noiseTo(c, 0.36, 5000, 1, 0.18 * a, 'highpass'); },
   /** streak ready chime */
   ready() { tone(660, 660, 0.08, 0.1, 'triangle'); tone(990, 990, 0.16, 0.1, 'triangle', 0.09); },
   stinger(win: boolean) { const n = win ? [523, 659, 784, 1047] : [392, 349, 311, 262]; n.forEach((f, i) => { tone(f, f, 0.5, 0.09, 'triangle', i * 0.16); tone(f / 2, f / 2, 0.6, 0.06, 'sawtooth', i * 0.16); }); },
@@ -253,3 +269,32 @@ function schedule() {
     mus.next += s16; mus.step++;
   }
 }
+
+// ---------- FPV drone buzz: one looping voice (two detuned saw rotors + prop wash noise), pitch follows speed ----------
+export interface Buzz { set(speed: number, vol: number, pan?: number): void; stop(): void }
+export function droneBuzz(): Buzz | null {
+  if (!ctx || !sfxBus || !noiseBuf) return null;
+  const c = ctx, out = c.createGain(); out.gain.value = 0;
+  const pn = c.createStereoPanner(); out.connect(pn); pn.connect(sfxBus);
+  const am = c.createGain(); am.gain.value = 0.75; am.connect(out); // rotor wobble (amplitude modulation) before the volume
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(am);
+  const oscs = [0, 7].map((det) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 170 + det; const g = c.createGain(); g.gain.value = 0.11; o.connect(g); g.connect(lp); o.start(); return o; });
+  const wob = c.createOscillator(); wob.frequency.value = 23; const wg = c.createGain(); wg.gain.value = 0.25; wob.connect(wg); wg.connect(am.gain); wob.start();
+  const ns = c.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 900; nf.Q.value = 0.8;
+  const ng = c.createGain(); ng.gain.value = 0.35; ns.connect(nf); nf.connect(ng); ng.connect(lp); ns.start();
+  let dead = false;
+  return {
+    set(speed, vol, pan = 0) {
+      if (dead) return; const t = c.currentTime, k = Math.max(0, Math.min(1, speed / 34));
+      oscs[0].frequency.setTargetAtTime(150 + 160 * k, t, 0.12); oscs[1].frequency.setTargetAtTime(157 + 165 * k, t, 0.12);
+      nf.frequency.setTargetAtTime(700 + 900 * k, t, 0.15); wob.frequency.setTargetAtTime(18 + 14 * k, t, 0.2);
+      out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(Number.isFinite(vol) ? Math.max(0, vol) : 0, t, 0.08); out.gain.setTargetAtTime(0, t + 0.25, 0.1); // fades out by itself if the game stops updating it (pause) pn.pan.setTargetAtTime(Number.isFinite(pan) ? Math.max(-1, Math.min(1, pan)) : 0, t, 0.05);
+    },
+    stop() {
+      if (dead) return; dead = true; const t = c.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.05);
+      for (const o of [...oscs, wob]) o.stop(t + 0.4); ns.stop(t + 0.4); setTimeout(() => pn.disconnect(), 600);
+    },
+  };
+}
+/** pan (-1..1) and distance of a world point from the listener, for looping voices */
+export function panDist(p: { x: number; z: number; y?: number }) { return { pan: panOf(p), dist: Math.hypot(p.x - listener.x, p.z - listener.z, (p.y ?? listener.y) - listener.y) }; }

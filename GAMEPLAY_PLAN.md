@@ -89,3 +89,9 @@ Mål: mer kaos, snabbare tempo, tydliga mål och wow-ögonblick (Ravenfield-kän
 - FPV drone: after the blast the camera stays ~1.3 s a few metres behind the explosion, then returns to your robot.
 - Pause menu: CHANGE LOADOUT (counts as a death: ticket, death stat, 3 s respawn, no kill for anyone) opens the REDEPLOY screen with loadout + deploy map.
 - Test: tools/fixes6.cjs.
+
+## Feedback round 2026-12-13 (night)
+- FPV thermal camera is weather-independent: fog pushed to 260-1600 m and rain hidden while flying; the grade pass draws the world dim grey and enemy robots (HDR magenta sentinel from robot.ts, LOD models included) white hot with a bloom halo. tools/dronestorm.cjs makes storm/fog/sunset shots.
+- Sound: voice budget in audio.chain (far voices dropped first when many are live) so big fights can't overload the audio thread; the AudioContext resumes itself after being suspended/interrupted. Drone rotor buzz (own drone + nearest bot kamikaze, panned). tools/audio6.cjs (graph logic; headless can't measure real dropouts).
+- Titan Mech / buggy MG: player bullets go from the muzzle to the point under the crosshair (tighter spread for the player).
+- New kill streaks: ARTILLERY (6, map pick, 12 shells), EMP BLAST (8, 55 m: enemy guns/vehicles dead 6 s, enemy drones drop; the player hit by one sees a flicker + can't fire), ORBITAL LASER (12, map pick, beam walks 26 m over 6 s). Bots call them in too. tools/streaks2.cjs.

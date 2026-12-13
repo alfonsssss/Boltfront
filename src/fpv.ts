@@ -4,9 +4,10 @@
 //  - Bot pilots: send a kamikaze drone that homes in on their target; it can be shot down.
 import * as THREE from 'three';
 import type { Game, Gadget, Unit } from './game';
-import { height, WATER, MAP, rayHitWorld } from './terrain';
+import { height, WATER, MAP, rayHitWorld, world } from './terrain';
+import { thermalU } from './robot';
 import { input } from './input';
-import { sfx } from './audio';
+import { sfx, droneBuzz, panDist, type Buzz } from './audio';
 
 export const FPV_BOOM: Gadget = { id: 'fpv', name: 'FPV DRONE', desc: '', count: 0, speed: 0, grav: 0, radius: 7, dmg: 240, vMul: 2.2 };
 const BOT_BOOM: Gadget = { id: 'fpv', name: 'FPV DRONE', desc: '', count: 0, speed: 0, grav: 0, radius: 4.5, dmg: 110, vMul: 1.5 };
@@ -19,7 +20,7 @@ export class Fpv {
   drone = { on: false, pos: new THREE.Vector3(), speed: 22, ammo: DRONE_AMMO, t: 0, fireT: 0, mesh: null as THREE.Group | null, hits: 0, yaw0: 0, pitch0: 0 };
   kamis: Kami[] = [];
   constructor(g: Game) { this.g = g; }
-  dispose() { this.endDrone(false); for (const k of this.kamis) this.g.scene.remove(k.g); }
+  dispose() { this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
 
   /** player pilot: take off from just above the robot's head, facing where it looks */
   launch(u: Unit) {
@@ -29,14 +30,14 @@ export class Fpv {
     d.pos.set(u.pos.x + Math.sin(g.camYaw) * 0.8, u.pos.y + 2.6, u.pos.z + Math.cos(g.camYaw) * 0.8);
     g.camPitch = Math.max(0.05, g.camPitch);
     // the camera sits inside the drone: its own body would cover the view, so it is not drawn while you fly it
-    document.body.classList.add('thermal');
+    document.body.classList.add('thermal'); this.thermal(true);
     g.events.push({ type: 'order', data: 'FPV DRONE ONLINE' }); sfx.dash();
     return true;
   }
   endDrone(boom: boolean) {
     const g = this.g, d = this.drone; if (!d.on) return;
     d.on = false;
-    document.body.classList.remove('thermal');
+    document.body.classList.remove('thermal'); this.thermal(false);
     if (boom) {
       g.explode(tv.copy(d.pos), g.player, FPV_BOOM);
       // stay a moment and watch the blast from a few metres back before returning to your robot
@@ -45,6 +46,26 @@ export class Fpv {
       this.afterPos.set(d.pos.x - Math.sin(g.camYaw) * cp * 7, d.pos.y + 2.5, d.pos.z - Math.cos(g.camYaw) * cp * 7);
       this.afterPos.y = Math.max(this.afterPos.y, height(this.afterPos.x, this.afterPos.z) + 1.6);
     } else this.back();
+  }
+  /** thermal camera: sees through fog, rain and night (weather-independent), enemies hot white at any range */
+  private saved: { near: number; far: number; rain: boolean } | null = null;
+  thermal(on: boolean) {
+    const fog = this.g.scene.fog as THREE.Fog | null;
+    if (on && !this.saved) {
+      this.saved = { near: fog?.near ?? 0, far: fog?.far ?? 0, rain: world.rainOn };
+      if (fog) { fog.near = 260; fog.far = 1600; } world.rainOn = false; thermalU.value = 1;
+    } else if (!on && this.saved) {
+      if (fog) { fog.near = this.saved.near; fog.far = this.saved.far; } world.rainOn = this.saved.rain; thermalU.value = 0; this.saved = null;
+    }
+  }
+  /** looping rotor buzz: your own drone loud and centred, the nearest kamikaze drone panned and fading with distance */
+  buzz: Buzz | null = null; kBuzz: Buzz | null = null;
+  sound() {
+    const d = this.drone;
+    if (d.on) { this.buzz ??= droneBuzz(); this.buzz?.set(d.speed, 0.42); } else if (this.buzz) { this.buzz.stop(); this.buzz = null; }
+    let best: { pan: number; dist: number } | null = null;
+    for (const k of this.kamis) if (k.alive) { const pd = panDist(k.pos); if (pd.dist < 70 && (!best || pd.dist < best.dist)) best = pd; }
+    if (best) { this.kBuzz ??= droneBuzz(); this.kBuzz?.set(30, 0.3 * (1 - best.dist / 70) ** 1.6, best.pan); } else if (this.kBuzz) { this.kBuzz.stop(); this.kBuzz = null; }
   }
   /** after-blast view running: counts down, then puts the camera back behind your own eyes */
   after = 0; afterPos = new THREE.Vector3(); afterLook = new THREE.Vector3();
@@ -111,7 +132,7 @@ export class Fpv {
     return { k: best, t: bt };
   }
   hitKami(k: Kami, dmg: number) { k.hp -= dmg; if (k.hp <= 0) this.boomKami(k, false); }
-  private boomKami(k: Kami, full: boolean) {
+  boomKami(k: Kami, full: boolean) {
     k.alive = false; this.g.scene.remove(k.g);
     if (full) this.g.explode(tv.copy(k.pos), k.owner, BOT_BOOM);
     else { this.g.fx.spark(tv.copy(k.pos), 14, new THREE.Color('#ffb060'), 6); this.g.fx.smoke(tv, 0.8); }
@@ -120,6 +141,7 @@ export class Fpv {
   update(dt: number) {
     const g = this.g;
     if (this.drone.on && (!g.player.alive || g.over)) this.endDrone(false);
+    this.sound();
     // thermal view: enemy robots glow white
     if (this.drone.on) for (const u of g.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1;
     for (const k of this.kamis) {

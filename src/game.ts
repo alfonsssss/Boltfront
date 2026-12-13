@@ -111,7 +111,7 @@ export interface Unit {
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
   role: number; grp: number; lead: Unit | null; ordV: number; wpOn: boolean;
   // class + ability state
-  kit: KitId; abilCd: number; jetT: number; jetLand: boolean; fuel: number; jetOn: boolean; jetHold: number; jetRest: number; shieldT: number; shieldHp: number; markT: number; repairing: number; ks: number;
+  kit: KitId; abilCd: number; jetT: number; jetLand: boolean; fuel: number; jetOn: boolean; jetHold: number; jetRest: number; shieldT: number; shieldHp: number; markT: number; repairing: number; ks: number; empT: number;
   wave?: boolean; etype?: 'n' | 'scrap' | 'shield'; spd?: number; hpMax?: number; bonusHp?: number; cdMul?: number; dmgMul?: number;
 }
 
@@ -173,6 +173,8 @@ export class Game {
   }
   vehicles: Vehicle[] = [];
   nearVehicle: Vehicle | null = null;
+  /** point under the crosshair while driving (test aid) */
+  vAim = new THREE.Vector3();
   firstPerson = true; // always first person on foot (vehicles use a chase camera)
   sightType = 'iron'; sightY = 0.15; sightZ = 0.1; viewPistol = false;
   viewGun: THREE.Group;
@@ -350,7 +352,7 @@ export class Game {
       kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
       cover: null, coverT: 0, coverCheck: 0, peek: false, peekT: 0, flank: 0, nades: 1, nadeCd: 6, playerHitT: -99, supplyT: 0,
       role: 0, grp: 0, lead: null, ordV: -1, wpOn: false,
-      kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, fuel: 1, jetOn: false, jetHold: 0, jetRest: 0, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0, ks: 0,
+      kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, fuel: 1, jetOn: false, jetHold: 0, jetRest: 0, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0, ks: 0, empT: -99,
     };
   }
 
@@ -625,6 +627,7 @@ export class Game {
 
   playerFire(rateMul = 1) {
     const u = this.player;
+    if (u.empT > this.time) { u.fireT = 0.4; sfx.dry(); return; } // hit by an enemy EMP
     const camDir = tmpN; this.camera.getWorldDirection(camDir);
     if (u.weapon === 1) {
       if (u.rockets <= 0) { u.weapon = 0; return; }
@@ -745,6 +748,7 @@ export class Game {
   }
 
   botFire(u: Unit, t: Unit) {
+    if (u.empT > this.time) { u.fireT = 0.4; return; } // EMP: weapons offline
     const w = u.prim;
     u.fireT = 1 / w.botRate;
     const from = this.muzzlePos(u, new THREE.Vector3());
@@ -924,7 +928,8 @@ export class Game {
       return;
     }
     v.mag--; if (v.mag <= 0) { v.reloadT = s.reload; v.mag = s.mag; }
-    const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * s.spread, (Math.random() - 0.5) * 2 * s.spread, (Math.random() - 0.5) * 2 * s.spread)).normalize();
+    const sp = s.spread * (u.isPlayer ? 0.4 : 1); // player aims through the crosshair: tight cone
+    const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * sp, (Math.random() - 0.5) * 2 * sp, (Math.random() - 0.5) * 2 * sp)).normalize();
     const o = aimOrigin ?? from;
     const wt = rayHitWorld(o, d, 220);
     const hit = this.rayTargets(o, d, 220, u.team);
@@ -943,6 +948,7 @@ export class Game {
 
   updateBotVehicle(u: Unit, dt: number) {
     const v = u.vehicle!;
+    if ((v.empT ?? 0) > this.time && v.spec.kind !== 'heli') { v.speed *= Math.max(0, 1 - dt * 2); driveVehicle(v, 0, 0, dt); return; } // EMP: dead engine
     if (v.spec.kind === 'heli') { this.helis.bot(u, v, dt); return; }
     u.thinkT -= dt;
     if (u.thinkT <= 0) {
@@ -1215,12 +1221,13 @@ export class Game {
     if (k.has('KeyA') || k.has('ArrowLeft')) st -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) st += 1;
     th = Math.max(-1, Math.min(1, th)); st = Math.max(-1, Math.min(1, st));
+    const empd = (v.empT ?? 0) > this.time; if (empd) { th = 0; st = 0; }
     if (v.spec.kind !== 'heli') driveVehicle(v, th, st, dt);
     u.pos.copy(v.pos); u.yaw = this.camYaw;
     // turret follows where the camera looks: aim at the point under the crosshair
     const o = this.camera.position, cd = new THREE.Vector3(); this.camera.getWorldDirection(cd);
     const dist = Math.min(rayHitWorld(o, cd, 300), this.rayTargets(o, cd, 300, u.team).t);
-    const aimP = o.clone().addScaledVector(cd, Math.max(8, dist));
+    const aimP = o.clone().addScaledVector(cd, Math.max(8, dist)); this.vAim = aimP;
     const from = new THREE.Vector3(); v.turret.getWorldPosition(from); from.y += 0.4;
     const dx = aimP.x - from.x, dz = aimP.z - from.z, hd = Math.hypot(dx, dz);
     let pitch = Math.atan2(aimP.y - from.y, hd);
@@ -1228,8 +1235,10 @@ export class Game {
     aimTurret(v, Math.atan2(dx, dz), pitch, dt);
     if (v.reloadT > 0) v.reloadT -= dt;
     v.fireT -= dt;
-    if (input.fire && v.fireT <= 0 && v.reloadT <= 0) {
-      const dir = new THREE.Vector3(Math.sin(v.tYaw) * Math.cos(v.tPitch), Math.sin(v.tPitch), Math.cos(v.tYaw) * Math.cos(v.tPitch));
+    if (input.fire && v.fireT <= 0 && v.reloadT <= 0 && !empd) {
+      let dir = new THREE.Vector3(Math.sin(v.tYaw) * Math.cos(v.tPitch), Math.sin(v.tPitch), Math.cos(v.tYaw) * Math.cos(v.tPitch));
+      // machine guns (buggy, Titan Mech): bullets go from the muzzle straight to the point under the crosshair, like hand guns
+      if (!v.spec.shell && v.spec.kind !== 'heli') { const m = new THREE.Vector3(); v.muzzle.getWorldPosition(m); const to = aimP.clone().sub(m); if (to.lengthSq() > 4) dir = to.normalize(); }
       this.vehicleFire(v, u, dir);
       if (v.spec.shell) v.fireT = v.spec.reload;
     }

@@ -168,15 +168,18 @@ function segGeos(team: number, cls: RobotClass, player: boolean, skin = 'standar
 }
 
 /** Shared per-robot uniforms: hit flash, team rim light, dither fade. */
+/** FPV thermal camera on: enemy robots (uFlash = 1) are drawn hot white straight through fog and darkness */
+export const thermalU = { value: 0 };
 export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color }; uFade: { value: number }; uPat: { value: number }; uPatCol: { value: THREE.Color }; uBase: { value: THREE.Color } }
 
 function patch(sh: THREE.WebGLProgramParametersWithUniforms, u?: RobotUniforms) {
+  sh.uniforms.uTherm = thermalU;
   if (u) { sh.uniforms.uFlash = u.uFlash; sh.uniforms.uRim = u.uRim; sh.uniforms.uFade = u.uFade; sh.uniforms.uPat = u.uPat; sh.uniforms.uPatCol = u.uPatCol; sh.uniforms.uBase = u.uBase; }
   else { sh.uniforms.uFlash = { value: 0 }; sh.uniforms.uRim = { value: new THREE.Color(0, 0, 0) }; sh.uniforms.uFade = { value: 1 }; sh.uniforms.uPat = { value: 0 }; sh.uniforms.uPatCol = { value: new THREE.Color() }; sh.uniforms.uBase = { value: new THREE.Color() }; }
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 mr; attribute float em; attribute float hh; varying vec2 vMR; varying float vEm; varying float vH; varying vec3 vOP;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMR = mr; vEm = em; vH = hh; vOP = position;');
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform vec3 uRim; uniform float uFade; uniform float uPat; uniform vec3 uPatCol; uniform vec3 uBase; varying vec2 vMR; varying float vEm; varying float vH; varying vec3 vOP;\nfloat rh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+    .replace('#include <common>', '#include <common>\nuniform float uFlash; uniform float uTherm; uniform vec3 uRim; uniform float uFade; uniform float uPat; uniform vec3 uPatCol; uniform vec3 uBase; varying vec2 vMR; varying float vEm; varying float vH; varying vec3 vOP;\nfloat rh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
     .replace('void main() {', `void main() {
         if (uFade < 0.99) { vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float b = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x / 2.0) * 5.0, 16.0) / 16.0; if (b >= uFade) discard; }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -200,6 +203,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, u?: RobotUniforms) 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.24), dirt * 0.7);`)
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMR.x * (1.0 - chip * 0.0);')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMR.y + scr * 0.15 + dirt * 0.3, 0.05, 1.0);')
+    .replace('#include <fog_fragment>', '#include <fog_fragment>\n        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(6.0, 0.0, 6.0), uTherm * step(0.95, uFlash));')
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float rimF = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
         totalEmissiveRadiance += vColor.rgb * vEm * step(0.99, uFade) + uRim * rimF * 0.12 + vec3(uFlash * 0.9);`);
@@ -209,8 +213,6 @@ function robotMat(u: RobotUniforms) {
   m.onBeforeCompile = (sh) => patch(sh, u); m.customProgramCacheKey = () => 'robotPBR';
   return m;
 }
-const lodMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, envMapIntensity: 1.1 });
-lodMat.onBeforeCompile = (sh) => patch(sh); lodMat.customProgramCacheKey = () => 'robotPBR';
 
 export interface RobotModel {
   root: THREE.Group;
@@ -364,7 +366,8 @@ export function setRobotLod(m: RobotModel & { lod?: THREE.Mesh; lodKey?: string 
     const key = m.team + m.cls + (m.isPlayer ? 'p' + m.skin : '');
     if (!m.lod || m.lodKey !== key) {
       if (m.lod) m.root.remove(m.lod);
-      m.lod = new THREE.Mesh(lodGeo(m.team, m.cls, m.isPlayer, m.skin), lodMat); m.lod.castShadow = true; m.lodKey = key; m.root.add(m.lod);
+      m.lod = new THREE.Mesh(lodGeo(m.team, m.cls, m.isPlayer, m.skin), (m as any).lodMat ??= robotMat(m.uni)); m.lod.castShadow = true; // own uniforms: hit flash + thermal glow work far away too
+      m.lodKey = key; m.root.add(m.lod);
       const gl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.2), new THREE.MeshStandardMaterial({ color: '#2b3035', metalness: 0.6, roughness: 0.4 })); gl.position.set(0.5, 1.0, 0.75); m.lod.add(gl); // gun stand-in
     }
   }

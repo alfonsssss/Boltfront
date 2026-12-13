@@ -252,6 +252,7 @@ export class HUD {
           + (nx ? `<div class="kn">${STREAKS.map((q) => `<i class="${p.ks >= q.kills ? 'on' : ''}">${q.kills}</i>`).join('')}<span>${nx.kills - p.ks} kill${nx.kills - p.ks > 1 ? 's' : ''} to ${nx.name}</span></div>` : '');
       }
       if (ks.innerHTML !== h) ks.innerHTML = h;
+      document.body.classList.toggle('emped', p.alive && p.empT > g.time);
       document.body.classList.toggle('has-streak', p.alive && st.avail.length > 0 && !p.vehicle); }
     this.updateRadio(dt);
     const hint = $('.hint', r), hm2 = $('.hintm', r);

@@ -8,16 +8,23 @@ import { height, rayHitWorld, lineOfSight, BASES, MAP, WATER, world } from './te
 import { TEAM_COLORS } from './robot';
 import { sfx } from './audio';
 
-export type StreakId = 'spy' | 'drone' | 'air' | 'mech';
+export type StreakId = 'spy' | 'drone' | 'arty' | 'air' | 'emp' | 'mech' | 'laser';
 export const STREAKS: { id: StreakId; kills: number; name: string; desc: string }[] = [
   { id: 'spy', kills: 3, name: 'SPY DRONE', desc: 'All enemies on the minimap for 15 s' },
   { id: 'drone', kills: 5, name: 'ATTACK DRONE', desc: 'Hunts enemies near you for 25 s' },
+  { id: 'arty', kills: 6, name: 'ARTILLERY', desc: 'Pick a spot: 12 shells rain down on it' },
   { id: 'air', kills: 7, name: 'AIRSTRIKE', desc: 'Pick a spot: 6 bombs in a line' },
+  { id: 'emp', kills: 8, name: 'EMP BLAST', desc: 'Enemy guns, vehicles and drones near you go dead for 6 s' },
   { id: 'mech', kills: 10, name: 'TITAN MECH', desc: 'Drop in and pilot a mech for 45 s' },
+  { id: 'laser', kills: 12, name: 'ORBITAL LASER', desc: 'Pick a spot: a beam from orbit burns a path for 6 s' },
 ];
 export const streakById = (id: StreakId) => STREAKS.find((s) => s.id === id)!;
 const SPY_T = 15, DRONE_T = 25, DRONE_HP = 220, DRONE_R = 40, MECH_T = 45, BOT_CD = 60;
 export const AIRBOMB: Gadget = { id: 'airbomb', name: 'AIRSTRIKE', desc: '', count: 0, speed: 0, grav: 0, radius: 10, dmg: 220, vMul: 2.4 };
+export const ARTY_SHELL: Gadget = { id: 'shell', name: 'ARTILLERY', desc: '', count: 0, speed: 0, grav: 0, radius: 7, dmg: 160, vMul: 2 };
+const EMP_R = 55, EMP_T = 6, LASER_T = 6, LASER_R = 4.5, LASER_DPS = 90;
+/** streaks that need a spot on the map */
+export const PICKED: StreakId[] = ['arty', 'air', 'laser'];
 export const MECH_ROCKET: Gadget = { id: 'mrocket', name: 'MECH ROCKET', desc: '', count: 0, speed: 75, grav: 0.5, radius: 5, dmg: 95, vMul: 2 };
 const SALVO_CD = 6, STOMP_CD = 4, STOMP_R = 7.5;
 
@@ -35,6 +42,14 @@ const markGeo = new THREE.RingGeometry(2.4, 3.6, 24).rotateX(-Math.PI / 2);
 const markMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff3020').multiplyScalar(2), transparent: true, opacity: 0.8, depthWrite: false, fog: false });
 const blobGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
 const blobMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false });
+const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, 0.5, 0);
+const beamMat = [0, 1].map((t) => new THREE.MeshBasicMaterial({ color: new THREE.Color(t === 0 ? '#9ff4ff' : '#ffb08a').multiplyScalar(4), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+const empGeo = new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2);
+const glowCore = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff').multiplyScalar(6), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const empMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd8ff').multiplyScalar(3), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+interface Arty { team: number; owner: Unit; t: number; x: number; z: number; fired: number; mark: THREE.Mesh }
+interface Laser { team: number; owner: Unit; t: number; x: number; z: number; dx: number; dz: number; beam: THREE.Mesh; core: THREE.Mesh; mark: THREE.Mesh; fxT: number }
+interface Emp { ring: THREE.Mesh; t: number }
 
 export function buildJet() {
   const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: '#5a6168', metalness: 0.6, roughness: 0.45, flatShading: true });
@@ -55,7 +70,9 @@ export class Streaks {
   avail: StreakId[] = [];
   spyT = [-99, -99];
   botCd = [20, 20];
-  drones: ADrone[] = []; strikes: Strike[] = []; mechs: MechS[] = [];
+  drones: ADrone[] = []; strikes: Strike[] = []; mechs: MechS[] = []; artys: Arty[] = []; lasers: Laser[] = []; emps: Emp[] = [];
+  /** which picked streak the map picker is for */
+  pickId: StreakId = 'air';
   private jets: THREE.Group[] = []; private marks: THREE.Mesh[] = []; private blobs: THREE.Mesh[] = [];
   /** set by the player pressing Z on an airstrike: main.ts shows the map picker */
   picking = false;
@@ -64,6 +81,9 @@ export class Streaks {
   dispose() {
     for (const d of this.drones) this.g.scene.remove(d.g);
     for (const s of this.strikes) { this.g.scene.remove(s.jet, s.blob); for (const m of s.marks) this.g.scene.remove(m); }
+    for (const a of this.artys) this.g.scene.remove(a.mark);
+    for (const l of this.lasers) this.g.scene.remove(l.beam, l.core, l.mark);
+    for (const e of this.emps) this.g.scene.remove(e.ring);
   }
 
   /** called from Game.kill: count the attacker's streak and hand out rewards */
@@ -84,7 +104,7 @@ export class Streaks {
   usePlayer() {
     const u = this.g.player; if (!u.alive || !this.avail.length) { sfx.dry(); return; }
     const id = this.avail[this.avail.length - 1];
-    if (id === 'air') { this.picking = true; this.g.events.push({ type: 'pickstrike', data: 0 }); return; }
+    if (PICKED.includes(id)) { this.picking = true; this.pickId = id; this.g.events.push({ type: 'pickstrike', data: streakById(id).name }); return; }
     if (id === 'mech' && u.vehicle) { this.g.events.push({ type: 'order', data: 'LEAVE THE VEHICLE FIRST' }); sfx.dry(); return; }
     if (this.activate(u, id)) this.avail.pop();
   }
@@ -92,19 +112,20 @@ export class Streaks {
   pickStrike(x: number | null, z = 0) {
     this.picking = false;
     if (x === null) return;
-    const i = this.avail.lastIndexOf('air'); if (i < 0) return;
-    this.avail.splice(i, 1); this.airstrike(this.g.player, x, z);
+    const i = this.avail.lastIndexOf(this.pickId); if (i < 0) return;
+    this.avail.splice(i, 1); this.activate(this.g.player, this.pickId, x, z);
   }
 
   activate(u: Unit, id: StreakId, x?: number, z?: number): boolean {
     const g = this.g;
     if (id === 'spy') { this.spyT[u.team] = g.time + SPY_T; }
     else if (id === 'drone') this.launchDrone(u);
-    else if (id === 'air') {
+    else if (PICKED.includes(id)) {
       if (x === undefined) { const c = this.botStrikeSpot(u); if (!c) return false; x = c.x; z = c.z; }
-      this.airstrike(u, x, z!);
-      return true;
-    } else if (id === 'mech') { if (!this.dropMech(u)) return false; }
+      if (id === 'air') { this.airstrike(u, x, z!); return true; }
+      if (id === 'arty') this.artillery(u, x, z!); else this.laser(u, x, z!);
+    } else if (id === 'emp') this.emp(u);
+    else if (id === 'mech') { if (!this.dropMech(u)) return false; }
     this.announce(u, id);
     return true;
   }
@@ -184,6 +205,75 @@ export class Streaks {
     if (u.team === 0 || Math.hypot(g.player.pos.x - x, g.player.pos.z - z) < 70) sfx.siren();
   }
 
+  // ---------- artillery: 1.5 s warning ring, then 12 shells scattered over ~12 m in 4.5 s ----------
+  artillery(u: Unit, x: number, z: number) {
+    const g = this.g, mark = new THREE.Mesh(markGeo, markMat); mark.scale.setScalar(3.6); mark.renderOrder = 4;
+    mark.position.set(x, Math.max(height(x, z), WATER) + 0.3, z); g.scene.add(mark);
+    this.artys.push({ team: u.team, owner: u, t: 0, x, z, fired: 0, mark });
+    if (u.team === 0 || Math.hypot(g.player.pos.x - x, g.player.pos.z - z) < 70) sfx.siren();
+  }
+  // ---------- orbital laser: a beam from the sky walks across the spot for 6 s, burning enemies in its path ----------
+  laser(u: Unit, x: number, z: number) {
+    const g = this.g, a = Math.atan2(x - BASES[u.team].x, z - BASES[u.team].z);
+    const dx = Math.sin(a), dz = Math.cos(a);
+    const beam = new THREE.Mesh(beamGeo, beamMat[u.team]), core = new THREE.Mesh(beamGeo, glowCore);
+    beam.scale.set(LASER_R * 0.55, 260, LASER_R * 0.55); core.scale.set(0.5, 260, 0.5); beam.visible = core.visible = false; beam.renderOrder = core.renderOrder = 5;
+    const mark = new THREE.Mesh(markGeo, markMat); mark.renderOrder = 4; mark.scale.setScalar(1.5);
+    const sx = x - dx * LASER_T * 2.2, sz = z - dz * LASER_T * 2.2;
+    mark.position.set(sx, Math.max(height(sx, sz), WATER) + 0.3, sz);
+    g.scene.add(beam, core, mark);
+    this.lasers.push({ team: u.team, owner: u, t: 0, x: sx, z: sz, dx, dz, beam, core, mark, fxT: 0 });
+  }
+  // ---------- EMP: everything hostile within 55 m shuts down for 6 s; enemy drones drop ----------
+  emp(u: Unit) {
+    const g = this.g, p = u.pos, until = g.time + EMP_T;
+    for (const e of g.units) if (e.alive && e.team !== u.team && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < EMP_R) e.empT = until;
+    for (const v of g.vehicles) if (v.alive && v.team !== u.team && v.spec.kind !== 'heli' && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < EMP_R) v.empT = until;
+    for (const d of this.drones) if (d.alive && d.team !== u.team && d.g.position.distanceTo(p) < EMP_R + 15) this.hitDrone(d, 9999, u);
+    for (const k of g.fpv.kamis) if (k.alive && k.owner.team !== u.team && k.pos.distanceTo(p) < EMP_R + 15) g.fpv.boomKami(k, false);
+    if (u.team !== 0 && g.fpv.drone.on && g.fpv.drone.pos.distanceTo(p) < EMP_R + 15) g.fpv.endDrone(true);
+    const ring = new THREE.Mesh(empGeo, empMat); ring.position.set(p.x, p.y + 1, p.z); ring.renderOrder = 5; g.scene.add(ring);
+    this.emps.push({ ring, t: 0 });
+    g.fx.spark(tv.set(p.x, p.y + 1.5, p.z), 40, new THREE.Color('#9fe8ff'), 14);
+    sfx.emp(g.player.pos.distanceTo(p), p);
+  }
+  private updateCalls(dt: number) {
+    const g = this.g;
+    for (let i = this.artys.length - 1; i >= 0; i--) {
+      const a = this.artys[i]; a.t += dt; a.mark.rotation.y += dt;
+      const due = a.t < 1.5 ? 0 : Math.min(12, Math.floor((a.t - 1.5) / 0.37) + 1);
+      while (a.fired < due) {
+        a.fired++; const r = Math.sqrt(Math.random()) * 12, an = Math.random() * 6.28;
+        const x = a.x + Math.cos(an) * r, z = a.z + Math.sin(an) * r;
+        g.explode(tv.set(x, Math.max(height(x, z), WATER) + 0.2, z), a.owner, ARTY_SHELL);
+      }
+      if (a.fired >= 12) { g.scene.remove(a.mark); this.artys.splice(i, 1); }
+    }
+    for (let i = this.lasers.length - 1; i >= 0; i--) {
+      const l = this.lasers[i]; l.t += dt;
+      const on = l.t > 1.5, k = Math.max(0, l.t - 1.5);
+      if (on) { l.x += l.dx * 4.4 * dt; l.z += l.dz * 4.4 * dt; }
+      const y = Math.max(height(l.x, l.z), WATER);
+      l.mark.position.set(l.x, y + 0.3, l.z); l.mark.rotation.y += dt * 3;
+      l.beam.visible = l.core.visible = on; l.beam.position.set(l.x, y, l.z); l.core.position.set(l.x, y, l.z);
+      const pulse = 1 + Math.sin(l.t * 40) * 0.08; l.beam.scale.x = l.beam.scale.z = LASER_R * 0.55 * pulse;
+      if (on) {
+        for (const e of g.units) if (e.alive && e.team !== l.team && !e.vehicle && Math.hypot(e.pos.x - l.x, e.pos.z - l.z) < LASER_R) g.damage(e, LASER_DPS * dt, l.owner, true);
+        for (const v of g.vehicles) if (v.alive && v.team !== l.team && Math.hypot(v.pos.x - l.x, v.pos.z - l.z) < LASER_R + v.spec.half[2]) g.damageVehicle(v, LASER_DPS * 3 * dt, l.owner, true);
+        if (world) for (const it of world.inRadius(tv.set(l.x, y, l.z), LASER_R * 0.6)) world.breakItem(it, g.fx);
+        l.fxT -= dt;
+        if (l.fxT <= 0) { l.fxT = 0.06; g.fx.fire(tv.set(l.x + (Math.random() - 0.5) * 3, y + 0.3, l.z + (Math.random() - 0.5) * 3), 1.2); g.fx.spark(tv.set(l.x, y + 0.4, l.z), 6, new THREE.Color('#fff2c0'), 9); if (Math.random() < 0.3) g.fx.decal(tv.set(l.x, y, l.z)); }
+        g.combat = Math.min(1, g.combat + dt);
+        if (Math.floor(k * 3) !== Math.floor((k - dt) * 3)) sfx.laser(g.player.pos.distanceTo(tv.set(l.x, y, l.z)), tv);
+      }
+      if (k > LASER_T) { g.scene.remove(l.beam, l.core, l.mark); this.lasers.splice(i, 1); }
+    }
+    for (let i = this.emps.length - 1; i >= 0; i--) {
+      const e = this.emps[i]; e.t += dt; e.ring.scale.setScalar(2 + e.t * 90); (e.ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 - e.t * 1.5);
+      if (e.t > 0.6) { this.g.scene.remove(e.ring); this.emps.splice(i, 1); }
+    }
+  }
+
   // ---------- mech ----------
   dropMech(u: Unit) {
     const g = this.g;
@@ -224,6 +314,7 @@ export class Streaks {
   update(dt: number) {
     const g = this.g;
     this.botCd[0] -= dt; this.botCd[1] -= dt;
+    this.updateCalls(dt);
     // ---- attack drones
     for (const d of this.drones) {
       const p = d.g.position;

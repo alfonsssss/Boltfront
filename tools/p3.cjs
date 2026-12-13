@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   await p.click('.go'); await p.waitForTimeout(400);
   await step(120, (g) => { g.player.protectT = 99; });
   const av = await p.evaluate(() => window.__game().streaks.avail.join());
-  log('?streak=10 gives all rewards', av, av === 'spy,drone,air,mech');
+  log('?streak=10 gives all rewards', av, av === 'spy,drone,arty,air,emp,mech');
   await p.screenshot({ path: `${out}/streak-hud.png` });
   // --- mech (top of the queue)
   await p.evaluate(() => { const g = window.__game(); const u = g.player; u.pos.set(0, 0, 60); u.pos.y = window.__height(0, 60); u.yaw = g.camYaw = Math.PI; window.__input.streakPressed = true; });
@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
     for (let i = 0; i < 60 * 15; i++) { g.player.protectT = 99; g.update(1 / 60); } a.removed = !g.vehicles.includes(m.v); return a; });
   log('mech expires (45 s), explodes, wreck removed', life, !life.alive && !life.inVeh && life.playerAlive && life.removed);
   // --- airstrike: Z opens the map, pick a spot
-  await p.evaluate(() => { window.__input.streakPressed = true; });
+  await p.evaluate(() => { const st = window.__game().streaks; st.avail = st.avail.filter((x) => x !== 'emp' && x !== 'arty'); window.__input.streakPressed = true; }); // new streaks have their own test (streaks2.cjs)
   await step(2, (g) => { g.player.protectT = 99; }); await p.waitForTimeout(300);
   const pick = await p.evaluate(() => !!document.querySelector('.strike .sm'));
   await p.screenshot({ path: `${out}/airstrike-map.png` });
