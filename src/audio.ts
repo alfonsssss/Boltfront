@@ -92,6 +92,19 @@ const GUN: Record<string, { crack: number; body: number; bodyF: number; mech: nu
   dmr: { crack: 3000, body: 0.7, bodyF: 520, mech: 3600, tail: 0.4, len: 0.15, vol: 0.7 },
   rail: { crack: 4200, body: 0.6, bodyF: 300, mech: 5200, tail: 0.5, len: 0.3, vol: 0.6 },
   mg: { crack: 2000, body: 0.55, bodyF: 500, mech: 2600, tail: 0.25, len: 0.08, vol: 0.45 },
+  ak47: { crack: 2100, body: 0.72, bodyF: 520, mech: 2500, tail: 0.32, len: 0.11, vol: 0.6 },
+  m4: { crack: 2900, body: 0.5, bodyF: 680, mech: 3300, tail: 0.26, len: 0.08, vol: 0.52 },
+  mp5: { crack: 3200, body: 0.4, bodyF: 820, mech: 3900, tail: 0.16, len: 0.06, vol: 0.42 },
+  m249: { crack: 1900, body: 0.7, bodyF: 460, mech: 2300, tail: 0.3, len: 0.1, vol: 0.6 },
+  m870: { crack: 1200, body: 1.0, bodyF: 240, mech: 1600, tail: 0.5, len: 0.32, vol: 0.92 },
+  svd: { crack: 2800, body: 0.75, bodyF: 480, mech: 3200, tail: 0.45, len: 0.15, vol: 0.72 },
+  m24: { crack: 3600, body: 0.85, bodyF: 380, mech: 2600, tail: 0.6, len: 0.2, vol: 0.85 },
+  m1911: { crack: 2400, body: 0.55, bodyF: 600, mech: 3400, tail: 0.2, len: 0.08, vol: 0.5 },
+  m9: { crack: 3000, body: 0.45, bodyF: 750, mech: 3800, tail: 0.18, len: 0.07, vol: 0.45 },
+  m93r: { crack: 3100, body: 0.42, bodyF: 780, mech: 4000, tail: 0.16, len: 0.06, vol: 0.44 },
+  revolver: { crack: 2000, body: 0.8, bodyF: 420, mech: 2200, tail: 0.4, len: 0.14, vol: 0.7 },
+  magnum: { crack: 1800, body: 0.95, bodyF: 360, mech: 2000, tail: 0.5, len: 0.17, vol: 0.8 },
+  sup: { crack: 900, body: 0.3, bodyF: 700, mech: 3800, tail: 0.04, len: 0.05, vol: 0.22 },
 };
 
 export const sfx = {
@@ -107,7 +120,7 @@ export const sfx = {
     toneTo(c, v.bodyF * 0.35, 40, v.len * 1.5, A * 0.35 * v.body, 'sine');
     // 3. per-weapon colour
     if (id === 'rail') { toneTo(c, 2600, 140, 0.34, A * 0.35, 'sawtooth'); toneTo(c, 90, 40, 0.3, A * 0.4, 'sine'); }
-    if (id === 'scatter') noiseTo(c, 0.45, 380, 0.5, A * 0.6, 'lowpass', 0.02);
+    if (id === 'scatter' || id === 'm870') noiseTo(c, 0.45, 380, 0.5, A * 0.6, 'lowpass', 0.02);
     if (id === 'smg' || id === 'carbine') toneTo(c, 1400, 320, 0.05, A * 0.12, 'square');
     if (id === 'dmr') toneTo(c, 1900, 220, 0.12, A * 0.15, 'sawtooth');
     // 4. mechanical click of the action (only audible close)

@@ -11,7 +11,8 @@ export const TEAM_NAMES = ['TIDE CORPS', 'EMBER LEGION'];
 // a height-for-dirt value live in vertex attributes) -> ~10 draw calls per robot instead of ~40.
 // Three visual classes from the weapon: light (SMG/Carbine), medium (Rifle/Marksman), heavy (Repeater/Scatter/Rail).
 export type RobotClass = 'light' | 'medium' | 'heavy';
-export const classOf = (gun: string): RobotClass => (gun === 'smg' || gun === 'carbine' ? 'light' : gun === 'lmg' || gun === 'scatter' || gun === 'rail' ? 'heavy' : 'medium');
+const SIDEARMS = ['m1911', 'm9', 'm93r', 'revolver', 'magnum'], LIGHT = ['smg', 'carbine', 'mp5'], HEAVY = ['lmg', 'scatter', 'rail', 'm249', 'm870', 'm24'];
+export const classOf = (key: string): RobotClass => { const gun = key.split('|')[0]; return LIGHT.includes(gun) ? 'light' : HEAVY.includes(gun) ? 'heavy' : 'medium'; };
 
 type Mat = 'base' | 'steel' | 'joint' | 'team' | 'glow' | 'dark' | 'gold';
 interface Pal { base: [string, number, number]; steel: [string, number, number]; joint: [string, number, number]; team: string; glow: string; rim: string; emblem: string }
@@ -324,7 +325,7 @@ export function setRobotFade(m: RobotModel, f: number) {
 /** Put the weapon model in the robot's hands (muzzle moves to the model's barrel end); the body class follows the weapon. */
 export function setGun(m: RobotModel, id: string) {
   if (m.gunId === id) return;
-  if (id !== 'rocket' && id !== 'grenade') { const c = classOf(id); if (c !== m.cls) setClass(m, c); }
+  if (id !== 'rocket' && id !== 'grenade' && !SIDEARMS.includes(id.split('|')[0])) { const c = classOf(id); if (c !== m.cls) setClass(m, c); }
   if (m.gunModel) { m.gun.remove(m.gunModel); const i = m.parts.indexOf(m.gunModel.children[0] as THREE.Mesh); if (i >= 0) m.parts.splice(i, 1); }
   const g = buildGun(id, PALS[m.team].glow, true, TEAM_COLORS[m.team]);
   g.scale.setScalar(1.45); g.position.set(0, 0.02, 0.05); // ~30 % bigger than before so the silhouette reads in third person

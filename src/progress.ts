@@ -8,7 +8,7 @@ export const RANKS = [
 export const rankXp = (i: number) => (i <= 0 ? 0 : Math.round((767 * i + 433 * i * i) / 50) * 50);
 export function rankOf(xp: number) { let i = 0; while (i < RANKS.length - 1 && xp >= rankXp(i + 1)) i++; return i; }
 
-export type UnlockKind = 'kit' | 'prim' | 'gad' | 'skin';
+export type UnlockKind = 'kit' | 'prim' | 'gad' | 'skin' | 'sec';
 export interface Unlock { id: string; kind: UnlockKind; name: string; rank: number } // rank = index (0 = rank 1)
 export const SKIN_NAMES: Record<string, string> = {
   standard: 'Tide Standard', desert: 'Desert Camo', arctic: 'Arctic Digital', night: 'Night Ops', jungle: 'Jungle Camo', crimson: 'Crimson Tiger',
@@ -18,6 +18,11 @@ export const SKIN_NAMES: Record<string, string> = {
 };
 export const UNLOCKS: Unlock[] = [
   { id: 'assault', kind: 'kit', name: 'Assault class', rank: 0 }, { id: 'rifle', kind: 'prim', name: 'Pulse Rifle', rank: 0 }, { id: 'smg', kind: 'prim', name: 'Storm SMG', rank: 0 },
+  { id: 'm4', kind: 'prim', name: 'M4A1', rank: 0 }, { id: 'm1911', kind: 'sec', name: 'M1911', rank: 0 }, { id: 'm9', kind: 'sec', name: 'M9', rank: 0 },
+  { id: 'ak47', kind: 'prim', name: 'AK-47', rank: 1 }, { id: 'mp5', kind: 'prim', name: 'MP5', rank: 2 }, { id: 'medic', kind: 'kit', name: 'Medic class', rank: 2 },
+  { id: 'm870', kind: 'prim', name: 'M870', rank: 3 }, { id: 'm93r', kind: 'sec', name: 'M93R', rank: 3 }, { id: 'pilot', kind: 'kit', name: 'Drone Pilot class', rank: 4 },
+  { id: 'svd', kind: 'prim', name: 'SVD', rank: 5 }, { id: 'revolver', kind: 'sec', name: '.357 Revolver', rank: 5 }, { id: 'm249', kind: 'prim', name: 'M249', rank: 7 },
+  { id: 'magnum', kind: 'sec', name: '.50 Hand Cannon', rank: 8 }, { id: 'm24', kind: 'prim', name: 'M24', rank: 9 },
   { id: 'rocket', kind: 'gad', name: 'Rocket Launcher', rank: 0 }, { id: 'standard', kind: 'skin', name: SKIN_NAMES.standard, rank: 0 },
   { id: 'engineer', kind: 'kit', name: 'Engineer class', rank: 1 },
   { id: 'carbine', kind: 'prim', name: 'Trident Carbine', rank: 2 },

@@ -5,7 +5,7 @@ import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
 import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
-import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
+import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav } from './nav';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
@@ -14,12 +14,14 @@ import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
 import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
 import { KITS } from './kits';
+import { applyAtt, allowed, current, SLOTS, type Slot } from './attach';
+import type { Att } from './guns';
 import { STREAKS } from './streaks';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
+interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
@@ -38,7 +40,7 @@ async function boot() {
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
   if (!Array.isArray(save.owned)) { save.owned = [save.prim, save.gad]; persist(); } // unlock system: old saves keep the weapons they had picked
   const unl = (id: string) => isUnlocked(id, save.xp, save.owned);
-  if (!unl(save.kit)) save.kit = 'assault'; if (!unl(save.skin)) save.skin = 'standard';
+  if (!unl(save.kit)) save.kit = 'assault'; if (!save.sec || !unl(save.sec)) save.sec = 'm1911'; save.att ??= {}; if (!unl(save.skin)) save.skin = 'standard';
   setPlayerSkin(save.skin);
   const touch = Platform.device !== 'desktop';
   document.body.classList.toggle('is-touch', touch);
@@ -76,7 +78,8 @@ async function boot() {
   let game: Game; let preview: GunPreview | null = null; let garage: RobotPreview | null = null;
   const applyLoadout = () => {
     if (!game) return;
-    game.playerPrim = PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0];
+    game.playerPrim = applyAtt(PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0], save.att?.[save.prim]);
+    game.playerSec = applyAtt(SECONDARIES.find((w) => w.id === save.sec) ?? SECONDARIES[0], save.att?.[save.sec ?? 'm1911']);
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
     game.playerKit = save.kit as any;
   };
@@ -123,37 +126,56 @@ async function boot() {
   const statBars = (w: Weapon) => { const s = st(w); return `<div class="stats">${([['dmg', 'DAMAGE'], ['rate', 'FIRE RATE'], ['range', 'RANGE'], ['ctl', 'CONTROL']] as const).map(([k, l]) => `<div><span>${l}</span><i><em style="width:${Math.round((s[k] / mx[k]) * 100)}%"></em></i></div>`).join('')}</div>`; };
   const lockTag = (id: string) => unl(id) ? '' : `<div class="lock"><svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor"/></svg>Rank ${unlockOf(id)!.rank + 1}</div>`;
   const lk = (id: string) => (unl(id) ? '' : 'locked');
-  let loadTab: 'gear' | 'skins' = 'gear';
+  let loadTab: 'gear' | 'work' | 'skins' = 'gear'; let wsSlot: 'p' | 's' = 'p';
+  const ALLW = [...PRIMARIES, ...SECONDARIES];
+  const wsHtml = () => {
+    const id = wsSlot === 'p' ? save.prim : save.sec!, base = ALLW.find((w) => w.id === id)!, a = save.att![id], w = applyAtt(base, a);
+    const zoom = w.zoomFov <= 20 ? '8x' : w.zoomFov <= 32 ? '3x' : '1x';
+    return `<div class="ws"><div class="wsw">${(['p', 's'] as const).map((k) => { const q = ALLW.find((x) => x.id === (k === 'p' ? save.prim : save.sec))!; return `<button data-ws="${k}" class="${wsSlot === k ? 'sel' : ''}"><span>${k === 'p' ? 'PRIMARY' : 'PISTOL'}</span><b>${q.name}</b></button>`; }).join('')}</div>
+      <div class="wsg"><canvas class="wsc" data-gun="${w.key}"></canvas><div class="wsd">Zoom ${zoom} · Mag ${w.mag} · Reload ${w.reload.toFixed(1)} s${w.sup ? ' · Suppressed' : ''}</div></div>
+      ${SLOTS.map((sl) => { const ok = allowed(base, sl.k), cur = current(base, a, sl.k); return `<div class="slot"><div class="lt">${sl.name}</div><div class="opts">${sl.list.filter((o) => ok.includes(o.id)).map((o) => `<button data-sl="${sl.k}" data-v="${o.id}" class="${cur === o.id ? 'sel' : ''}"><b>${o.name}</b><span>${o.desc}</span></button>`).join('')}</div></div>`; }).join('')}
+      <button class="wsr">RESET TO FACTORY</button></div>`;
+  };
   const skinsHtml = () => `<div class="row skins">${Object.keys(SKINS).map((id) => `<button class="wpn skn ${id === save.skin ? 'sel' : ''} ${lk(id)}" data-s="${id}"><i class="sw" style="background:linear-gradient(135deg,${SKINS[id].swatch[0]} 50%,${SKINS[id].swatch[1]} 50%)"></i><b>${SKIN_NAMES[id]}</b>${lockTag(id)}</button>`).join('')}</div>`;
   const loadoutHtml = (tabs = false) => `<div class="load">
-      ${tabs ? `<div class="ltabs"><button data-tab="gear" class="${loadTab === 'gear' ? 'sel' : ''}">LOADOUT</button><button data-tab="skins" class="${loadTab === 'skins' ? 'sel' : ''}">SKINS</button></div>` : ''}
-      ${tabs && loadTab === 'skins' ? skinsHtml() : `<div class="lt">CLASS</div>
+      ${tabs ? `<div class="ltabs"><button data-tab="gear" class="${loadTab === 'gear' ? 'sel' : ''}">LOADOUT</button><button data-tab="work" class="${loadTab === 'work' ? 'sel' : ''}">WORKSHOP</button><button data-tab="skins" class="${loadTab === 'skins' ? 'sel' : ''}">SKINS</button></div>` : ''}
+      ${tabs && loadTab === 'skins' ? skinsHtml() : tabs && loadTab === 'work' ? wsHtml() : `<div class="lt">CLASS</div>
       <div class="row kits">${KITS.map((k) => `<button class="wpn kit ${k.id === save.kit ? 'sel' : ''} ${lk(k.id)}" data-k="${k.id}"><b>${k.name}</b><em>${k.abil}</em><span>${k.desc}</span>${lockTag(k.id)}</button>`).join('')}</div>
       <div class="lt">PRIMARY WEAPON</div>
       <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''} ${lk(w.id)}" data-p="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}${lockTag(w.id)}</button>`).join('')}</div>
+      <div class="lt">PISTOL</div>
+      <div class="row">${SECONDARIES.map((w) => `<button class="wpn ${w.id === save.sec ? 'sel' : ''} ${lk(w.id)}" data-q="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}${lockTag(w.id)}</button>`).join('')}</div>
       <div class="lt">GADGET</div>
       <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''} ${lk(w.id)}" data-g="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${lockTag(w.id)}</button>`).join('')}</div>`}
     </div>`;
   /** pick an item; returns false (and does nothing) when it is still locked */
-  const pick = (kind: 'p' | 'g' | 'k' | 's', id: string) => {
+  const pick = (kind: 'p' | 'q' | 'g' | 'k' | 's', id: string) => {
     if (!unl(id)) return false;
-    if (kind === 'p') save.prim = id; else if (kind === 'g') save.gad = id; else if (kind === 'k') save.kit = id;
+    if (kind === 'p') save.prim = id; else if (kind === 'q') save.sec = id; else if (kind === 'g') save.gad = id; else if (kind === 'k') save.kit = id;
     else { save.skin = id; setPlayerSkin(id); garage?.clear(); }
     persist(); applyLoadout(); return true;
   };
+  (window as any).__weaponsList = () => [...PRIMARIES.map((w) => [w.id, false, allowed(w, 'o')]), ...SECONDARIES.map((w) => [w.id, true, allowed(w, 'o')])];
   (window as any).__pick = pick; (window as any).__save = () => save;
+  const rerenderLoad = () => { const l = overlay.querySelector('.load')!; l.outerHTML = loadoutHtml(true); bindLoadout(); };
   const bindLoadout = () => {
+    overlay.querySelectorAll<HTMLElement>('.ws [data-ws]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); wsSlot = b.dataset.ws as any; rerenderLoad(); }));
+    overlay.querySelectorAll<HTMLElement>('.ws [data-sl]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click(); const id = wsSlot === 'p' ? save.prim : save.sec!;
+      const a = (save.att![id] ??= {}); (a as any)[b.dataset.sl as Slot] = b.dataset.v; persist(); applyLoadout(); rerenderLoad();
+    }));
+    overlay.querySelector('.ws .wsr')?.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); delete save.att![wsSlot === 'p' ? save.prim : save.sec!]; persist(); applyLoadout(); rerenderLoad(); });
     overlay.querySelectorAll<HTMLElement>('.ltabs button').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click(); loadTab = b.dataset.tab as any;
       const l = overlay.querySelector('.load')!; l.outerHTML = loadoutHtml(true); bindLoadout();
     }));
     overlay.querySelectorAll<HTMLElement>('.wpn').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation();
-      const kind = b.dataset.p ? 'p' : b.dataset.g ? 'g' : b.dataset.k ? 'k' : 's';
-      const id = b.dataset.p ?? b.dataset.g ?? b.dataset.k ?? b.dataset.s!;
+      const kind = b.dataset.p ? 'p' : b.dataset.q ? 'q' : b.dataset.g ? 'g' : b.dataset.k ? 'k' : 's';
+      const id = b.dataset.p ?? b.dataset.q ?? b.dataset.g ?? b.dataset.k ?? b.dataset.s!;
       if (!pick(kind, id)) { sfx.deny(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
       sfx.click();
-      overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.g === save.gad || x.dataset.k === save.kit || x.dataset.s === save.skin));
+      overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.q === save.sec || x.dataset.g === save.gad || x.dataset.k === save.kit || x.dataset.s === save.skin));
     }));
   };
   const nextHtml = (xp: number) => { const n = nextUnlock(xp); if (!n) return '<div class="nxt">Everything unlocked</div>';
@@ -394,43 +416,6 @@ async function boot() {
     strikeEl.querySelector('button')!.addEventListener('click', (ev) => { ev.stopPropagation(); closeStrike(null); });
   };
   (window as any).__strikeAt = (x: number, z: number) => closeStrike(x, z);
-  // command center at the HQ: team orders + FPV drone (the battle keeps running while it is open)
-  let cmdEl: HTMLElement | null = null, cmdSel = -1;
-  const closeCmd = () => { cmdEl?.remove(); cmdEl = null; document.body.classList.remove('cmd-open'); input.usePressed = false; if (state === 'play') requestLock(); };
-  const cmdHtml = () => {
-    const C = game.command, o = C.order, waves = game.mode === 'waves', p = game.player;
-    if (cmdSel < 0) cmdSel = o ? o.pt : game.fronts[0][0] ?? 2;
-    const pts = POINTS.map((q, i) => { const s = game.points[i], lk = game.locked(i); return `<button class="pt ${i === cmdSel ? 'sel' : ''} ${lk ? 'lk' : ''} ${o && o.pt === i ? 'ord ' + o.kind : ''}" data-pt="${i}" style="left:${smx(q.x)}%;top:${smz(q.z)}%;background:${s.owner < 0 ? '#e8e2d4' : TEAM_COLORS[s.owner]}">${q.name}${s.contested ? '<em>!</em>' : ''}</button>`; }).join('');
-    const mates = game.units.filter((u) => u.alive && u.team === 0 && !u.isPlayer).map((u) => `<i class="tm" style="left:${smx(u.pos.x)}%;top:${smz(u.pos.z)}%"></i>`).join('');
-    const en = game.units.filter((u) => u.alive && u.team === 1 && (u.markT > game.time || game.streaks.spyT[0] > game.time)).map((u) => `<i class="en" style="left:${smx(u.pos.x)}%;top:${smz(u.pos.z)}%"></i>`).join('');
-    const nm = POINTS[cmdSel]?.name ?? '?', lk = game.locked(cmdSel), mine = game.points[cmdSel]?.owner === 0;
-    const now = waves ? 'Waves: the team defends the fort' : !o ? 'AUTO · squads choose their own targets' : o.kind === 'attack' ? `ATTACK ${POINTS[o.pt].name}` : `HOLD ${POINTS[o.pt].name}`;
-    const cd = C.droneCd;
-    return `<h2>COMMAND CENTER</h2><div class="now">Current order: <b>${now}</b></div>
-      <div class="sm"><img alt="" src="${mapUrl()}">${mates}${en}<i class="me" style="left:${smx(p.pos.x)}%;top:${smz(p.pos.z)}%"></i>${pts}</div>
-      <div class="row">${waves ? '' : `<button class="act atk" ${lk || mine ? 'disabled' : ''}>ATTACK ${nm}</button><button class="act hold">HOLD ${nm}</button><button class="act auto ${o ? '' : 'on'}">AUTO</button>`}</div>
-      <div class="row"><button class="act fpv" ${cd > 0 ? 'disabled' : ''}>${cd > 0 ? `FPV DRONE · ${Math.ceil(cd)} s` : 'LAUNCH FPV DRONE'}</button><button class="act close">CLOSE</button></div>
-      <p>${waves ? '' : `${touch ? 'Tap' : 'Click'} a point, then ATTACK or HOLD. `}Drone: 60 rounds, thermal view, explodes on impact.</p>`;
-  };
-  const showCmd = () => {
-    if (game.autopilot || state !== 'play') return;
-    document.exitPointerLock?.(); cmdEl?.remove(); cmdSel = -1;
-    document.body.classList.add('cmd-open'); cmdEl = document.createElement('div'); cmdEl.className = 'strike cmd'; cmdEl.innerHTML = cmdHtml(); uiRoot.appendChild(cmdEl);
-    cmdEl.addEventListener('click', (ev) => {
-      ev.stopPropagation(); const t = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!t || t.disabled) return;
-      const C = game.command;
-      if (t.dataset.pt) { cmdSel = +t.dataset.pt; sfx.click(); }
-      else if (t.classList.contains('atk')) { C.setOrder({ pt: cmdSel, kind: 'attack' }); closeCmd(); return; }
-      else if (t.classList.contains('hold')) { C.setOrder({ pt: cmdSel, kind: 'hold' }); closeCmd(); return; }
-      else if (t.classList.contains('auto')) { C.setOrder(null); closeCmd(); return; }
-      else if (t.classList.contains('fpv')) { closeCmd(); if (!C.launch()) sfx.deny(); return; }
-      else if (t.classList.contains('close')) { sfx.click(); closeCmd(); return; }
-      cmdEl!.innerHTML = cmdHtml();
-    });
-  };
-  addEventListener('keydown', (e) => { if (cmdEl && (e.code === 'KeyF' || e.code === 'KeyP')) { e.stopImmediatePropagation(); closeCmd(); } }, true);
-  setInterval(() => { if (cmdEl && !cmdEl.querySelector('button:active')) { const b = cmdEl.querySelector('.fpv') as HTMLButtonElement | null; const cd = game.command.droneCd; if (b) { b.disabled = cd > 0; b.textContent = cd > 0 ? `FPV DRONE · ${Math.ceil(cd)} s` : 'LAUNCH FPV DRONE'; } } }, 250);
-  (window as any).__cmd = () => cmdEl;
   // waves shop between waves (the battle keeps running, 20 s)
   let shopEl: HTMLElement | null = null;
   const shopHtml = () => { const W = game.waves!; return `<div class="sh"><h2>SHOP · NEXT WAVE ${W.wave + 1}</h2><span>Scrap <b>${W.scrap}</b> · ${Math.ceil(W.breakT)} s</span></div>
@@ -454,15 +439,14 @@ async function boot() {
     if (e.type === 'waveClear') { showShop(); return; }
     if (e.type === 'shopClose') { if (shopEl) closeShop(false); return; }
     if (e.type === 'pickstrike') { showStrike(); return; }
-    if (e.type === 'command') { showCmd(); return; }
-    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (cmdEl) closeCmd(); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
   document.addEventListener('pointerlockchange', () => {
-    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl && !shopEl && !cmdEl) showPause();
+    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl && !shopEl) showPause();
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }
@@ -531,7 +515,7 @@ async function boot() {
     setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);
     { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog'); }
     setMusicState(game.over ? 0.15 : game.lastStand[0] || game.lastStand[1] ? 1 : Math.min(0.8, 0.15 + game.combat), state === 'start');
-    followSun(sun, game.player.alive && !game.command.drone.on ? game.player.pos : camera.position);
+    followSun(sun, game.player.alive && !game.fpv.drone.on ? game.player.pos : camera.position);
     // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
     sky.position.copy(camera.position);

@@ -7,7 +7,7 @@ export const input = {
   jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false, slidePressed: false, dashPressed: false, abilPressed: false, useHeld: false, jumpHeld: false, streakPressed: false,
   locked: false,
   touch: false,
-  wheel: 0,
+  wheel: 0, slotReq: -1,
 };
 
 let canvasEl: HTMLCanvasElement; let lastShift = -1e9;
@@ -31,7 +31,7 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
     if (e.code === 'KeyR') input.reloadPressed = true;
     if (e.code === 'KeyF') input.usePressed = true;
     if (e.code === 'KeyT') input.orderPressed = true;
-    if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'KeyE') input.switchPressed = true;
+    if (e.code === 'Digit1') input.slotReq = 0; if (e.code === 'Digit2') input.slotReq = 1; if (e.code === 'Digit3' || e.code === 'KeyE') input.switchPressed = true;
     if (e.code === 'KeyQ') input.qAim = true;
     if (e.code === 'KeyX') input.abilPressed = true;
     if (e.code === 'KeyZ') input.streakPressed = true;
@@ -75,7 +75,7 @@ export function buildTouchControls(root: HTMLElement) {
   };
   btn('.fire', () => (input.fire = true), () => (input.fire = false));
   btn('.jump', () => { input.jumpPressed = true; input.jumpHeld = true; }, () => (input.jumpHeld = false));
-  btn('.swap', () => (input.switchPressed = true));
+  btn('.swap', () => (input.wheel = 1));
   btn('.reload', () => (input.reloadPressed = true));
   btn('.use', () => { input.usePressed = true; input.useHeld = true; }, () => (input.useHeld = false));
   btn('.abil', () => (input.abilPressed = true));

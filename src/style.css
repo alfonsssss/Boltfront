@@ -441,25 +441,22 @@ body.has-streak .tb.streak{display:flex;background:rgba(255,207,106,.35);border-
 .daily .dc i u{display:block;height:100%;background:#4fd1b5}
 .daily .dc b{font-size:.8em;color:rgba(255,255,255,.7)}
 .daily .dc.done span{color:rgba(255,255,255,.55);text-decoration:line-through}.daily .dc.done em{color:#ffcf6a}
-/* command center overlay */
-.strike.cmd h2{color:#3fe0d0}
-.cmd .now{color:#d8e4ea;font-size:.95em}.cmd .now b{color:#fff}
-.cmd .sm{cursor:default;width:min(54vh,78vw)}
-.cmd .sm .tm{background:#3fe0d0;width:.55em;height:.55em;margin:-.275em}
-.cmd .sm .pt{position:absolute;width:2.2em;height:2.2em;margin:-1.1em;border-radius:50%;border:2px solid #141018;padding:0;font-weight:700;color:#141018;font-size:.9em;cursor:pointer;z-index:2}
-.cmd .sm .pt em{position:absolute;top:-.6em;right:-.4em;font-style:normal;color:#ff5a3a}
-.cmd .sm .pt.sel{outline:3px solid #fff;outline-offset:3px}
-.cmd .sm .pt.lk{opacity:.45}
-.cmd .sm .pt.ord.attack{box-shadow:0 0 0 6px rgba(255,90,58,.55)}
-.cmd .sm .pt.ord.hold{box-shadow:0 0 0 6px rgba(63,224,208,.55)}
-.cmd .row{display:flex;gap:.5em;flex-wrap:wrap;justify-content:center}
-.cmd .act:disabled{opacity:.35}
-.cmd .act.atk{border-color:#ff5a3a}.cmd .act.hold{border-color:#3fe0d0}.cmd .act.auto.on{background:rgba(255,255,255,.25)}
-.cmd .act.fpv{border-color:#ffd23a}
-.cmd p{margin:0;color:#aab6bd;font-size:.8em;text-align:center;max-width:36em}
 /* FPV drone: thermal camera, world grey, enemy robots glow white (uFlash) */
 body.thermal #gl{filter:grayscale(1) brightness(.62) contrast(1.6)}
-body.cmd-open .usep{display:none}
 body.thermal::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);
   outline:2px solid rgba(255,255,255,.25);outline-offset:-3.5em}
 body.thermal .hp,body.thermal .ks,body.thermal .wpn{opacity:.35}
+/* weapon workshop */
+.ws{display:flex;flex-direction:column;gap:.35em}
+.ws .wsw{display:grid;grid-template-columns:1fr 1fr;gap:.4em}
+.ws .wsw button,.ws .opts button,.ws .wsr{padding:.4em .55em;color:#fff;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);border-radius:.45em;text-align:left;font-size:.8em;line-height:1.2}
+.ws .wsw button span{display:block;font-size:.75em;opacity:.65;letter-spacing:.08em}
+.ws button.sel{border-color:#3fe0d0;background:rgba(63,224,208,.16)}
+.ws .wsg{position:relative;background:rgba(0,0,0,.22);border-radius:.5em}
+.ws .wsc{display:block;width:100%;height:7.5em;object-fit:contain}
+.ws .wsd{position:absolute;left:.6em;bottom:.4em;font-size:.75em;opacity:.8;font-weight:600}
+.ws .slot .lt{margin:.3em 0 .25em}
+.ws .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5em,1fr));gap:.35em}
+.ws .opts b{display:block;font-size:.95em}
+.ws .opts span{display:block;font-size:.75em;opacity:.65;font-weight:600;margin-top:.1em}
+.ws .wsr{align-self:flex-start;text-align:center;font-weight:700;letter-spacing:.06em;margin-top:.2em}

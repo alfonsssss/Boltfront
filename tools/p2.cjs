@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   log('locked items refused at rank 1', lock, !lock.rail && !lock.heavy && !lock.gold && lock.prim === 'rifle' && lock.kit === 'assault' && !lock.eng);
   await p.click('.wpn[data-p="rail"]'); await p.waitForTimeout(200);
   const ui = await p.evaluate(() => ({ prim: window.__save().prim, lockTxt: document.querySelector('.wpn[data-p="rail"] .lock')?.textContent, next: document.querySelector('.nxt b')?.textContent }));
-  log('click on locked card does nothing + lock label + next unlock', ui, ui.prim === 'rifle' && ui.lockTxt === 'Rank 12' && ui.next === 'Engineer class');
+  log('click on locked card does nothing + lock label + next unlock', ui, ui.prim === 'rifle' && ui.lockTxt === 'Rank 12' && ui.next === 'AK-47');
   // earn XP -> unlocks; save survives a reload
   await p.evaluate(() => { const s = window.__save(); s.xp = 15000; window.__pick('k', 'heavy'); window.__pick('p', 'lmg'); window.__pick('k', 'recon'); window.__pick('p', 'scatter'); window.__pick('s', 'desert'); });
   await p.reload(); await p.waitForTimeout(3000);
@@ -67,8 +67,8 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { const g = window.__game(); for (let i = 0; i < 6; i++) g.update(1 / 60); });
   await p.waitForTimeout(400); await p.screenshot({ path: `${out}/heavy-shield.png` });
   // bots: run 120 s with autopilot and count ability uses per class
-  const bots = await p.evaluate(() => { const g = window.__game(); const n = { assault: 0, engineer: 0, recon: 0, heavy: 0 }; const orig = g.kits.use.bind(g.kits);
-    g.kits.use = (u, a) => { const r = orig(u, a); if (r && !u.isPlayer) n[u.kit]++; return r; };
+  const bots = await p.evaluate(() => { const g = window.__game(); const n = { engineer: 0, recon: 0, heavy: 0, medic: 0, pilot: 0 }; const orig = g.kits.use.bind(g.kits);
+    g.kits.use = (u, a) => { const r = orig(u, a); if (r && !u.isPlayer && u.kit in n) n[u.kit]++; return r; };
     let rep = 0; const v = g.vehicles.filter((q) => q.alive); for (let i = 0; i < 60 * 120; i++) { if (i % 600 === 0) for (const q of v) if (q.alive && !q.driver) q.hp = Math.min(q.hp, q.spec.hp * 0.5); g.update(1 / 60); for (const u of g.units) if (!u.isPlayer && u.repairing > 0.15) rep++; }
     // deterministic: an engineer bot next to a damaged parked vehicle welds it
     const en = g.units.find((u) => !u.isPlayer && u.alive && !u.vehicle && u.kit === 'engineer'); const pv = en && g.vehicles.find((q) => q.alive && q.team === en.team); if (pv && pv.driver) g.exitVehicle(pv.driver);

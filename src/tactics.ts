@@ -3,7 +3,7 @@
 // waypoint beside the enemy's line, then hit the point from the side), OVERWATCH (hold a spot ~40 m back with line of
 // sight and cover the attack; preferred for groups with marksman/rail rifles) or DEFEND (spread out around an own
 // point that is under threat). Each robot gets its own slot inside the order so groups fan out instead of stacking.
-import type { Game, Unit } from './game';
+import { kindOf, type Game, type Unit } from './game';
 import { POINTS, BASES, height, WATER, MAP } from './terrain';
 import { walkableTo } from './nav';
 
@@ -19,8 +19,7 @@ export class Tactics {
     if (this.g.mode === 'waves') return;
     for (let team = 0; team < 2; team++) {
       this.t[team] -= dt;
-      const co = team === 0 ? this.g.command?.order : null;
-      const k = this.g.fronts[team].join() + '|' + this.g.defendPt[team] + '|' + (co ? co.kind + co.pt : '');
+      const k = this.g.fronts[team].join() + '|' + this.g.defendPt[team];
       if (this.t[team] <= 0 || k !== this.key[team]) { this.t[team] = 8 + Math.random() * 3; this.key[team] = k; this.plan(team); }
     }
   }
@@ -33,21 +32,6 @@ export class Tactics {
     const f = g.fronts[team], dp = g.defendPt[team];
     const targets = f[1] !== undefined && f[1] !== f[0] ? [f[0], f[0], f[1]] : [f[0]]; // primary gets twice the groups
     const old = this.orders[team]; const out: Order[] = [];
-    // the player's command center overrides the AI commander for team 0
-    const co = team === 0 ? g.command?.order : null;
-    if (co) {
-      const cyc: Tactic[] = co.kind === 'attack' ? ['assault', 'flankL', 'flankR', 'assault', 'overwatch', 'flankR'] : ['defend', 'defend', 'overwatch', 'defend'];
-      G.forEach((grp, gi) => {
-        // HOLD keeps one group pushing the AI's front so the team doesn't stall completely
-        const pt = co.kind === 'hold' && gi === G.length - 1 && G.length >= 3 ? f[0] : co.pt;
-        const tactic: Tactic = pt !== co.pt ? 'assault' : cyc[gi % cyc.length];
-        const o = old[gi];
-        if (o && o.pt === pt && o.tactic === tactic) { out.push(o); return; }
-        const w = this.spot(team, pt, tactic);
-        out.push({ pt, tactic, wx: w ? w[0] : POINTS[pt].x, wz: w ? w[1] : POINTS[pt].z, wp: !!w, v: ++this.v });
-      });
-      this.orders[team] = out; return;
-    }
     // how many groups per job: one defends a threatened own point (conquest), the rest attack
     let defenders = dp >= 0 && G.length >= 3 ? 1 : 0;
     const cycle: Tactic[] = ['assault', 'flankL', 'flankR', 'overwatch', 'assault', 'flankR', 'flankL'];
@@ -60,7 +44,7 @@ export class Tactics {
         const n = perTarget.get(pt) ?? 0; perTarget.set(pt, n + 1);
         tactic = cycle[n % cycle.length];
         // marksman-heavy groups prefer overwatch, close-range groups never do
-        const long = grp.filter((u) => u.prim.id === 'rail' || u.prim.id === 'dmr').length, short = grp.filter((u) => u.prim.id === 'scatter' || u.prim.id === 'smg').length;
+        const long = grp.filter((u) => kindOf(u.prim) === 'rail' || kindOf(u.prim) === 'dmr').length, short = grp.filter((u) => kindOf(u.prim) === 'scatter' || kindOf(u.prim) === 'smg').length;
         if (tactic === 'overwatch' && short > long) tactic = 'assault';
         else if (long >= 2 && tactic === 'assault' && n > 0) tactic = 'overwatch';
       }

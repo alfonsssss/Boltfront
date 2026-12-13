@@ -8,18 +8,20 @@ import { height, POINTS, WATER } from './terrain';
 import { TEAM_COLORS } from './robot';
 import { sfx } from './audio';
 
-export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy';
+export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy' | 'medic' | 'pilot';
 export interface Kit { id: KitId; name: string; abil: string; desc: string; cd: number }
 export const KITS: Kit[] = [
   { id: 'assault', name: 'ASSAULT', abil: 'JETPACK', desc: 'Hold Space to fly, refuels by itself', cd: 8 },
   { id: 'engineer', name: 'ENGINEER', abil: 'MINE', desc: 'Repairs vehicles (hold F), lays mines', cd: 10 },
   { id: 'recon', name: 'RECON', abil: 'SPOTTER DRONE', desc: 'Drone marks enemies for the team', cd: 20 },
   { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 armor, a bit slower', cd: 15 },
+  { id: 'medic', name: 'MEDIC', abil: 'REPAIR BEACON', desc: 'Beacon repairs you and nearby teammates', cd: 18 },
+  { id: 'pilot', name: 'DRONE PILOT', abil: 'FPV DRONE', desc: 'Fly an attack drone from anywhere: 60 rounds, thermal view, explodes on impact', cd: 40 },
 ];
 export const kitById = (id: string) => KITS.find((k) => k.id === id) ?? KITS[0];
 export const maxHp = (u: Unit) => (u.hpMax ?? (u.kit === 'heavy' ? 125 : 100)) + (u.bonusHp ?? 0);
 export const MINE: Gadget = { id: 'mine', name: 'MINE', desc: '', count: 0, speed: 0, grav: 0, radius: 6, dmg: 150, vMul: 4 };
-const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25;
+const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25, BEACON_T = 7, BEACON_R = 7, BEACON_HEAL = 16;
 
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
 
@@ -46,6 +48,14 @@ function kitParts(id: KitId) {
     body = [cyl(0.02, 0.6, 0.12, 0.55, -0.38), box(0.26, 0.04, 0.2, 0.12, 0.86, -0.38)];
     dark = [box(0.3, 0.06, 0.04, 0.12, 0.9, -0.3)];
     glow = [box(0.22, 0.03, 0.02, 0.12, 0.9, -0.275), box(0.04, 0.04, 0.04, -0.15, 0.5, -0.42)];
+  } else if (id === 'medic') { // repair pack with a glowing plus sign and a tool arm
+    body = [box(0.44, 0.34, 0.18, 0, 0.02, -0.5), box(0.07, 0.3, 0.07, 0.3, 0.38, -0.25)];
+    dark = [box(0.46, 0.06, 0.2, 0, 0.2, -0.5), cyl(0.04, 0.12, 0.3, 0.55, -0.2, Math.PI / 2)];
+    glow = [box(0.2, 0.06, 0.02, 0, 0.0, -0.6), box(0.06, 0.2, 0.02, 0, 0.0, -0.6)];
+  } else if (id === 'pilot') { // drone rack on the back + antenna
+    body = [box(0.46, 0.3, 0.16, 0, 0.0, -0.48), box(0.5, 0.04, 0.5, 0, 0.22, -0.62), cyl(0.015, 0.55, -0.18, 0.5, -0.42)];
+    dark = [cyl(0.1, 0.02, 0.18, 0.25, -0.44), cyl(0.1, 0.02, -0.18, 0.25, -0.44), cyl(0.1, 0.02, 0.18, 0.25, -0.8), cyl(0.1, 0.02, -0.18, 0.25, -0.8)];
+    glow = [box(0.04, 0.04, 0.04, -0.18, 0.79, -0.42), box(0.1, 0.03, 0.02, 0, 0.0, -0.565)];
   } else { // heavy: shield generator with a glowing ring
     body = [box(0.56, 0.42, 0.2, 0, 0.02, -0.52)];
     dark = [cyl(0.16, 0.08, 0, 0.02, -0.64, Math.PI / 2)];
@@ -83,9 +93,12 @@ function shieldMat(team: number) {
 }
 
 interface Drone { g: THREE.Group; owner: Unit; t: number; c: THREE.Vector3; a: number; alive: boolean; rot: THREE.Object3D[] }
+interface Beacon { m: THREE.Group; owner: Unit; team: number; p: THREE.Vector3; t: number; alive: boolean }
 interface Mine { m: THREE.Group; owner: Unit; team: number; p: THREE.Vector3; arm: number; alive: boolean }
 const mineGeo = mergeGeometries([new THREE.CylinderGeometry(0.32, 0.36, 0.12, 10).translate(0, 0.06, 0), new THREE.CylinderGeometry(0.1, 0.1, 0.06, 8).translate(0, 0.15, 0)])!;
 const lampGeo = new THREE.SphereGeometry(0.06, 6, 4).translate(0.18, 0.14, 0);
+const beaconGeo = mergeGeometries([new THREE.CylinderGeometry(0.22, 0.3, 0.16, 8).translate(0, 0.08, 0), new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6).translate(0, 0.5, 0)])!;
+const beaconGlow = mergeGeometries([new THREE.BoxGeometry(0.26, 0.08, 0.08).translate(0, 0.9, 0), new THREE.BoxGeometry(0.08, 0.26, 0.08).translate(0, 0.9, 0)])!;
 const droneBody = mergeGeometries([new THREE.BoxGeometry(0.5, 0.14, 0.5), new THREE.BoxGeometry(1.3, 0.05, 0.08).rotateY(Math.PI / 4), new THREE.BoxGeometry(1.3, 0.05, 0.08).rotateY(-Math.PI / 4)])!;
 const rotorGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.015, 10);
 const rotorMat = new THREE.MeshBasicMaterial({ color: '#aab0b8', transparent: true, opacity: 0.45 });
@@ -93,10 +106,10 @@ const rotorMat = new THREE.MeshBasicMaterial({ color: '#aab0b8', transparent: tr
 const BOOST_COST = 0.45, JET_BURN = 1.8, JET_ACC = 12, JET_VMAX = 7, JET_REFILL = 2.6; // tank lasts 1.8 s of flight, refills in 2.6 s on the ground
 
 export class Kits {
-  g: Game; drones: Drone[] = []; mines: Mine[] = []; shields = new Map<Unit, THREE.Mesh>();
+  g: Game; drones: Drone[] = []; mines: Mine[] = []; beacons: Beacon[] = []; shields = new Map<Unit, THREE.Mesh>();
   thinkT = 0;
   constructor(g: Game) { this.g = g; }
-  dispose() { for (const d of this.drones) this.g.scene.remove(d.g); for (const m of this.mines) this.g.scene.remove(m.m); for (const s of this.shields.values()) s.parent?.remove(s); }
+  dispose() { for (const b of this.beacons) this.g.scene.remove(b.m); for (const d of this.drones) this.g.scene.remove(d.g); for (const m of this.mines) this.g.scene.remove(m.m); for (const s of this.shields.values()) s.parent?.remove(s); }
 
   ready(u: Unit) { return u.abilCd <= 0 && u.alive && !u.vehicle; }
   /** trigger the unit's ability; aim = world point for the drone (player: crosshair) */
@@ -122,6 +135,11 @@ export class Kits {
       if (!tgt) { const pi = g.fronts[u.team][0]; tgt = tv2.set(POINTS[pi].x, 0, POINTS[pi].z); if (u.target) tgt.copy(u.target.pos); }
       this.launchDrone(u, tgt);
       if (u.isPlayer) g.events.push({ type: 'order', data: 'SPOTTER DRONE LAUNCHED' });
+    } else if (u.kit === 'medic') {
+      this.placeBeacon(u); if (near) sfx.capture(true);
+    } else if (u.kit === 'pilot') {
+      if (u.isPlayer && !g.autopilot) { if (!g.fpv.launch(u)) return false; }
+      else { if (!u.target || !u.target.alive) return false; g.fpv.launchBot(u, u.target); }
     } else {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;
       if (near) sfx.capture(true);
@@ -137,6 +155,17 @@ export class Kits {
     if (!lamp) m.m.add(new THREE.Mesh(lampGeo, glowMats[u.team])); else lamp.material = glowMats[u.team];
     m.owner = u; m.team = u.team; m.p.set(x, height(x, z), z); m.arm = 1.2; m.alive = true;
     m.m.position.copy(m.p); this.g.scene.add(m.m);
+  }
+  placeBeacon(u: Unit) {
+    let b = this.beacons.find((q) => !q.alive);
+    if (!b) {
+      const grp = new THREE.Group(); grp.add(new THREE.Mesh(beaconGeo, bodyMat), new THREE.Mesh(beaconGlow, glowMats[u.team]));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(BEACON_R - 0.15, BEACON_R, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: 0.3, depthWrite: false })); ring.position.y = 0.08; grp.add(ring);
+      b = { m: grp, owner: u, team: u.team, p: new THREE.Vector3(), t: 0, alive: false }; this.beacons.push(b);
+    }
+    (b.m.children[1] as THREE.Mesh).material = glowMats[u.team];
+    const x = u.pos.x + Math.sin(u.yaw) * 0.9, z = u.pos.z + Math.cos(u.yaw) * 0.9;
+    b.owner = u; b.team = u.team; b.p.set(x, height(x, z), z); b.t = BEACON_T; b.alive = true; b.m.position.copy(b.p); this.g.scene.add(b.m);
   }
   removeMine(m: Mine) { m.alive = false; this.g.scene.remove(m.m); }
 
@@ -237,6 +266,18 @@ export class Kits {
       for (const e of g.units) if (e.alive && e.team !== d.owner.team && Math.abs(e.pos.x - d.c.x) < MARK_R && Math.abs(e.pos.z - d.c.z) < MARK_R && Math.hypot(e.pos.x - d.c.x, e.pos.z - d.c.z) < MARK_R) e.markT = g.time + 1.2;
       if (d.owner.isPlayer && Math.random() < dt * 2) g.fx.spark(tv.set(p.x, p.y - 0.2, p.z), 1, g.teamCol[d.owner.team], 1);
     }
+    // repair beacons: heal own robots (and the medic) inside the ring
+    for (const b of this.beacons) {
+      if (!b.alive) continue;
+      b.t -= dt; b.m.children[1].rotation.y += dt * 2;
+      if (b.t <= 0) { b.alive = false; g.scene.remove(b.m); continue; }
+      for (const u of g.units) {
+        if (!u.alive || u.vehicle || u.team !== b.team || Math.abs(u.pos.x - b.p.x) > BEACON_R || Math.abs(u.pos.z - b.p.z) > BEACON_R || Math.hypot(u.pos.x - b.p.x, u.pos.z - b.p.z) > BEACON_R) continue;
+        const mh = maxHp(u); if (u.hp >= mh) continue;
+        u.hp = Math.min(mh, u.hp + BEACON_HEAL * dt);
+        if (Math.random() < dt * 4 && u.pos.distanceToSquared(g.camera.position) < 50 * 50) g.fx.spark(tv.set(u.pos.x, u.pos.y + 1 + Math.random(), u.pos.z), 2, new THREE.Color('#7dffb0'), 2);
+      }
+    }
     // mines: arm, then go off under enemy vehicles or robots
     for (const m of this.mines) {
       if (!m.alive) continue;
@@ -255,6 +296,8 @@ export class Kits {
       else if (u.kit === 'recon') { if ((u.target && u.target.pos.distanceTo(u.pos) > 25) || (gp && pd < 80 && pd > 20)) this.use(u); }
       else if (u.kit === 'heavy') { if (g.time - u.lastHurt < 0.6 && u.target) this.use(u); }
       else if (u.kit === 'engineer') { if (!u.target && gp && pd > 25 && pd < 70 && Math.random() < 0.3) this.use(u); }
+      else if (u.kit === 'medic') { if (u.hp < maxHp(u) * 0.6 || g.units.some((o) => o.alive && o.team === u.team && !o.vehicle && o.hp < maxHp(o) * 0.6 && Math.abs(o.pos.x - u.pos.x) < 6 && Math.abs(o.pos.z - u.pos.z) < 6)) this.use(u); }
+      else if (u.kit === 'pilot') { const t = u.target; if (t && t.alive) { const d = t.pos.distanceTo(u.pos); if (d > 18 && d < 90 && Math.random() < 0.4) this.use(u); } }
     }
   }
 

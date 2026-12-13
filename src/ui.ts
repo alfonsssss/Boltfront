@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Game, MATCH, FL_CAP } from './game';
+import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
 import { STREAKS, streakById } from './streaks';
 import { POINTS, MAP, height, WATER } from './terrain';
@@ -25,6 +25,7 @@ export const ICON: Record<string, string> = {
   carbine: '<path d="M4 14h42l3-3h9v4H48l-2 2H34l2 5-4 1-3-6h-4l-3 7h-6l2-7H4zM24 9h8v3h-8z"/>',
   lmg: '<path d="M2 13h50l2-2h4v5h-6l-2 2H30v3a5 5 0 0 1-10 0v-3H2zM22 8h16v3H22z"/>',
   dmr: '<path d="M0 14h56v3H40l-2 2H28l-3 5h-5l2-5H10l-3 3H2zM22 9h16v3H22zM34 17h3v4h-3z"/>',
+  pistol: '<path d="M14 9h30v6H28l-2 2h-3l-3 9h-7l3-11h-2z"/>',
   rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
   grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
   tank: '<path d="M8 16h44l4 6H4zM18 10h18v6H18zM36 12h20v2H36z"/>',
@@ -34,7 +35,7 @@ export const CONTROLS_HTML = `
   <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
   <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
-  <div class="row"><kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle / Command center</div>
+  <div class="row"><kbd>R</kbd> Reload <kbd>1</kbd><kbd>2</kbd> Gun/pistol <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
   <div class="row"><kbd>X</kbd> Class ability <kbd>Z</kbd> Streak reward <kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
 
 import { RANKS, rankXp, rankOf, unlocksAt } from './progress';
@@ -128,10 +129,10 @@ export class HUD {
     $('.hp', r).classList.toggle('low', hpPct < 35);
     $('.hp .lbl span', r).textContent = veh ? veh.spec.name : 'ARMOR'; $('.hpn', r).textContent = String(Math.max(0, Math.ceil(veh ? hpPct : p.hp)));
     const up = $('.usep', r);
-    const dr = g.command.drone;
-    const useTxt = dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearCommand ? (input.touch ? 'Tap the car button: Command center' : 'F  Command center') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
+    const dr = g.fpv.drone;
+    const useTxt = dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
-    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || g.nearCommand || dr.on));
+    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on));
     if (veh) {
       $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.kind === 'heli' ? 'CHIN GUN' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'heli' ? 'heli' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
@@ -142,7 +143,7 @@ export class HUD {
       $('.ammo .cnt b', r).textContent = String(dr.ammo); $('.ammo .cnt span', r).textContent = ' / 60';
       $('.ammo', r).classList.toggle('lowres', dr.ammo < 15); $('.ammo .rk', r).innerHTML = '';
     } else {
-    $('.ammo .wn span', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name; this.setIcon(p.weapon === 0 ? p.prim.id : p.gad.id);
+    $('.ammo .wn span', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name; this.setIcon(p.weapon === 0 ? (ICON[p.prim.id] ? p.prim.id : kindOf(p.prim)) : p.gad.id);
     $('.ammo .cnt b', r).textContent = p.weapon === 0 ? (p.reloadT > 0 ? '--' : String(p.mag)) : String(p.rockets);
     $('.ammo .cnt span', r).textContent = p.weapon === 0 ? ` / ${g.reserve}` : ` / ${p.gad.count}`;
     $('.ammo', r).classList.toggle('lowres', p.weapon === 0 && g.reserve < p.prim.mag);
@@ -215,7 +216,7 @@ export class HUD {
       if (e.type === 'waveClear') this.banner(`WAVE ${e.data} CLEARED`, 'Spend your scrap before the next wave', '#9fe07a');
       if (e.type === 'flmove') this.toast(`FRONTLINE MOVES TO ${e.data.point}`, TEAM_COLORS[e.data.team]);
       if (e.type === 'supply') this.toast('SUPPLIES  +ARMOR  +AMMO', '#9fe07a', true);
-      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike' || e.type === 'command' || e.type === 'waveClear' || e.type === 'shopClose') this.onEvent?.(e);
+      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike' || e.type === 'waveClear' || e.type === 'shopClose') this.onEvent?.(e);
     }
     // killcam card: who got you and how much armor they have left
     const kc = $('.killcam', r), kl = g.killer;

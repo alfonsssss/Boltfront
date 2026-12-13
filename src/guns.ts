@@ -9,10 +9,11 @@ import { shared } from './gfx';
 // rail arc) are small separate meshes animated by animateGun().
 
 export type SightType = 'dot' | 'holo' | 'iron' | 'scope' | 'scope2' | 'none';
-type Mat = 'gm' | 'st' | 'dk' | 'rb' | 'pt' | 'br' | 'ln' | 'wh';
+type Mat = 'gm' | 'st' | 'dk' | 'rb' | 'pt' | 'br' | 'ln' | 'wh' | 'wd' | 'pl' | 'bk';
 const MAT: Record<Mat, [string, number, number]> = { // colour, metalness, roughness
   gm: ['#4d565f', 0.65, 0.38], st: ['#c3cbd2', 0.9, 0.24], dk: ['#2b3035', 0.4, 0.55], rb: ['#26272a', 0.0, 0.9],
   pt: ['#ffffff', 0.25, 0.42], br: ['#c99a48', 0.9, 0.3], ln: ['#0b2433', 0.3, 0.06], wh: ['#d9dde0', 0.1, 0.5],
+  wd: ['#7b4a2b', 0.0, 0.62], pl: ['#202326', 0.05, 0.72], bk: ['#33373c', 0.8, 0.34],
 };
 type Part = THREE.BufferGeometry & { mat?: Mat };
 
@@ -54,11 +55,23 @@ function rings(n: number, r: number, z0: number, z1: number, y: number, mat: Mat
 }
 
 interface AnimPart { name: string; parts: Part[]; glow?: boolean; pivot?: [number, number, number] }
-interface GunDef { body: Part[]; glow: Part[]; glass: Part[]; anim: AnimPart[]; muzzleZ: number; muzzleY: number; sight: { y: number; z: number; type: SightType }; eject: [number, number, number]; shell: 'brass' | 'cell' | 'shell' | 'none' }
+/** where attachments go: rail = [top y, z] for optics, front = [surface y, z] for the iron front post, under = [y, z] below the handguard */
+export interface Mount { rail: [number, number]; front: [number, number]; under: [number, number]; optic: OpticId; small?: boolean }
+interface GunDef { body: Part[]; glow: Part[]; glass: Part[]; anim: AnimPart[]; muzzleZ: number; muzzleY: number; sight: { y: number; z: number; type: SightType }; eject: [number, number, number]; shell: 'brass' | 'cell' | 'shell' | 'none'; mount: Mount | null }
+export type OpticId = 'iron' | 'dot' | 'holo' | 'x3' | 'x8';
+export type MuzzleId = 'none' | 'sup' | 'comp';
+export type UnderId = 'none' | 'vg' | 'ag' | 'laser';
+export type MagId = 'std' | 'ext' | 'fast';
+export interface Att { o?: OpticId; m?: MuzzleId; u?: UnderId; g?: MagId }
+/** model key for a gun with attachments: "m4|o:x3|m:sup" (plain id = factory gun) */
+export function gunKey(id: string, a?: Att | null) { if (!a) return id; const k = [id]; if (a.o) k.push('o:' + a.o); if (a.m && a.m !== 'none') k.push('m:' + a.m); if (a.u && a.u !== 'none') k.push('u:' + a.u); if (a.g && a.g !== 'std') k.push('g:' + a.g); return k.join('|'); }
+export function parseKey(key: string): [string, Att] { const [id, ...r] = key.split('|'); const a: any = {}; for (const q of r) { const [k, v] = q.split(':'); a[k] = v; } return [id, a]; }
+/** default optic of each primary (what the factory gun comes with) */
+export const defaultOptic = (id: string): OpticId => def(id).mount?.optic ?? 'iron';
 
 function def(id: string): GunDef {
   const body: Part[] = [], glow: Part[] = [], glass: Part[] = [], anim: AnimPart[] = [];
-  let mz = 0.8, my = 0.03; let sight: GunDef['sight'] = { y: 0.15, z: 0.1, type: 'iron' }; let eject: [number, number, number] = [0.06, 0.06, 0.1]; let shell: GunDef['shell'] = 'brass';
+  let mz = 0.8, my = 0.03; let sight: GunDef['sight'] = { y: 0.15, z: 0.1, type: 'iron' }; let eject: [number, number, number] = [0.06, 0.06, 0.1]; let shell: GunDef['shell'] = 'brass'; let mount: Mount | null = null;
   const p = (...a: Part[]) => body.push(...a), g = (...a: Part[]) => glow.push(...a);
   switch (id) {
     case 'rifle': { // Pulse Rifle: bullpup-style energy rifle, coil wrapped around the barrel charges as it fires
@@ -70,14 +83,12 @@ function def(id: string): GunDef {
       p(B(0.06, 0.15, 0.07, 0, -0.1, -0.04, 'rb', 0.02, -0.3), B(0.012, 0.012, 0.13, 0, -0.065, 0.05, 'gm', 0.004), B(0.008, 0.04, 0.012, 0, -0.04, 0.03, 'st', 0));
       p(B(0.08, 0.13, 0.26, 0, 0.0, -0.26, 'gm', 0.03), B(0.086, 0.14, 0.03, 0, 0.0, -0.4, 'rb', 0.01), B(0.07, 0.03, 0.16, 0, 0.075, -0.24, 'pt', 0.012));
       p(B(0.04, 0.025, 0.42, 0, 0.105, 0.18, 'dk', 0.006)); for (let i = 0; i < 8; i++) p(B(0.046, 0.008, 0.012, 0, 0.12, 0.0 + i * 0.05, 'gm', 0));
-      p(B(0.06, 0.02, 0.1, 0, 0.13, 0.12, 'dk', 0.006), B(0.012, 0.07, 0.03, 0.028, 0.165, 0.15, 'dk', 0.004), B(0.012, 0.07, 0.03, -0.028, 0.165, 0.15, 'dk', 0.004), B(0.068, 0.012, 0.03, 0, 0.2, 0.15, 'dk', 0.004));
-      glass.push(B(0.046, 0.06, 0.004, 0, 0.165, 0.152, 'wh', 0));
       p(B(0.02, 0.02, 0.05, 0.065, 0.06, 0.1, 'st', 0.006), ...screws(0.11, [[0.06, -0.08], [0.06, 0.3], [-0.03, 0.3], [-0.03, -0.08]]));
       p(cable([[0.056, -0.06, 0.24], [0.07, -0.02, 0.4], [0.05, 0.02, 0.6]]));
       anim.push({ name: 'mag', parts: [B(0.07, 0.2, 0.1, 0, -0.13, 0.2, 'dk', 0.02, 0.25), B(0.074, 0.03, 0.104, 0, -0.04, 0.18, 'gm', 0.008, 0.25)] });
       g(B(0.074, 0.05, 0.02, 0, -0.12, 0.255, 'wh', 0.004, 0.25));
       anim.push({ name: 'coil', glow: true, parts: rings(5, 0.034, 0.65, 0.77, 0.03, 'wh', 0.012) });
-      mz = 0.99; my = 0.03; sight = { y: 0.165, z: 0.15, type: 'dot' }; eject = [0.06, 0.05, 0.14]; shell = 'cell'; break;
+      mz = 0.99; my = 0.03; mount = { rail: [0.126, 0.14], front: [0.124, 0.36], under: [-0.03, 0.5], optic: 'dot' }; eject = [0.06, 0.05, 0.14]; shell = 'cell'; break;
     }
     case 'smg': { // Storm SMG: compact, shrouded short barrel, long straight magazine
       p(B(0.1, 0.14, 0.36, 0, 0.02, 0.1, 'gm', 0.03), B(0.104, 0.03, 0.2, 0, 0.075, 0.12, 'pt', 0.01), ...vents(3, 0.106, 0.0, 0.02, 0.05));
@@ -85,13 +96,11 @@ function def(id: string): GunDef {
       for (let i = 0; i < 4; i++) p(B(0.096, 0.012, 0.02, 0, 0.03, 0.33 + i * 0.035, 'gm', 0)); // shroud holes
       p(B(0.06, 0.14, 0.07, 0, -0.1, -0.05, 'rb', 0.02, -0.25), B(0.012, 0.012, 0.11, 0, -0.06, 0.03, 'gm', 0.004));
       p(B(0.02, 0.02, 0.24, 0.04, 0.0, -0.2, 'st', 0.005), B(0.02, 0.02, 0.24, -0.04, 0.0, -0.2, 'st', 0.005), B(0.1, 0.09, 0.03, 0, -0.01, -0.32, 'rb', 0.01));
-      p(B(0.06, 0.03, 0.06, 0, 0.105, 0.06, 'dk', 0.01), B(0.014, 0.05, 0.03, 0.022, 0.14, 0.06, 'dk', 0.004), B(0.014, 0.05, 0.03, -0.022, 0.14, 0.06, 'dk', 0.004));
-      p(B(0.04, 0.03, 0.04, 0, 0.09, 0.42, 'dk', 0.008), B(0.01, 0.07, 0.012, 0, 0.12, 0.42, 'dk', 0.003));
       p(B(0.018, 0.018, 0.04, -0.06, 0.05, 0.16, 'st', 0.005), CX(0.012, 0.03, 0.06, 0.0, -0.08, 'st'), ...screws(0.1, [[0.05, 0.0], [0.05, 0.22], [-0.03, 0.22]]));
       p(cable([[-0.05, -0.02, 0.2], [-0.06, 0.02, 0.3], [-0.05, 0.03, 0.36]]));
       anim.push({ name: 'mag', parts: [B(0.055, 0.34, 0.07, 0, -0.2, 0.14, 'dk', 0.015), ...[0, 1, 2].map((i) => B(0.058, 0.01, 0.072, 0, -0.1 - i * 0.08, 0.14, 'gm', 0))] });
-      g(B(0.012, 0.012, 0.012, 0, 0.155, 0.42, 'wh', 0), B(0.01, 0.16, 0.004, 0.029, -0.2, 0.14, 'wh', 0));
-      mz = 0.56; my = 0.03; sight = { y: 0.155, z: 0.06, type: 'iron' }; eject = [0.055, 0.06, 0.12]; break;
+      g(B(0.01, 0.16, 0.004, 0.029, -0.2, 0.14, 'wh', 0));
+      mz = 0.56; my = 0.03; mount = { rail: [0.09, 0.08], front: [0.075, 0.44], under: [-0.02, 0.36], optic: 'iron' }; eject = [0.055, 0.06, 0.12]; break;
     }
     case 'carbine': { // Trident Carbine: burst rifle with holo sight, three burst LEDs and a three-prong muzzle
       p(B(0.1, 0.14, 0.48, 0, 0.02, 0.1, 'gm', 0.03), B(0.104, 0.05, 0.18, 0, 0.0, 0.18, 'pt', 0.015));
@@ -101,26 +110,21 @@ function def(id: string): GunDef {
       p(B(0.06, 0.12, 0.06, 0, -0.08, 0.46, 'rb', 0.02, 0.6));
       p(B(0.06, 0.15, 0.07, 0, -0.1, -0.04, 'rb', 0.02, -0.3), B(0.012, 0.012, 0.12, 0, -0.06, 0.05, 'gm', 0.004));
       p(B(0.07, 0.12, 0.24, 0, 0.0, -0.24, 'gm', 0.03), B(0.076, 0.13, 0.025, 0, 0.0, -0.37, 'rb', 0.008));
-      p(B(0.08, 0.02, 0.12, 0, 0.1, 0.13, 'dk', 0.006), B(0.086, 0.014, 0.05, 0, 0.198, 0.15, 'dk', 0.004), B(0.013, 0.09, 0.05, 0.037, 0.155, 0.15, 'dk', 0.004), B(0.013, 0.09, 0.05, -0.037, 0.155, 0.15, 'dk', 0.004));
-      glass.push(B(0.062, 0.078, 0.004, 0, 0.154, 0.16, 'wh', 0));
       p(B(0.04, 0.02, 0.3, 0, 0.1, 0.45, 'dk', 0.005), B(0.05, 0.016, 0.026, 0.06, 0.06, 0.05, 'st', 0.004), ...screws(0.1, [[0.06, 0.3], [-0.03, 0.3], [0.06, -0.1]]));
       p(B(0.04, 0.012, 0.06, -0.052, 0.07, 0.06, 'dk', 0.003)); // LED strip housing
       p(cable([[-0.05, -0.04, 0.2], [-0.065, 0.0, 0.32], [-0.055, 0.02, 0.44]]));
       anim.push({ name: 'mag', parts: [B(0.065, 0.1, 0.09, 0, -0.1, 0.18, 'dk', 0.02, 0.15), B(0.065, 0.1, 0.09, 0, -0.18, 0.21, 'dk', 0.02, 0.45), B(0.068, 0.012, 0.094, 0, -0.06, 0.18, 'gm', 0, 0.15)] });
       for (let i = 0; i < 3; i++) anim.push({ name: 'led' + i, glow: true, parts: [B(0.006, 0.012, 0.012, -0.073, 0.07, 0.04 + i * 0.022, 'wh', 0)] });
       g(B(0.012, 0.03, 0.18, 0.056, 0.02, 0.44, 'wh', 0));
-      mz = 0.88; my = 0.03; sight = { y: 0.155, z: 0.15, type: 'holo' }; eject = [0.055, 0.05, 0.13]; break;
+      mz = 0.88; my = 0.03; mount = { rail: [0.09, 0.14], front: [0.11, 0.5], under: [-0.04, 0.42], optic: 'holo' }; eject = [0.055, 0.05, 0.13]; break;
     }
     case 'lmg': { // Heavy Repeater: rotating six-barrel cluster, drum magazine, carry handle, bipod
       p(B(0.15, 0.19, 0.6, 0, 0.02, 0.1, 'gm', 0.04), B(0.156, 0.08, 0.26, 0, 0.01, 0.08, 'pt', 0.02), ...vents(5, 0.158, 0.06, 0.26, 0.04));
       p(C(0.07, 0.05, 0, 0.04, 0.42, 'dk', 10), C(0.07, 0.04, 0, 0.04, 0.86, 'dk', 10), B(0.09, 0.03, 0.44, 0, 0.11, 0.64, 'dk', 0.008)); // cluster plates + top shroud
       for (let i = 0; i < 4; i++) p(B(0.07, 0.012, 0.03, 0, 0.13, 0.48 + i * 0.1, 'gm', 0));
-      p(B(0.04, 0.09, 0.2, 0, 0.17, 0.12, 'dk', 0.015), B(0.04, 0.03, 0.04, 0, 0.13, 0.04, 'dk', 0.01), B(0.04, 0.03, 0.04, 0, 0.13, 0.2, 'dk', 0.01));
       p(B(0.07, 0.16, 0.08, 0, -0.12, -0.08, 'rb', 0.02, -0.3), B(0.012, 0.012, 0.12, 0, -0.07, 0.0, 'gm', 0.004));
       p(B(0.11, 0.17, 0.3, 0, -0.01, -0.33, 'gm', 0.04), B(0.116, 0.18, 0.03, 0, -0.01, -0.48, 'rb', 0.01));
       p(B(0.02, 0.24, 0.02, 0.05, -0.12, 0.74, 'st', 0.006, 0.4), B(0.02, 0.24, 0.02, -0.05, -0.12, 0.74, 'st', 0.006, 0.4), B(0.12, 0.03, 0.04, 0, -0.02, 0.78, 'gm', 0.008));
-      p(B(0.016, 0.16, 0.02, 0, 0.15, 0.86, 'dk', 0.004), B(0.05, 0.02, 0.03, 0, 0.08, 0.86, 'dk', 0.005));
-      p(B(0.014, 0.035, 0.025, 0.02, 0.232, 0.06, 'dk', 0.004), B(0.014, 0.035, 0.025, -0.02, 0.232, 0.06, 'dk', 0.004));
       for (let i = 0; i < 5; i++) p(B(0.03, 0.02, 0.018, 0.05 + i * 0.004, -0.05 - i * 0.02, 0.2 + i * 0.012, 'br', 0.003)); // ammo belt links
       p(...screws(0.15, [[0.08, -0.1], [0.08, 0.3], [-0.05, 0.3], [-0.05, -0.1]]), CX(0.02, 0.04, 0.09, 0.05, 0.0, 'st'));
       p(cable([[-0.07, -0.05, 0.25], [-0.09, 0.0, 0.38], [-0.06, 0.04, 0.42]]));
@@ -128,8 +132,8 @@ function def(id: string): GunDef {
       const barrels: Part[] = []; for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; barrels.push(C(0.016, 0.5, Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0.0, 'st', 8)); }
       barrels.push(C(0.012, 0.52, 0, 0, 0, 'dk', 6), C(0.05, 0.02, 0, 0, 0.1, 'gm', 10), C(0.05, 0.02, 0, 0, -0.1, 'gm', 10));
       anim.push({ name: 'barrels', parts: barrels, pivot: [0, 0.04, 0.66] });
-      g(B(0.158, 0.03, 0.12, 0, -0.01, 0.33, 'wh', 0), B(0.01, 0.01, 0.01, 0, 0.234, 0.86, 'wh', 0), B(0.02, 0.02, 0.02, 0.07, -0.15, 0.18, 'wh', 0));
-      mz = 0.94; my = 0.04; sight = { y: 0.234, z: 0.06, type: 'iron' }; eject = [-0.08, 0.02, 0.15]; break;
+      g(B(0.158, 0.03, 0.12, 0, -0.01, 0.33, 'wh', 0), B(0.02, 0.02, 0.02, 0.07, -0.15, 0.18, 'wh', 0));
+      mz = 0.94; my = 0.04; mount = { rail: [0.115, 0.08], front: [0.126, 0.84], under: [-0.06, 0.55], optic: 'iron' }; eject = [-0.08, 0.02, 0.15]; break;
     }
     case 'scatter': { // Scatter Cannon: thick double barrel, moving pump, shell holder
       p(B(0.17, 0.19, 0.46, 0, 0.02, 0.06, 'gm', 0.04), B(0.176, 0.06, 0.24, 0, -0.02, 0.0, 'pt', 0.02), ...vents(3, 0.178, 0.06, 0.12, 0.05));
@@ -140,44 +144,137 @@ function def(id: string): GunDef {
       p(B(0.07, 0.16, 0.08, 0, -0.12, -0.05, 'rb', 0.02, -0.3), B(0.014, 0.014, 0.12, 0, -0.07, 0.03, 'gm', 0.004));
       p(B(0.1, 0.16, 0.3, 0, -0.01, -0.3, 'gm', 0.04), B(0.106, 0.17, 0.03, 0, -0.01, -0.45, 'rb', 0.01));
       p(B(0.012, 0.09, 0.2, -0.092, 0.0, 0.0, 'dk', 0.004)); for (let i = 0; i < 4; i++) p(CY(0.018, 0.07, -0.106, 0.0, -0.06 + i * 0.042, 'br', 8));
-      p(B(0.016, 0.04, 0.03, 0.026, 0.13, 0.16, 'dk', 0.004), B(0.016, 0.04, 0.03, -0.026, 0.13, 0.16, 'dk', 0.004), B(0.02, 0.03, 0.03, 0, 0.11, 0.72, 'dk', 0.005));
       p(...screws(0.17, [[0.08, -0.1], [0.08, 0.22], [-0.05, 0.22]]));
       anim.push({ name: 'pump', parts: [B(0.16, 0.1, 0.18, 0, -0.06, 0.44, 'rb', 0.03), ...[0, 1, 2, 3].map((i) => B(0.166, 0.012, 0.014, 0, -0.06, 0.38 + i * 0.04, 'dk', 0))] });
-      g(B(0.01, 0.018, 0.14, 0.087, -0.02, 0.06, 'wh', 0), B(0.01, 0.018, 0.14, -0.087, -0.02, 0.06, 'wh', 0), B(0.016, 0.016, 0.016, 0, 0.132, 0.72, 'wh', 0));
-      mz = 0.8; my = 0.05; sight = { y: 0.132, z: 0.16, type: 'iron' }; eject = [0.09, 0.03, 0.1]; shell = 'shell'; break;
+      g(B(0.01, 0.018, 0.14, 0.087, -0.02, 0.06, 'wh', 0), B(0.01, 0.018, 0.14, -0.087, -0.02, 0.06, 'wh', 0));
+      mz = 0.8; my = 0.05; mount = { rail: [0.115, 0.12], front: [0.109, 0.72], under: [-0.12, 0.3], optic: 'iron' }; eject = [0.09, 0.03, 0.1]; shell = 'shell'; break;
     }
     case 'dmr': { // Volt Marksman: slim long rifle, mid scope with lens glint, coil glow
       p(B(0.09, 0.14, 0.5, 0, 0.02, 0.1, 'gm', 0.03), B(0.094, 0.04, 0.26, 0, 0.0, 0.08, 'pt', 0.012), ...vents(4, 0.096, 0.05, 0.22, 0.04));
       p(B(0.085, 0.1, 0.42, 0, 0.02, 0.56, 'dk', 0.03), C(0.024, 0.25, 0, 0.03, 0.88, 'st'), C(0.034, 0.1, 0, 0.03, 1.04, 'dk', 8), ...rings(3, 0.037, 1.0, 1.08, 0.03, 'gm', 0.012));
-      p(C(0.036, 0.3, 0, 0.15, 0.12, 'dk', 12), C(0.046, 0.07, 0, 0.15, 0.3, 'dk', 12), C(0.042, 0.05, 0, 0.15, -0.06, 'dk', 12));
-      p(CY(0.016, 0.03, 0, 0.192, 0.12, 'gm'), CX(0.016, 0.03, 0.04, 0.15, 0.12, 'gm'), B(0.03, 0.05, 0.03, 0, 0.1, 0.04, 'st', 0.006), B(0.03, 0.05, 0.03, 0, 0.1, 0.22, 'st', 0.006));
-      glass.push(C(0.04, 0.004, 0, 0.15, 0.336, 'wh', 12));
       p(B(0.06, 0.13, 0.08, 0, -0.1, 0.17, 'dk', 0.02, 0.1), B(0.06, 0.15, 0.07, 0, -0.1, -0.05, 'rb', 0.02, -0.3), B(0.012, 0.012, 0.11, 0, -0.06, 0.04, 'gm', 0.004));
       p(B(0.07, 0.15, 0.3, 0, -0.01, -0.3, 'gm', 0.03), B(0.08, 0.04, 0.1, 0, 0.09, -0.28, 'pt', 0.015), B(0.076, 0.16, 0.025, 0, -0.01, -0.45, 'rb', 0.008));
       p(B(0.014, 0.014, 0.2, 0.03, -0.04, 0.6, 'st', 0.004), B(0.014, 0.014, 0.2, -0.03, -0.04, 0.6, 'st', 0.004), ...screws(0.09, [[0.06, -0.1], [0.06, 0.3], [-0.03, 0.3]]));
       p(cable([[0.045, -0.04, 0.25], [0.06, 0.0, 0.38], [0.046, 0.03, 0.46]]));
       anim.push({ name: 'mag', parts: [B(0.055, 0.12, 0.075, 0, -0.1, 0.17, 'gm', 0.015, 0.1)] });
-      anim.push({ name: 'glint', glow: true, parts: [C(0.03, 0.003, 0, 0.15, 0.34, 'wh', 12)] });
       g(...[0, 1, 2, 3].map((i) => C(0.05, 0.016, 0, 0.02, 0.42 + i * 0.09, 'wh', 8)));
-      mz = 1.1; my = 0.03; sight = { y: 0.15, z: 0.12, type: 'scope2' }; eject = [0.05, 0.06, 0.12]; break;
+      mz = 1.1; my = 0.03; mount = { rail: [0.09, 0.12], front: [0.07, 0.74], under: [-0.03, 0.62], optic: 'x3' }; eject = [0.05, 0.06, 0.12]; break;
     }
     case 'rail': { // Rail Lance: twin rails charged by a blue arc, big scope, vents steam after a shot
       p(B(0.1, 0.15, 0.5, 0, 0.0, 0.05, 'gm', 0.03), B(0.104, 0.06, 0.3, 0, -0.02, 0.0, 'pt', 0.015));
       p(B(0.05, 0.035, 0.95, 0, 0.075, 0.72, 'st', 0.012), B(0.05, 0.035, 0.95, 0, -0.035, 0.72, 'st', 0.012));
       p(B(0.056, 0.012, 0.9, 0, 0.096, 0.72, 'pt', 0.004), B(0.056, 0.012, 0.9, 0, -0.056, 0.72, 'pt', 0.004));
       for (let i = 0; i < 5; i++) p(B(0.09, 0.15, 0.03, 0, 0.02, 0.36 + i * 0.18, 'dk', 0.008), ...screws(0.09, [[0.07, 0.36 + i * 0.18]]));
-      p(C(0.045, 0.34, 0, 0.18, 0.08, 'dk', 12), C(0.056, 0.07, 0, 0.18, 0.27, 'dk', 12), C(0.05, 0.05, 0, 0.18, -0.1, 'dk', 12), CY(0.018, 0.03, 0, 0.23, 0.08, 'gm'), CX(0.018, 0.03, 0.05, 0.18, 0.08, 'gm'));
-      glass.push(C(0.048, 0.004, 0, 0.18, 0.306, 'wh', 12));
-      p(B(0.03, 0.06, 0.04, 0, 0.12, 0.0, 'st', 0.01), B(0.03, 0.06, 0.04, 0, 0.12, 0.16, 'st', 0.01));
       p(B(0.06, 0.15, 0.07, 0, -0.1, -0.06, 'rb', 0.02, -0.3), B(0.012, 0.012, 0.12, 0, -0.07, 0.02, 'gm', 0.004));
       p(B(0.08, 0.16, 0.32, 0, 0.0, -0.33, 'gm', 0.03), B(0.09, 0.05, 0.1, 0, 0.1, -0.33, 'pt', 0.02), B(0.086, 0.17, 0.03, 0, 0.0, -0.5, 'rb', 0.01));
       p(B(0.03, 0.03, 0.06, 0, 0.02, 1.2, 'dk', 0.008), ...vents(4, 0.106, 0.05, -0.12, 0.04));
       p(cable([[0.05, -0.08, 0.1], [0.07, -0.05, 0.3], [0.04, 0.0, 0.42]]), cable([[-0.05, -0.08, 0.1], [-0.07, -0.05, 0.3], [-0.04, 0.0, 0.42]]));
       anim.push({ name: 'mag', parts: [B(0.06, 0.12, 0.09, 0, -0.1, 0.12, 'dk', 0.02)] });
       anim.push({ name: 'arc', glow: true, parts: [0, 1, 2, 3, 4, 5].map((i) => B(0.008, 0.1, 0.008, (i % 2 ? 0.006 : -0.006), 0.02, 0.4 + i * 0.13, 'wh', 0, 0, (i % 2 ? 0.4 : -0.4))) });
-      anim.push({ name: 'glint', glow: true, parts: [C(0.036, 0.003, 0, 0.18, 0.31, 'wh', 12)] });
       g(B(0.026, 0.04, 0.9, 0, 0.02, 0.72, 'wh', 0), B(0.064, 0.04, 0.02, 0, -0.08, 0.17, 'wh', 0));
-      mz = 1.24; my = 0.02; sight = { y: 0.18, z: 0.08, type: 'scope' }; eject = [0.06, 0.0, 0.1]; shell = 'cell'; break;
+      mz = 1.24; my = 0.02; mount = { rail: [0.102, 0.08], front: [0.102, 1.0], under: [-0.06, 0.5], optic: 'x8' }; eject = [0.06, 0.0, 0.1]; shell = 'cell'; break;
+    }
+    // ---------- real-world style guns (models follow the real silhouettes) ----------
+    case 'ak47': { // AK-47: stamped receiver, wood furniture, curved magazine, slant brake
+      p(B(0.07, 0.11, 0.42, 0, 0.02, 0.12, 'bk', 0.01), B(0.066, 0.03, 0.36, 0, 0.08, 0.11, 'bk', 0.015));
+      p(B(0.074, 0.03, 0.05, 0, 0.07, 0.35, 'bk', 0.006)); // rear sight block
+      p(B(0.08, 0.07, 0.26, 0, 0.0, 0.47, 'wd', 0.02), B(0.06, 0.04, 0.22, 0, 0.07, 0.46, 'wd', 0.015), ...vents(3, 0.084, 0.01, 0.4, 0.06, 0.01, 'bk'));
+      p(C(0.016, 0.16, 0, 0.075, 0.64, 'bk'), B(0.04, 0.05, 0.05, 0, 0.055, 0.73, 'bk', 0.008));
+      p(C(0.014, 0.44, 0, 0.03, 0.8, 'bk'), B(0.036, 0.05, 0.04, 0, 0.055, 0.92, 'bk', 0.006), C(0.021, 0.07, 0, 0.03, 1.03, 'bk', 8));
+      p(B(0.045, 0.13, 0.06, 0, -0.1, -0.04, 'pl', 0.015, -0.3), B(0.012, 0.012, 0.12, 0, -0.05, 0.04, 'bk', 0.004));
+      p(B(0.05, 0.1, 0.34, 0, -0.03, -0.27, 'wd', 0.02, 0.12), B(0.056, 0.13, 0.025, 0, -0.06, -0.44, 'bk', 0.008));
+      p(B(0.03, 0.016, 0.025, 0.045, 0.05, 0.27, 'st', 0.004), B(0.004, 0.03, 0.12, 0.037, 0.035, 0.12, 'st', 0), ...screws(0.07, [[0.0, 0.0], [0.0, 0.3]]));
+      anim.push({ name: 'mag', parts: [B(0.05, 0.09, 0.08, 0, -0.075, 0.2, 'bk', 0.01, 0.15), B(0.05, 0.09, 0.08, 0, -0.155, 0.235, 'bk', 0.01, 0.45), B(0.05, 0.08, 0.075, 0, -0.225, 0.29, 'bk', 0.01, 0.75)] });
+      mz = 1.07; my = 0.03; mount = { rail: [0.095, 0.16], front: [0.08, 0.92], under: [-0.035, 0.47], optic: 'iron' }; eject = [0.05, 0.06, 0.2]; break;
+    }
+    case 'm4': { // M4A1: flat-top upper with rail, quad-rail handguard, collapsible stock
+      p(B(0.06, 0.07, 0.3, 0, 0.045, 0.1, 'bk', 0.01), B(0.056, 0.07, 0.22, 0, -0.02, 0.06, 'bk', 0.01));
+      p(B(0.03, 0.012, 0.6, 0, 0.086, 0.27, 'bk', 0)); for (let i = 0; i < 14; i++) p(B(0.034, 0.006, 0.012, 0, 0.095, -0.01 + i * 0.044, 'bk', 0));
+      p(B(0.066, 0.07, 0.3, 0, 0.045, 0.42, 'pl', 0.015), ...vents(5, 0.07, 0.045, 0.32, 0.045, 0.012, 'dk'));
+      p(C(0.012, 0.3, 0, 0.045, 0.7, 'bk'), B(0.03, 0.05, 0.025, 0, 0.075, 0.62, 'bk', 0.004), C(0.018, 0.05, 0, 0.045, 0.87, 'bk', 6));
+      p(B(0.04, 0.12, 0.055, 0, -0.1, -0.03, 'pl', 0.015, -0.35), B(0.012, 0.012, 0.11, 0, -0.06, 0.05, 'bk', 0.004));
+      p(C(0.02, 0.18, 0, 0.03, -0.17, 'bk'), B(0.05, 0.08, 0.16, 0, 0.0, -0.3, 'pl', 0.015), B(0.052, 0.12, 0.03, 0, -0.01, -0.39, 'pl', 0.01));
+      p(B(0.04, 0.012, 0.03, 0, 0.075, -0.06, 'bk', 0.004), CX(0.012, 0.03, 0.04, 0.05, 0.0, 'st'), B(0.004, 0.03, 0.08, 0.031, 0.045, 0.12, 'dk', 0));
+      anim.push({ name: 'mag', parts: [B(0.035, 0.17, 0.07, 0, -0.12, 0.13, 'bk', 0.008, 0.12)] });
+      mz = 0.9; my = 0.045; mount = { rail: [0.098, 0.12], front: [0.1, 0.62], under: [0.0, 0.45], optic: 'dot' }; eject = [0.04, 0.05, 0.12]; break;
+    }
+    case 'mp5': { // MP5: slim receiver, rounded handguard, curved magazine, hooded front post, sliding stock
+      p(B(0.06, 0.09, 0.36, 0, 0.03, 0.14, 'bk', 0.02), B(0.07, 0.07, 0.16, 0, 0.0, 0.4, 'pl', 0.03));
+      p(C(0.015, 0.22, 0, 0.065, 0.42, 'bk'), CX(0.008, 0.05, 0.03, 0.065, 0.5, 'st'));
+      p(C(0.013, 0.1, 0, 0.03, 0.53, 'bk'), B(0.035, 0.05, 0.03, 0, 0.06, 0.5, 'bk', 0.006));
+      p(B(0.045, 0.12, 0.06, 0, -0.09, -0.03, 'pl', 0.02, -0.25), B(0.05, 0.04, 0.14, 0, -0.03, 0.0, 'pl', 0.01));
+      p(B(0.008, 0.008, 0.24, 0.025, 0.02, -0.2, 'bk', 0), B(0.008, 0.008, 0.24, -0.025, 0.02, -0.2, 'bk', 0), B(0.06, 0.1, 0.02, 0, 0.0, -0.33, 'bk', 0.006));
+      anim.push({ name: 'mag', parts: [B(0.03, 0.09, 0.05, 0, -0.06, 0.24, 'bk', 0.006, 0.2), B(0.03, 0.09, 0.05, 0, -0.14, 0.27, 'bk', 0.006, 0.45)] });
+      mz = 0.6; my = 0.03; mount = { rail: [0.076, 0.06], front: [0.085, 0.5], under: [-0.035, 0.4], optic: 'iron' }; eject = [0.04, 0.05, 0.12]; break;
+    }
+    case 'm249': { // M249: belt-fed light machine gun, box magazine, bipod
+      p(B(0.1, 0.13, 0.44, 0, 0.03, 0.1, 'bk', 0.015), B(0.098, 0.03, 0.2, 0, 0.105, 0.12, 'bk', 0.01));
+      p(B(0.08, 0.06, 0.18, 0, 0.03, 0.42, 'pl', 0.015), C(0.017, 0.5, 0, 0.03, 0.68, 'bk'), C(0.014, 0.36, 0, -0.02, 0.62, 'bk'));
+      p(B(0.02, 0.06, 0.02, 0, 0.065, 0.82, 'bk', 0.004), C(0.022, 0.06, 0, 0.03, 0.95, 'bk', 6), B(0.02, 0.05, 0.12, 0.045, 0.08, 0.52, 'bk', 0.006));
+      p(B(0.012, 0.012, 0.26, 0.02, -0.03, 0.74, 'bk', 0.004), B(0.012, 0.012, 0.26, -0.02, -0.03, 0.74, 'bk', 0.004));
+      p(B(0.05, 0.13, 0.07, 0, -0.1, -0.06, 'pl', 0.02, -0.3), B(0.012, 0.012, 0.12, 0, -0.06, 0.02, 'bk', 0.004));
+      p(B(0.07, 0.1, 0.3, 0, 0.0, -0.3, 'pl', 0.02), B(0.074, 0.13, 0.03, 0, -0.01, -0.45, 'rb', 0.01));
+      for (let i = 0; i < 4; i++) p(B(0.03, 0.02, 0.018, -0.06 - i * 0.004, 0.02 - i * 0.02, 0.18, 'br', 0.003));
+      anim.push({ name: 'mag', parts: [B(0.08, 0.14, 0.12, -0.01, -0.1, 0.16, 'pl', 0.012)] });
+      mz = 0.98; my = 0.03; mount = { rail: [0.12, 0.08], front: [0.095, 0.82], under: [-0.04, 0.42], optic: 'iron' }; eject = [0.06, 0.0, 0.16]; break;
+    }
+    case 'm870': { // M870: pump-action shotgun, tube magazine, wood stock and pump
+      p(B(0.06, 0.09, 0.24, 0, 0.03, 0.06, 'bk', 0.012), C(0.017, 0.56, 0, 0.06, 0.46, 'bk', 10), C(0.016, 0.44, 0, 0.015, 0.42, 'bk', 10));
+      p(B(0.05, 0.11, 0.34, 0, -0.03, -0.26, 'wd', 0.02, 0.12), B(0.054, 0.14, 0.03, 0, -0.06, -0.43, 'rb', 0.01), B(0.045, 0.1, 0.08, 0, -0.06, -0.06, 'wd', 0.02, -0.4));
+      p(B(0.012, 0.012, 0.11, 0, -0.035, 0.03, 'bk', 0.004), B(0.004, 0.04, 0.08, 0.031, 0.03, 0.08, 'dk', 0));
+      anim.push({ name: 'pump', parts: [B(0.06, 0.055, 0.16, 0, 0.015, 0.36, 'wd', 0.02), ...[0, 1, 2, 3, 4].map((i) => B(0.064, 0.006, 0.01, 0, 0.015, 0.3 + i * 0.03, 'dk', 0))] });
+      mz = 0.76; my = 0.06; mount = { rail: [0.077, 0.06], front: [0.078, 0.72], under: [-0.02, 0.6], optic: 'iron' }; eject = [0.04, 0.04, 0.08]; shell = 'shell'; break;
+    }
+    case 'svd': { // SVD: long marksman rifle, skeleton wood stock, side-mounted 4x scope
+      p(B(0.06, 0.09, 0.36, 0, 0.03, 0.12, 'bk', 0.012), B(0.07, 0.075, 0.3, 0, 0.02, 0.45, 'wd', 0.02), ...vents(3, 0.074, 0.03, 0.38, 0.06, 0.012, 'bk'));
+      p(C(0.012, 0.48, 0, 0.03, 0.82, 'bk'), B(0.025, 0.05, 0.03, 0, 0.055, 0.96, 'bk', 0.005), C(0.017, 0.07, 0, 0.03, 1.09, 'bk', 6));
+      p(B(0.04, 0.03, 0.32, 0, 0.06, -0.26, 'wd', 0.01), B(0.04, 0.03, 0.3, 0, -0.09, -0.26, 'wd', 0.01, 0.1), B(0.045, 0.17, 0.04, 0, -0.02, -0.42, 'wd', 0.01), B(0.04, 0.12, 0.04, 0, -0.03, -0.12, 'wd', 0.01), B(0.042, 0.03, 0.12, 0, 0.09, -0.28, 'pl', 0.008));
+      p(B(0.012, 0.012, 0.11, 0, -0.045, 0.05, 'bk', 0.004), B(0.03, 0.016, 0.025, 0.04, 0.05, 0.24, 'st', 0.004));
+      anim.push({ name: 'mag', parts: [B(0.045, 0.13, 0.07, 0, -0.08, 0.22, 'bk', 0.008, 0.12)] });
+      mz = 1.13; my = 0.03; mount = { rail: [0.078, 0.12], front: [0.08, 0.96], under: [-0.02, 0.45], optic: 'x3' }; eject = [0.04, 0.05, 0.18]; break;
+    }
+    case 'm24': { // M24: bolt-action sniper rifle, one-piece stock, scope rings
+      p(B(0.07, 0.09, 0.7, 0, -0.02, 0.05, 'dk', 0.025), B(0.07, 0.15, 0.2, 0, -0.04, -0.38, 'dk', 0.025), B(0.05, 0.1, 0.08, 0, -0.09, -0.05, 'dk', 0.02, -0.4), B(0.072, 0.16, 0.025, 0, -0.04, -0.49, 'rb', 0.01));
+      p(C(0.025, 0.26, 0, 0.045, 0.06, 'bk', 10), C(0.014, 0.62, 0, 0.045, 0.7, 'bk'), C(0.018, 0.04, 0, 0.045, 1.0, 'bk', 8));
+      p(CX(0.008, 0.06, 0.04, 0.05, -0.02, 'st'), B(0.022, 0.022, 0.022, 0.075, 0.04, -0.02, 'st', 0.01), B(0.012, 0.012, 0.1, 0, -0.07, 0.03, 'bk', 0.004));
+      anim.push({ name: 'mag', parts: [B(0.04, 0.03, 0.08, 0, -0.075, 0.1, 'bk', 0.006)] });
+      mz = 1.03; my = 0.045; mount = { rail: [0.072, 0.06], front: [0.06, 0.96], under: [-0.07, 0.32], optic: 'x8' }; eject = [0.03, 0.06, 0.05]; break;
+    }
+    // ---------- pistols (secondary) ----------
+    case 'm1911': { // M1911: single-stack .45, wood grips, exposed hammer
+      p(B(0.032, 0.036, 0.21, 0, 0.045, 0.07, 'bk', 0.005), ...vents(5, 0.034, 0.045, -0.02, 0.012, 0.03, 'dk'), B(0.03, 0.026, 0.17, 0, 0.014, 0.075, 'bk', 0.004));
+      p(B(0.036, 0.12, 0.052, 0, -0.05, -0.012, 'wd', 0.008, -0.2), B(0.03, 0.12, 0.05, 0, -0.05, -0.016, 'bk', 0.006, -0.2), C(0.01, 0.012, 0, 0.045, 0.18, 'st', 8));
+      p(B(0.008, 0.008, 0.055, 0, -0.008, 0.052, 'bk', 0.003), B(0.008, 0.02, 0.012, 0, 0.068, -0.042, 'st', 0.002), B(0.003, 0.012, 0.03, 0.018, 0.03, 0.02, 'st', 0));
+      anim.push({ name: 'mag', parts: [B(0.024, 0.02, 0.04, 0, -0.112, -0.036, 'bk', 0.004, -0.2)] });
+      mz = 0.19; my = 0.045; mount = { rail: [0.063, 0.03], front: [0.063, 0.165], under: [0.002, 0.12], optic: 'iron', small: true }; eject = [0.02, 0.06, 0.06]; break;
+    }
+    case 'm9': { // M9: open-top slide with the barrel showing, big polymer grip
+      p(B(0.032, 0.03, 0.21, 0, 0.05, 0.07, 'bk', 0.005), B(0.026, 0.014, 0.08, 0, 0.068, 0.13, 'bk', 0.003), C(0.011, 0.07, 0, 0.055, 0.14, 'st', 10), ...vents(4, 0.034, 0.05, -0.02, 0.012, 0.024, 'dk'));
+      p(B(0.03, 0.028, 0.17, 0, 0.022, 0.075, 'bk', 0.004), B(0.038, 0.125, 0.056, 0, -0.045, -0.012, 'pl', 0.012, -0.2), B(0.008, 0.008, 0.055, 0, -0.004, 0.052, 'bk', 0.003));
+      p(B(0.012, 0.012, 0.012, 0.018, 0.058, -0.02, 'st', 0.003), B(0.01, 0.018, 0.012, 0, 0.07, -0.04, 'bk', 0.002));
+      anim.push({ name: 'mag', parts: [B(0.026, 0.02, 0.044, 0, -0.112, -0.036, 'bk', 0.004, -0.2)] });
+      mz = 0.18; my = 0.055; mount = { rail: [0.07, 0.03], front: [0.075, 0.165], under: [0.006, 0.12], optic: 'iron', small: true }; eject = [0.02, 0.06, 0.06]; break;
+    }
+    case 'm93r': { // M93R: burst machine pistol, front fold-down grip, long magazine
+      p(B(0.032, 0.032, 0.24, 0, 0.05, 0.08, 'bk', 0.005), C(0.011, 0.05, 0, 0.055, 0.2, 'st', 10), C(0.016, 0.04, 0, 0.055, 0.225, 'bk', 8), ...vents(4, 0.034, 0.05, -0.02, 0.012, 0.024, 'dk'));
+      p(B(0.03, 0.028, 0.2, 0, 0.022, 0.085, 'bk', 0.004), B(0.038, 0.125, 0.056, 0, -0.045, -0.012, 'pl', 0.012, -0.2), B(0.008, 0.008, 0.055, 0, -0.004, 0.052, 'bk', 0.003));
+      p(B(0.026, 0.07, 0.03, 0, -0.03, 0.15, 'bk', 0.006, 0.2), B(0.03, 0.03, 0.035, 0, 0.0, 0.15, 'bk', 0.005));
+      anim.push({ name: 'mag', parts: [B(0.026, 0.09, 0.044, 0, -0.145, -0.044, 'bk', 0.004, -0.2)] });
+      mz = 0.25; my = 0.055; mount = { rail: [0.067, 0.03], front: [0.075, 0.19], under: [0.006, 0.12], optic: 'iron', small: true }; eject = [0.02, 0.06, 0.06]; break;
+    }
+    case 'revolver': { // .357 revolver: stainless frame, fluted cylinder, full underlug, wood grips
+      p(B(0.03, 0.05, 0.09, 0, 0.03, 0.0, 'st', 0.006), B(0.02, 0.012, 0.11, 0, 0.058, 0.04, 'st', 0.003), C(0.011, 0.17, 0, 0.045, 0.15, 'st', 10), B(0.016, 0.022, 0.16, 0, 0.026, 0.15, 'st', 0.004));
+      const cyl = new THREE.CylinderGeometry(0.027, 0.027, 0.05, 6); cyl.rotateX(Math.PI / 2); cyl.translate(0, 0.032, 0.025); p(finish(cyl, 'st'));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; p(B(0.006, 0.006, 0.052, Math.cos(a) * 0.027, 0.032 + Math.sin(a) * 0.027, 0.025, 'dk', 0)); }
+      p(B(0.034, 0.11, 0.048, 0, -0.045, -0.05, 'wd', 0.012, -0.35), B(0.01, 0.022, 0.014, 0, 0.062, -0.045, 'st', 0.002), B(0.008, 0.008, 0.05, 0, -0.008, 0.02, 'st', 0.003));
+      mz = 0.235; my = 0.045; mount = { rail: [0.064, 0.03], front: [0.058, 0.215], under: [0.012, 0.15], optic: 'iron', small: true }; eject = [0, 0, 0]; shell = 'none'; break;
+    }
+    case 'magnum': { // .50 hand cannon: big stainless slide, triangular barrel, ribbed top
+      p(B(0.04, 0.046, 0.27, 0, 0.05, 0.09, 'st', 0.006), B(0.012, 0.01, 0.26, 0, 0.078, 0.09, 'st', 0.002), ...vents(5, 0.042, 0.05, -0.03, 0.012, 0.03, 'gm'));
+      p(B(0.036, 0.03, 0.2, 0, 0.018, 0.08, 'gm', 0.004), B(0.042, 0.13, 0.06, 0, -0.05, -0.02, 'pl', 0.012, -0.2), B(0.009, 0.009, 0.06, 0, -0.008, 0.055, 'gm', 0.003));
+      p(C(0.014, 0.012, 0, 0.05, 0.228, 'dk', 3), B(0.01, 0.024, 0.014, 0, 0.074, -0.05, 'gm', 0.002));
+      anim.push({ name: 'mag', parts: [B(0.03, 0.02, 0.048, 0, -0.12, -0.046, 'gm', 0.004, -0.2)] });
+      mz = 0.24; my = 0.05; mount = { rail: [0.083, 0.03], front: [0.083, 0.21], under: [0.003, 0.14], optic: 'iron', small: true }; eject = [0.024, 0.07, 0.07]; break;
     }
     case 'rocket': { // Rocket launcher: tube with sight flap and a visible warhead
       p(C(0.075, 1.0, 0, 0.06, 0.2, 'gm', 12), C(0.082, 0.06, 0, 0.06, -0.28, 'dk', 12, 0.095), C(0.08, 0.05, 0, 0.06, 0.68, 'dk', 12));
@@ -197,7 +294,72 @@ function def(id: string): GunDef {
     }
     default: p(B(0.12, 0.16, 0.8, 0, 0, 0.1, 'gm'));
   }
-  return { body, glow, glass, anim, muzzleZ: mz, muzzleY: my, sight, eject, shell };
+  return { body, glow, glass, anim, muzzleZ: mz, muzzleY: my, sight, eject, shell, mount };
+}
+
+
+// ---------- attachments (optic / muzzle / underbarrel / magazine) ----------
+/** adds the chosen attachments to a gun definition (in place); sets the sight the camera aims through */
+function addAttachments(d: GunDef, a: Att) {
+  const m = d.mount; if (!m) return;
+  const P = (...q: Part[]) => d.body.push(...q), G = (...q: Part[]) => d.glow.push(...q);
+  const [ry, rz] = m.rail, [fy, fz] = m.front, [uy, uz] = m.under;
+  const o = a.o ?? m.optic;
+  if (o === 'iron' && m.small) { // pistol: low notch rear sight + front blade with a glowing dot
+    const L = ry + 0.012;
+    P(B(0.012, 0.014, 0.014, 0.011, ry + 0.007, rz - 0.02, 'bk', 0.002), B(0.012, 0.014, 0.014, -0.011, ry + 0.007, rz - 0.02, 'bk', 0.002), B(0.034, 0.004, 0.014, 0, ry + 0.002, rz - 0.02, 'bk', 0));
+    const h = Math.max(0.008, L - fy + 0.002); P(B(0.005, h, 0.012, 0, fy + h / 2, fz, 'bk', 0));
+    G(B(0.005, 0.005, 0.003, 0, L - 0.001, fz - 0.007, 'wh', 0), B(0.004, 0.004, 0.003, 0.009, L - 0.002, rz - 0.028, 'wh', 0), B(0.004, 0.004, 0.003, -0.009, L - 0.002, rz - 0.028, 'wh', 0));
+    d.sight = { y: L, z: rz - 0.02, type: 'iron' };
+  } else if (o === 'dot' && m.small) { // pistol micro dot (open reflex window)
+    const c = ry + 0.024;
+    P(B(0.03, 0.01, 0.04, 0, ry + 0.005, rz, 'bk', 0.003), B(0.005, 0.026, 0.012, 0.014, c - 0.004, rz + 0.012, 'bk', 0.002), B(0.005, 0.026, 0.012, -0.014, c - 0.004, rz + 0.012, 'bk', 0.002), B(0.033, 0.005, 0.012, 0, c + 0.011, rz + 0.012, 'bk', 0.002));
+    d.glass.push(B(0.024, 0.02, 0.002, 0, c, rz + 0.012, 'wh', 0));
+    d.sight = { y: c, z: rz, type: 'dot' };
+  } else if (o === 'iron') { // rear aperture ring + thin front post with a glowing tip: both on one sight line
+    const L = ry + 0.045, rzz = rz - 0.04;
+    P(B(0.036, 0.02, 0.04, 0, ry + 0.01, rzz, 'bk', 0.004), B(0.008, 0.04, 0.03, 0.017, ry + 0.035, rzz, 'bk', 0.002), B(0.008, 0.04, 0.03, -0.017, ry + 0.035, rzz, 'bk', 0.002));
+    P(T(0.0095, 0.0032, 0, L, rzz, 'bk'), B(0.004, L - ry - 0.03, 0.006, 0, (L + ry + 0.02) / 2 - 0.006, rzz, 'bk', 0));
+    const h = Math.max(0.02, L - fy + 0.003);
+    P(B(0.044, 0.014, 0.03, 0, fy + 0.007, fz, 'bk', 0.003), B(0.005, h, 0.008, 0, fy + h / 2, fz, 'bk', 0), B(0.005, h * 0.85, 0.02, 0.019, fy + h * 0.42, fz, 'bk', 0), B(0.005, h * 0.85, 0.02, -0.019, fy + h * 0.42, fz, 'bk', 0));
+    G(B(0.006, 0.006, 0.004, 0, L + 0.0005, fz - 0.005, 'wh', 0));
+    d.sight = { y: L, z: rzz, type: 'iron' };
+  } else if (o === 'dot') { // micro red dot: two thin rings, open sides
+    const c = ry + 0.04;
+    P(B(0.042, 0.014, 0.055, 0, ry + 0.007, rz, 'bk', 0.004), B(0.006, 0.03, 0.05, 0.023, c - 0.014, rz, 'bk', 0.002), B(0.006, 0.03, 0.05, -0.023, c - 0.014, rz, 'bk', 0.002));
+    P(T(0.022, 0.0035, 0, c, rz + 0.022, 'bk'), T(0.022, 0.0035, 0, c, rz - 0.022, 'bk'), B(0.014, 0.006, 0.05, 0, c + 0.024, rz, 'bk', 0.002), B(0.012, 0.012, 0.02, 0.028, ry + 0.02, rz - 0.01, 'dk', 0.003));
+    d.glass.push(C(0.019, 0.002, 0, c, rz + 0.022, 'wh', 14));
+    d.sight = { y: c, z: rz, type: 'dot' };
+  } else if (o === 'holo') { // holographic: thin square window on a battery housing
+    const c = ry + 0.047;
+    P(B(0.05, 0.022, 0.08, 0, ry + 0.011, rz, 'bk', 0.005), B(0.006, 0.05, 0.014, 0.033, c, rz + 0.022, 'bk', 0.002), B(0.006, 0.05, 0.014, -0.033, c, rz + 0.022, 'bk', 0.002), B(0.072, 0.006, 0.014, 0, c + 0.027, rz + 0.022, 'bk', 0.002));
+    P(B(0.022, 0.02, 0.035, 0.032, ry + 0.02, rz - 0.025, 'dk', 0.004), B(0.008, 0.008, 0.012, 0.045, ry + 0.02, rz - 0.04, 'st', 0.002));
+    d.glass.push(B(0.06, 0.046, 0.002, 0, c, rz + 0.022, 'wh', 0));
+    d.sight = { y: c, z: rz, type: 'holo' };
+  } else { // magnified scope: 3x compact prism, 8x long sniper scope (the scope overlay takes over when fully aimed)
+    const big = o === 'x8', c = ry + (big ? 0.055 : 0.045), r = big ? 0.026 : 0.024, len = big ? 0.3 : 0.14;
+    P(C(r, len, 0, c, rz, 'bk', 12), C(r, big ? 0.08 : 0.035, 0, c, rz + len / 2 + (big ? 0.04 : 0.015), 'bk', 12, big ? 0.04 : 0.03), C(big ? 0.032 : 0.027, big ? 0.06 : 0.03, 0, c, rz - len / 2 - (big ? 0.025 : 0.01), 'bk', 12));
+    const ringH = c - ry; for (const dz of [-len * 0.3, len * 0.3]) P(B(0.028, ringH, 0.022, 0, ry + ringH / 2, rz + dz, 'bk', 0.003), T(r + 0.003, 0.004, 0, c, rz + dz, 'bk'));
+    P(CY(big ? 0.013 : 0.01, 0.024, 0, c + r + 0.008, rz, 'gm'), CX(big ? 0.013 : 0.01, 0.024, r + 0.008, c, rz, 'gm'));
+    const fz2 = rz + len / 2 + (big ? 0.08 : 0.033);
+    d.glass.push(C(big ? 0.037 : 0.027, 0.002, 0, c, fz2, 'wh', 14));
+    d.anim.push({ name: 'glint', glow: true, parts: [C(big ? 0.03 : 0.022, 0.002, 0, c, fz2 + 0.002, 'wh', 14)] });
+    d.sight = { y: c, z: rz - len / 2, type: big ? 'scope' : 'scope2' };
+  }
+  const mz = d.muzzleZ, my = d.muzzleY;
+  if (a.m === 'sup') { P(C(0.028, 0.24, 0, my, mz + 0.12, 'bk', 12), ...rings(2, 0.03, mz + 0.03, mz + 0.21, my, 'dk', 0.012)); d.muzzleZ = mz + 0.245; }
+  else if (a.m === 'comp') { P(B(0.042, 0.042, 0.075, 0, my, mz + 0.035, 'bk', 0.008)); for (let i = 0; i < 3; i++) P(B(0.048, 0.008, 0.01, 0, my + 0.014, mz + 0.015 + i * 0.022, 'dk', 0)); d.muzzleZ = mz + 0.075; }
+  if (a.u === 'vg') P(B(0.032, 0.11, 0.036, 0, uy - 0.06, uz, 'pl', 0.012), B(0.038, 0.016, 0.05, 0, uy - 0.006, uz, 'bk', 0.004));
+  else if (a.u === 'ag') P(B(0.03, 0.04, 0.12, 0, uy - 0.022, uz, 'pl', 0.012, -0.35), B(0.036, 0.014, 0.08, 0, uy - 0.004, uz, 'bk', 0.004));
+  else if (a.u === 'laser') { P(B(0.03, 0.032, 0.075, 0, uy - 0.02, uz, 'bk', 0.006)); G(B(0.012, 0.012, 0.004, 0.006, uy - 0.02, uz + 0.038, 'wh', 0)); }
+  const mag = d.anim.find((q) => q.name === 'mag');
+  if (mag && a.g === 'ext') { // longer magazine: stretch downward from its top
+    const top = Math.max(...mag.parts.map((q) => { q.computeBoundingBox(); return q.boundingBox!.max.y; }));
+    mag.parts = mag.parts.map((q) => { const c = q.clone() as Part; c.mat = q.mat; c.translate(0, -top, 0); c.scale(1.04, 1.45, 1.04); c.translate(0, top, 0); return c; });
+  } else if (mag && a.g === 'fast') { // fast mag: coloured pull loop under the magazine
+    let lo = 1e9, lz = 0; for (const q of mag.parts) { q.computeBoundingBox(); const b = q.boundingBox!; if (b.min.y < lo) { lo = b.min.y; lz = (b.min.z + b.max.z) / 2; } }
+    mag.parts = [...mag.parts, B(0.04, 0.02, 0.05, 0, lo - 0.006, lz, 'pt', 0.006)];
+  }
 }
 
 // ---------- materials ----------
@@ -239,10 +401,10 @@ function glowMat(c: string, k = 1.9) {
 
 interface Built { def: GunDef; body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; anim: { name: string; geo: THREE.BufferGeometry; glow: boolean; pivot?: [number, number, number] }[] }
 const cache = new Map<string, Built>();
-function built(id: string, accent: string) {
-  const key = id + accent; let b = cache.get(key);
+function built(gk: string, accent: string) {
+  const key = gk + accent; let b = cache.get(key);
   if (!b) {
-    const d = def(id), ac = new THREE.Color(accent);
+    const [id, at] = parseKey(gk); const d = def(id), ac = new THREE.Color(accent); addAttachments(d, at);
     b = {
       def: d, body: bake(d.body, ac), glow: d.glow.length ? bake(d.glow, ac) : null, glass: d.glass.length ? bake(d.glass, ac) : null,
       anim: d.anim.map((a) => { const geo = bake(a.parts, ac); return { name: a.name, geo, glow: !!a.glow, pivot: a.pivot }; }),
@@ -252,7 +414,7 @@ function built(id: string, accent: string) {
   return b;
 }
 /** number of source parts per gun (for the quality report) */
-export function gunPartCount(id: string) { const d = def(id); return d.body.length + d.glow.length + d.glass.length + d.anim.reduce((s, a) => s + a.parts.length, 0); }
+export function gunPartCount(id: string) { const d = def(id); addAttachments(d, {}); return d.body.length + d.glow.length + d.glass.length + d.anim.reduce((s, a) => s + a.parts.length, 0); }
 
 export interface GunAnimState { dt: number; fire: number; spin: number; leds: number; reload: number; charge: number }
 /**
@@ -276,7 +438,7 @@ export function buildGun(id: string, glowColor: string, shadow = true, accent = 
   grp.userData.sight = b.def.sight;
   grp.userData.eject = new THREE.Vector3(...b.def.eject);
   grp.userData.shell = b.def.shell;
-  grp.userData.parts = parts; grp.userData.id = id; grp.userData.glowColor = new THREE.Color(glowColor); grp.userData.spinA = 0;
+  grp.userData.parts = parts; grp.userData.id = parseKey(id)[0]; grp.userData.key = id; grp.userData.glowColor = new THREE.Color(glowColor); grp.userData.spinA = 0;
   return grp;
 }
 

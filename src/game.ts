@@ -14,7 +14,7 @@ import { Waves } from './waves';
 import { Buildings } from './buildings';
 import { Chaos } from './chaos';
 import { Tactics } from './tactics';
-import { Command } from './command';
+import { Fpv } from './fpv';
 import { Helis } from './heli';
 /** FRONTLINE: points are fought over one at a time in this order (team 0's side first) */
 export const FL_CHAIN = [1, 0, 2, 4, 3];
@@ -44,7 +44,17 @@ export interface Weapon {
   bloom: number; // extra spread added per shot (first shot is accurate)
   spin?: number; // seconds to reach full fire rate (Heavy Repeater)
   botW: number; // how often bots pick it
+  kind?: string; // behaviour/effects archetype (defaults to id): rifle smg carbine lmg scatter dmr rail pistol
+  pistol?: boolean; real?: boolean; // secondary weapon / real-world style model
+  // workshop (attach.ts): attachments, model key, ADS speed and hip-fire multipliers, suppressed
+  att?: import('./guns').Att; key?: string; adsMul?: number; hipMul?: number; sup?: boolean;
 }
+export const kindOf = (w: Weapon) => w.kind ?? w.id;
+/** model key (gun + attachments) */
+export const gk = (w: Weapon) => w.key ?? w.id;
+const FXK: Record<string, FlashKind> = { pistol: 'smg', rail: 'rail' };
+/** muzzle flash / tracer style: energy guns use their own, real guns the matching archetype (sniper = dmr flash) */
+const fxKind = (w: Weapon): FlashKind => w.real ? (w.id === 'm24' ? 'dmr' : FXK[kindOf(w)] ?? (kindOf(w) as FlashKind)) : (w.id as FlashKind);
 export const PRIMARIES: Weapon[] = [
   { id: 'rifle', name: 'PULSE RIFLE', desc: 'All-round automatic', mode: 'auto', mag: 32, rate: 9.5, dmg: 21, pellets: 1, reload: 1.6, spread: 0.008, bloom: 0.0025, kick: 0.006, range: 260, falloff: 90, zoomFov: 48, recoil: 0.35, head: 2, botRate: 7.5, botDmg: 16, botRange: 95, gunLen: 1, gunW: 1, botW: 30 },
   { id: 'smg', name: 'STORM SMG', desc: 'Very fast, short range', mode: 'auto', mag: 45, rate: 15, dmg: 13, pellets: 1, reload: 1.4, spread: 0.016, bloom: 0.002, kick: 0.004, range: 200, falloff: 45, zoomFov: 52, recoil: 0.22, head: 1.6, botRate: 12, botDmg: 10, botRange: 60, gunLen: 0.7, gunW: 1.1, botW: 16 },
@@ -53,6 +63,22 @@ export const PRIMARIES: Weapon[] = [
   { id: 'scatter', name: 'SCATTER CANNON', desc: 'Huge damage up close', mode: 'semi', mag: 6, rate: 1.4, dmg: 13, pellets: 9, reload: 2.2, spread: 0.065, bloom: 0, kick: 0.05, range: 70, falloff: 18, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.4, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.8, botW: 14 },
   { id: 'dmr', name: 'VOLT MARKSMAN', desc: 'Semi-auto, hits hard', mode: 'semi', mag: 12, rate: 4, dmg: 44, pellets: 1, reload: 2.0, spread: 0.003, bloom: 0.004, kick: 0.022, range: 340, falloff: 160, zoomFov: 30, recoil: 0.8, head: 2, botRate: 1.8, botDmg: 32, botRange: 115, gunLen: 1.2, gunW: 1, botW: 8 },
   { id: 'rail', name: 'RAIL LANCE', desc: 'Sniper: one hit to the head', mode: 'semi', mag: 5, rate: 1.1, dmg: 80, pellets: 1, reload: 2.4, spread: 0.002, bloom: 0, kick: 0.06, range: 400, falloff: 999, zoomFov: 20, recoil: 1.5, head: 1.8, botRate: 0.8, botDmg: 45, botRange: 130, gunLen: 1.6, gunW: 0.9, botW: 8 },
+  // real-world style guns
+  { id: 'ak47', name: 'AK-47', desc: 'Hard-hitting rifle, kicks', kind: 'rifle', real: true, mode: 'auto', mag: 30, rate: 10, dmg: 25, pellets: 1, reload: 1.9, spread: 0.009, bloom: 0.003, kick: 0.0085, range: 260, falloff: 95, zoomFov: 50, recoil: 0.42, head: 2, botRate: 7, botDmg: 18, botRange: 95, gunLen: 1, gunW: 1, botW: 14 },
+  { id: 'm4', name: 'M4A1', desc: 'Accurate, easy to control', kind: 'rifle', real: true, mode: 'auto', mag: 30, rate: 12, dmg: 19, pellets: 1, reload: 1.6, spread: 0.006, bloom: 0.002, kick: 0.005, range: 270, falloff: 100, zoomFov: 47, recoil: 0.3, head: 2, botRate: 8, botDmg: 15, botRange: 100, gunLen: 1, gunW: 1, botW: 14 },
+  { id: 'mp5', name: 'MP5', desc: 'Smooth SMG, low recoil', kind: 'smg', real: true, mode: 'auto', mag: 30, rate: 13.5, dmg: 15, pellets: 1, reload: 1.5, spread: 0.012, bloom: 0.0018, kick: 0.0035, range: 200, falloff: 50, zoomFov: 50, recoil: 0.2, head: 1.7, botRate: 11, botDmg: 11, botRange: 60, gunLen: 0.7, gunW: 1, botW: 10 },
+  { id: 'm249', name: 'M249', desc: '100-round box, no spin-up', kind: 'lmg', real: true, mode: 'auto', mag: 100, rate: 12.5, dmg: 18, pellets: 1, reload: 4.0, spread: 0.015, bloom: 0.0014, kick: 0.0055, range: 240, falloff: 85, zoomFov: 50, recoil: 0.32, head: 1.6, botRate: 9, botDmg: 12, botRange: 85, gunLen: 1, gunW: 1.2, botW: 6 },
+  { id: 'm870', name: 'M870', desc: 'Pump shotgun, 7 shells', kind: 'scatter', real: true, mode: 'semi', mag: 7, rate: 1.25, dmg: 14, pellets: 8, reload: 2.6, spread: 0.06, bloom: 0, kick: 0.055, range: 75, falloff: 20, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.2, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.2, botW: 8 },
+  { id: 'svd', name: 'SVD', desc: 'Marksman rifle with 3x scope', kind: 'dmr', real: true, mode: 'semi', mag: 10, rate: 3.5, dmg: 48, pellets: 1, reload: 2.2, spread: 0.003, bloom: 0.0045, kick: 0.024, range: 360, falloff: 170, zoomFov: 30, recoil: 0.85, head: 2, botRate: 1.6, botDmg: 34, botRange: 115, gunLen: 1.2, gunW: 1, botW: 5 },
+  { id: 'm24', name: 'M24', desc: 'Bolt-action sniper, 8x scope', kind: 'rail', real: true, mode: 'semi', mag: 5, rate: 0.8, dmg: 95, pellets: 1, reload: 2.8, spread: 0.002, bloom: 0, kick: 0.065, range: 420, falloff: 999, zoomFov: 18, recoil: 1.5, head: 1.8, botRate: 0.7, botDmg: 50, botRange: 130, gunLen: 1.5, gunW: 0.9, botW: 5 },
+];
+/** secondary weapons (pistols): key 2, own magazine + reserve; bots don't use them */
+export const SECONDARIES: Weapon[] = [
+  { id: 'm1911', name: 'M1911', desc: '.45 pistol, hits hard', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 8, rate: 6, dmg: 32, pellets: 1, reload: 1.3, spread: 0.008, bloom: 0.006, kick: 0.018, range: 160, falloff: 40, zoomFov: 55, recoil: 0.5, head: 2, botRate: 3, botDmg: 14, botRange: 50, gunLen: 0.5, gunW: 0.7, botW: 0 },
+  { id: 'm9', name: 'M9', desc: '15 rounds, quick to fire', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 15, rate: 7, dmg: 24, pellets: 1, reload: 1.3, spread: 0.008, bloom: 0.005, kick: 0.013, range: 160, falloff: 40, zoomFov: 55, recoil: 0.4, head: 2, botRate: 3, botDmg: 12, botRange: 50, gunLen: 0.5, gunW: 0.7, botW: 0 },
+  { id: 'm93r', name: 'M93R', desc: '3-round burst machine pistol', kind: 'pistol', pistol: true, real: true, mode: 'burst', burst: 3, burstCd: 0.28, mag: 20, rate: 18, dmg: 17, pellets: 1, reload: 1.5, spread: 0.01, bloom: 0.004, kick: 0.01, range: 150, falloff: 35, zoomFov: 55, recoil: 0.35, head: 1.8, botRate: 3, botDmg: 12, botRange: 50, gunLen: 0.55, gunW: 0.7, botW: 0 },
+  { id: 'revolver', name: '.357 REVOLVER', desc: '6 rounds, big damage', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 6, rate: 2.6, dmg: 52, pellets: 1, reload: 2.2, spread: 0.006, bloom: 0.01, kick: 0.035, range: 180, falloff: 55, zoomFov: 54, recoil: 0.9, head: 2, botRate: 2, botDmg: 20, botRange: 50, gunLen: 0.6, gunW: 0.7, botW: 0 },
+  { id: 'magnum', name: '.50 HAND CANNON', desc: '7 rounds, huge kick', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 7, rate: 2.2, dmg: 60, pellets: 1, reload: 1.8, spread: 0.007, bloom: 0.012, kick: 0.045, range: 190, falloff: 60, zoomFov: 54, recoil: 1.1, head: 2, botRate: 2, botDmg: 22, botRange: 55, gunLen: 0.6, gunW: 0.8, botW: 0 },
 ];
 export interface Gadget { id: string; name: string; desc: string; count: number; speed: number; grav: number; radius: number; dmg: number; vMul: number }
 export const GADGETS: Gadget[] = [
@@ -62,7 +88,7 @@ export const GADGETS: Gadget[] = [
 export const SHELL: Gadget = { id: 'shell', name: 'SHELL', desc: '', count: 0, speed: 120, grav: 5, radius: 7, dmg: 220, vMul: 1.6 };
 export const RIFLE = PRIMARIES[0];
 const NADE = GADGETS[1];
-const classHeavy = (u: Unit) => (u.prim.id === 'lmg' || u.prim.id === 'scatter' ? 1.4 : u.prim.id === 'smg' || u.prim.id === 'rail' ? 0.7 : 1);
+const classHeavy = (u: Unit) => { const k = kindOf(u.prim); return k === 'lmg' || k === 'scatter' ? 1.4 : k === 'smg' || k === 'rail' ? 0.7 : 1; };
 const BOT_W = PRIMARIES.reduce((a, w) => a + w.botW, 0);
 export const ROCKETS_MAX = 3;
 
@@ -119,7 +145,7 @@ export class Game {
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; command!: Command; nearCommand = false; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
+  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -148,7 +174,7 @@ export class Game {
   vehicles: Vehicle[] = [];
   nearVehicle: Vehicle | null = null;
   firstPerson = true; // always first person on foot (vehicles use a chase camera)
-  sightType = 'iron'; sightY = 0.15; sightZ = 0.1;
+  sightType = 'iron'; sightY = 0.15; sightZ = 0.1; viewPistol = false;
   viewGun: THREE.Group;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
@@ -156,7 +182,7 @@ export class Game {
     if (this.mode === 'waves') opts = { ...opts, teamSize: 8, vehicles: false };
     this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
-    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.command = new Command(this);
+    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.fpv = new Fpv(this);
     scene.add(this.worldRoot);
     this.buildPoints();
     this.viewGun = new THREE.Group(); this.viewGun.visible = false;
@@ -296,7 +322,7 @@ export class Game {
   }
   /** Closest hit among units (not inside vehicles) and vehicles. */
   rayTargets(o: THREE.Vector3, d: THREE.Vector3, max: number, ignoreTeam: number) {
-    const r = this.rayUnits(o, d, max, ignoreTeam) as { unit: Unit | null; t: number; head: boolean; veh?: Vehicle | null; drone?: any };
+    const r = this.rayUnits(o, d, max, ignoreTeam) as { unit: Unit | null; t: number; head: boolean; veh?: Vehicle | null; drone?: any; kami?: any };
     r.veh = null;
     for (const v of this.vehicles) {
       if (!v.alive || (v.driver && (v.driver as Unit).team === ignoreTeam) || (!v.driver && v.team === ignoreTeam)) continue;
@@ -306,6 +332,8 @@ export class Game {
     }
     const dh = this.streaks.rayDrone(o, d, r.t, ignoreTeam); r.drone = dh.d;
     if (dh.d) { r.t = dh.t; r.veh = null; r.unit = null; r.head = false; }
+    const kh = this.fpv.rayKami(o, d, r.t, ignoreTeam); r.kami = kh.k;
+    if (kh.k) { r.t = kh.t; r.veh = null; r.unit = null; r.head = false; r.drone = null; }
     return r;
   }
 
@@ -353,8 +381,8 @@ export class Game {
         if (!u.alive || u.vehicle || u.team !== owner) continue;
         if (Math.abs(u.pos.x - c.p.x) > 2.3 || Math.abs(u.pos.z - c.p.z) > 2.3) continue;
         if (u.isPlayer && !this.autopilot) {
-          if (this.supplyCd > 0 || (u.rockets >= u.gad.count && u.hp >= 100 && u.mag >= u.prim.mag && this.reserve >= u.prim.mag * 5)) continue;
-          u.rockets = u.gad.count; u.hp = Math.min(100, u.hp + 50); u.mag = u.prim.mag; u.reloadT = 0; this.reserve = u.prim.mag * 5; this.supplyCd = 12;
+          if (this.supplyCd > 0 || (u.rockets >= u.gad.count && u.hp >= 100 && u.mag >= u.prim.mag && this.reserve >= u.prim.mag * (this.slot ? 4 : 5))) continue;
+          u.rockets = u.gad.count; u.hp = Math.min(100, u.hp + 50); u.mag = u.prim.mag; u.reloadT = 0; this.reserve = u.prim.mag * (this.slot ? 4 : 5); { const o = 1 - this.slot, ow = o ? this.playerSec : this.playerPrim; this.slotMag[o] = ow.mag; this.slotRes[o] = ow.mag * (o ? 4 : 5); } this.supplyCd = 12;
           this.events.push({ type: 'supply' }); sfx.reload();
         } else if (u.supplyT < this.time && (u.rockets < u.gad.count || u.nades < 1)) { u.rockets = u.gad.count; u.nades = 1; u.supplyT = this.time + 20; }
       }
@@ -366,7 +394,7 @@ export class Game {
     for (const v of this.vehicles) this.scene.remove(v.root);
     this.camera.remove(this.viewGun);
     for (const r of this.rockets) this.scene.remove(r.m);
-    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose(); this.streaks.dispose(); this.waves?.dispose(); this.buildings?.dispose(); this.chaos.dispose(); this.command.dispose();
+    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose(); this.streaks.dispose(); this.waves?.dispose(); this.buildings?.dispose(); this.chaos.dispose(); this.fpv.dispose();
   }
 
   spawnSpots(team: number) {
@@ -450,7 +478,7 @@ export class Game {
     u.vy = 0; u.vel.set(0, 0, 0);
     u.yaw = yaw;
     u.pitch = 0;
-    u.kit = u.isPlayer && !this.autopilot ? this.playerKit : KITS[u.id % 4].id; attachKit(u); u.shieldT = 0; u.jetT = 0; u.jetLand = false; u.fuel = 1; u.jetOn = false; u.jetHold = 0; u.jetRest = 0; u.abilCd = u.isPlayer ? 0 : Math.random() * 4;
+    u.kit = u.isPlayer && !this.autopilot ? this.playerKit : KITS[u.id % KITS.length].id; attachKit(u); u.shieldT = 0; u.jetT = 0; u.jetLand = false; u.fuel = 1; u.jetOn = false; u.jetHold = 0; u.jetRest = 0; u.abilCd = u.isPlayer ? 0 : Math.random() * 4;
     if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
     else { let r = Math.random() * BOT_W; let k = 0; while (k < PRIMARIES.length - 1 && (r -= PRIMARIES[k].botW) > 0) k++; u.prim = PRIMARIES[k]; u.gad = GADGETS[0]; }
     u.hp = maxHp(u); u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
@@ -461,15 +489,27 @@ export class Game {
     }
     if (!u.model.root.parent) this.scene.add(u.model.root); // same model is reused (debris are pooled copies)
     u.model.uni.uFlash.value = 0; u.model.kick = 0; u.model.stagger = 0; setRobotDamaged(u.model, false);
-    setGun(u.model, u.prim.id);
+    setGun(u.model, gk(u.prim));
     u.model.root.visible = !u.isPlayer || true;
-    if (u.isPlayer) { this.reserve = u.prim.mag * 5; this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; }
+    if (u.isPlayer) { this.initSlots(); this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; }
   }
 
   equipPlayer() {
     const u = this.player; u.prim = this.playerPrim; u.gad = this.playerGad;
-    u.mag = u.prim.mag; u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0; this.reserve = u.prim.mag * 5;
-    setGun(u.model, u.prim.id); this.setViewGun(u.prim.id);
+    if (!this.autopilot && u.kit !== this.playerKit) { u.kit = this.playerKit; attachKit(u); u.hp = Math.min(u.hp, maxHp(u)); u.abilCd = 0; }
+    u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0; this.initSlots();
+    setGun(u.model, gk(u.prim)); this.setViewGun(gk(u.prim));
+  }
+  /** player: primary (slot 0) and pistol (slot 1) keep their own magazine and reserve */
+  initSlots() {
+    const u = this.player; this.slot = 0; this.slotMag = [this.playerPrim.mag, this.playerSec.mag]; this.slotRes = [this.playerPrim.mag * 5, this.playerSec.mag * 4];
+    u.prim = this.playerPrim; u.mag = this.slotMag[0]; this.reserve = this.slotRes[0];
+  }
+  setSlot(s: number) {
+    const u = this.player; if (s === this.slot && u.weapon === 0) return;
+    this.slotMag[this.slot] = u.mag; this.slotRes[this.slot] = this.reserve;
+    this.slot = s; u.prim = s ? this.playerSec : this.playerPrim; u.mag = this.slotMag[s]; this.reserve = this.slotRes[s];
+    u.weapon = 0; u.reloadT = 0; this.burstLeft = 0; this.spinT = 0; u.fireT = Math.max(u.fireT, 0.22); sfx.click();
   }
 
   // ---------- damage ----------
@@ -508,7 +548,7 @@ export class Game {
     this.fx.spark(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 25, this.teamCol[victim.team], 9);
     sfx.clang(this.player.pos.distanceTo(victim.pos), victim.pos);
     this.scene.remove(victim.model.root);
-    const w = attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.id;
+    const w = attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.real ? kindOf(attacker.prim) : attacker.prim.id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
     if (attacker.isPlayer) {
@@ -539,12 +579,13 @@ export class Game {
   setViewGun(id: string) {
     if (this.viewGunId === id) return;
     this.viewGun.clear();
-    const g = buildGun(id, '#8ff8ff', false, TEAM_COLORS[0]); g.rotation.y = Math.PI; g.scale.setScalar(0.62); // camera looks down -Z
+    const sc = this.viewPistol = SECONDARIES.some((w) => w.id === id.split('|')[0]), S = sc ? 0.9 : 0.62;
+    const g = buildGun(id, '#8ff8ff', false, TEAM_COLORS[0]); g.rotation.y = Math.PI; g.scale.setScalar(S); // camera looks down -Z
     g.traverse((o) => { (o as THREE.Mesh).renderOrder = 5; });
     this.viewGun.add(g); this.viewGunId = id; this.viewGunGrp = g;
-    const ej = new THREE.Object3D(); ej.position.copy(g.userData.eject).multiplyScalar(0.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); ej.name = 'eject'; this.viewGun.add(ej);
-    const sg = g.userData.sight; this.sightType = sg.type; this.sightY = sg.y * 0.62; this.sightZ = sg.z * 0.62;
-    const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(0.62).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);
+    const ej = new THREE.Object3D(); ej.position.copy(g.userData.eject).multiplyScalar(S).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); ej.name = 'eject'; this.viewGun.add(ej);
+    const sg = g.userData.sight; this.sightType = sg.type; this.sightY = sg.y * S; this.sightZ = sg.z * S;
+    const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(S).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);
   }
 
   muzzlePos(u: Unit, out: THREE.Vector3) {
@@ -562,7 +603,7 @@ export class Game {
   spreadNow() {
     const u = this.player, w = u.prim; if (u.weapon === 1) return 0.01;
     const moving = u.moveAmt > 0.2 ? 1 : 0;
-    const aimK = this.aimZoom > 0.5 ? (w.id === 'rail' ? 0 : w.id === 'scatter' ? 0.75 : w.id === 'dmr' ? 0.15 : 0.35) : (w.id === 'rail' ? 6 : w.id === 'dmr' ? 2.5 : 1);
+    const wk = kindOf(w), aimK = this.aimZoom > 0.5 ? (wk === 'rail' ? 0 : wk === 'scatter' ? 0.75 : wk === 'dmr' ? 0.15 : 0.35) : (wk === 'rail' ? 6 : wk === 'dmr' ? 2.5 : 1) * (w.hipMul ?? 1);
     return w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.bloomV * (this.aimZoom > 0.5 ? 0.6 : 1);
   }
 
@@ -588,7 +629,7 @@ export class Game {
     const w = u.prim;
     u.mag--; u.fireT = 1 / (w.rate * rateMul); this.stats.shots++;
     const moving = u.moveAmt > 0.2 ? 1 : 0;
-    const aimK = this.aimZoom > 0.5 ? (w.id === 'rail' ? 0 : w.id === 'scatter' ? 0.75 : w.id === 'dmr' ? 0.15 : 0.35) : (w.id === 'rail' ? 6 : w.id === 'dmr' ? 2.5 : 1);
+    const wk = kindOf(w), aimK = this.aimZoom > 0.5 ? (wk === 'rail' ? 0 : wk === 'scatter' ? 0.75 : wk === 'dmr' ? 0.15 : 0.35) : (wk === 'rail' ? 6 : wk === 'dmr' ? 2.5 : 1) * (w.hipMul ?? 1);
     // first shot is accurate; holding the trigger blooms the spread
     const spread = w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.bloomV * (this.aimZoom > 0.5 ? 0.6 : 1);
     this.bloomV = Math.min(0.035, this.bloomV + w.bloom);
@@ -606,6 +647,8 @@ export class Game {
         end = o.clone().addScaledVector(d, prop.t);
         const b = world.breakItem(prop.item, this.fx); if (b) this.queueBoom(b, u);
         this.fx.impact(end, 'metal');
+      } else if (hit.kami && hit.t < wt) {
+        end = o.clone().addScaledVector(d, hit.t); this.fpv.hitKami(hit.kami, w.dmg); this.fx.impact(end, 'metal'); anyHit = true;
       } else if (hit.drone && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
         this.streaks.hitDrone(hit.drone, w.dmg, u); this.fx.impact(end, 'metal');
@@ -623,7 +666,7 @@ export class Game {
         end = o.clone().addScaledVector(d, Math.min(wt, w.range));
         if (wt < w.range) this.fx.impact(end, 'ground');
       }
-      if (k < 4 || w.pellets === 1) this.fx.tracer(from, end, 0, w.id as FlashKind);
+      if (k < 4 || w.pellets === 1) this.fx.tracer(from, end, 0, fxKind(w));
     }
     for (const [unit, dmg] of dmgTo) {
       if (this.dmgNumbers) this.events.push({ type: 'dmg', data: { p: unit.pos.clone().setY(unit.pos.y + 2.1), n: Math.round(dmg), head } });
@@ -632,7 +675,7 @@ export class Game {
       if (was && !unit.alive && head) { this.stats.heads++; this.xp(50, 'HEADSHOT'); }
     }
     if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; if (head) sfx.headshot(); else sfx.hit(); }
-    this.fx.flash(from, w.id as FlashKind, camDir, true, this.firstPerson ? 0.3 : 1); u.model.kick = 1;
+    this.fx.flash(from, fxKind(w), camDir, true, (this.firstPerson ? 0.3 : 1) * (w.sup ? 0.35 : 1)); u.model.kick = 1;
     this.recoil = Math.min(1.6, this.recoil + w.recoil);
     // camera kick that recovers (crosshair climbs a little while firing, then settles)
     const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1);
@@ -643,7 +686,7 @@ export class Game {
     this.ejectShell(u);
     if (w.id === 'rail') this.steamT = 1.2;
     if (!this.reduceShake()) this.fx.shake = Math.min(0.5, this.fx.shake + kk * 4);
-    sfx.shoot(0, w.id); this.combat = Math.min(1, this.combat + 0.03);
+    sfx.shoot(0, w.sup ? 'sup' : w.id); this.combat = Math.min(1, this.combat + 0.03);
     if (u.mag <= 0) this.startReload(u);
   }
 
@@ -720,9 +763,9 @@ export class Game {
           if (md < 2.5 && md > 0.2 && Math.random() < 0.7) { const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw); sfx.whizz(Math.max(-1, Math.min(1, (cx * rx + cz * rz) / md))); } }
       }
     }
-    this.fx.tracer(from, end, u.team, w.id as FlashKind);
+    this.fx.tracer(from, end, u.team, fxKind(w));
     const pdx = from.distanceToSquared(this.camera.position);
-    this.fx.flash(from, w.id as FlashKind, tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1; if (pdx < 900) this.ejectShell(u);
+    this.fx.flash(from, fxKind(w), tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1; if (pdx < 900) this.ejectShell(u);
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 150 && Math.random() < 0.6) sfx.shoot(pd, w.id, from);
     if (pd < 40) this.combat = Math.min(1, this.combat + 0.04);
@@ -1181,7 +1224,7 @@ export class Game {
       if (input.jumpPressed) { input.jumpPressed = false; if (!this.streaks.stomp(mech)) sfx.dry(); }
     }
     input.abilPressed = false; input.streakPressed = false;
-    this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
+    this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12 * (this.player.prim.adsMul ?? 1));
     input.jumpPressed = false; input.switchPressed = false; input.reloadPressed = false; input.wheel = 0;
     if (input.usePressed) { input.usePressed = false; this.exitVehicle(u); }
   }
@@ -1189,8 +1232,8 @@ export class Game {
   updatePlayer(u: Unit, dt: number) {
     if (input.orderPressed) { input.orderPressed = false; this.orderSquad(this.squadOrder === 'follow' ? 'attack' : this.squadOrder === 'attack' ? 'hold' : 'follow'); }
     input.viewPressed = false;
-    if (u.vehicle) { this.nearCommand = false; this.updatePlayerVehicle(u, dt); return; }
-    if (this.command.drone.on) { this.nearCommand = false; this.command.pilot(dt); return; }
+    if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
+    if (this.fpv.drone.on) { this.fpv.pilot(dt); return; }
     // nearest enterable vehicle
     this.nearVehicle = null;
     let nd = 1e9;
@@ -1202,8 +1245,6 @@ export class Game {
     // engineers: hold F next to a damaged own vehicle to weld it, tap F to get in
     this.repairV = this.kits.repairTarget(u);
     const useDown = input.keys.has('KeyF') || input.useHeld;
-    this.nearCommand = !this.nearVehicle && !this.repairV && this.command.near(u);
-    if (input.usePressed && this.nearCommand) { input.usePressed = false; this.events.push({ type: 'command' }); }
     if (input.usePressed) { input.usePressed = false; if (this.repairV) this.useHold = 0; else if (this.nearVehicle) { this.enterNear(u); return; } }
     if (this.useHold >= 0) {
       if (useDown) { this.useHold += dt; if (this.useHold > 0.25 && this.repairV) this.kits.repair(u, this.repairV, dt); }
@@ -1216,7 +1257,7 @@ export class Game {
       if (u.kit === 'recon') { const d = new THREE.Vector3(); this.camera.getWorldDirection(d); const t = rayHitWorld(this.camera.position, d, 160); aim = this.camera.position.clone().addScaledVector(d, Math.min(t, 160)); }
       if (!this.kits.use(u, aim) && u.abilCd > 0) sfx.dry();
     }
-    const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? (u.prim.id === 'rail' ? 0.3 : 0.6) : 1);
+    const sens = 0.0022 * this.sensitivity * (this.aimZoom > 0.5 ? (kindOf(u.prim) === 'rail' || u.prim.zoomFov < 25 ? 0.3 : u.prim.zoomFov < 35 ? 0.45 : 0.6) : 1);
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
     this.swayX += input.lookX * sens * 0.6; this.swayY += input.lookY * sens * 0.6;
     input.lookX = 0; input.lookY = 0;
@@ -1257,8 +1298,12 @@ export class Game {
     input.jumpPressed = false; input.slidePressed = false; input.dashPressed = false;
     u.moveAmt = Math.min(1, Math.hypot(u.vel.x, u.vel.z) / 7);
     // weapons
+    if (input.slotReq >= 0) { this.setSlot(input.slotReq); input.slotReq = -1; }
     if (input.switchPressed) { input.switchPressed = false; if (u.weapon === 0 && u.rockets > 0) u.weapon = 1; else u.weapon = 0; sfx.click(); }
-    if (input.wheel) { if (u.rockets > 0) u.weapon = u.weapon === 0 ? 1 : 0; input.wheel = 0; }
+    if (input.wheel) { // primary -> pistol -> gadget -> primary
+      const order = u.rockets > 0 ? 3 : 2, cur = u.weapon === 1 ? 2 : this.slot, nx = (cur + (input.wheel > 0 ? 1 : order - 1)) % order;
+      if (nx === 2) { u.weapon = 1; sfx.click(); } else this.setSlot(nx); input.wheel = 0;
+    }
     if (input.reloadPressed) { input.reloadPressed = false; if (u.weapon === 0) this.startReload(u); }
     u.fireT -= dt;
     const w = u.prim, pressed = input.fire && !this.trigHeld;
@@ -1283,7 +1328,7 @@ export class Game {
     if (this.steamT > 0) { this.steamT -= dt; if (Math.random() < dt * 14) this.fx.steam(this.muzzlePos(u, tmpV2)); }
     if (!input.fire) this.bloomV = Math.max(0, this.bloomV - dt * 0.08); else this.bloomV = Math.max(0, this.bloomV - dt * 0.015);
     this.viewKick = Math.max(0, this.viewKick - dt * 9);
-    this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12);
+    this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12 * (this.player.prim.adsMul ?? 1));
     // regen after 5 s without damage
     if (this.time - u.lastHurt > 5 && u.hp < maxHp(u)) u.hp = Math.min(maxHp(u), u.hp + 18 * dt);
   }
@@ -1511,7 +1556,7 @@ export class Game {
     }
     this.updatePoints(dt);
     this.updateSupplies(dt);
-    this.kits.update(dt); this.tactics.update(dt); this.command.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
+    this.kits.update(dt); this.tactics.update(dt); this.fpv.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
     // fronts + group leaders every 2 s
     this.frontT -= dt;
     if (this.frontT <= 0) {
@@ -1541,8 +1586,8 @@ export class Game {
 
   updateCamera(dt: number) {
     const u = this.player;
-    if (this.command.drone.on) { // FPV drone: look through its camera
-      const d = this.command.drone, cam = this.camera.position, cp = Math.cos(this.camPitch);
+    if (this.fpv.drone.on) { // FPV drone: look through its camera
+      const d = this.fpv.drone, cam = this.camera.position, cp = Math.cos(this.camPitch);
       cam.copy(d.pos);
       this.camera.lookAt(cam.x + Math.sin(this.camYaw) * cp * 10, cam.y + Math.sin(this.camPitch) * 10, cam.z + Math.cos(this.camYaw) * cp * 10);
       this.camera.rotateZ(Math.max(-0.25, Math.min(0.25, -input.moveX * 0.12)));
@@ -1600,7 +1645,7 @@ export class Game {
     // hide own robot when the camera is inside it
     u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
     // which weapon is in the hands (gadget swaps the model too)
-    if (u.alive) { this.setViewGun(u.weapon === 1 ? u.gad.id : u.prim.id); setGun(u.model, u.weapon === 1 ? u.gad.id : u.prim.id); }
+    if (u.alive) { const id = u.weapon === 1 ? u.gad.id : gk(u.prim); this.setViewGun(id); setGun(u.model, id); }
     this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson && !this.over;
     const w = u.prim, gad = u.weapon === 1;
     const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.id === 'grenade' ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
@@ -1617,8 +1662,9 @@ export class Game {
       const idle = Math.sin(this.time * 1.6) * 0.003;
       // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
       const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none';
-      const hx = 0.2 + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.04, hy = -0.19 + bobY + idle - rl * 0.035 - sp * 0.05 - this.swayY * 0.4, hz = -0.3 + k;
-      const eye = this.sightType === 'iron' ? 0.24 : scoped ? 0.16 : 0.3;
+      const pis = this.viewPistol && !gad;
+      const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.04, hy = (pis ? -0.15 : -0.19) + bobY + idle - rl * 0.035 - sp * 0.05 - this.swayY * 0.4, hz = (pis ? -0.36 : -0.3) + k;
+      const eye = pis ? 0.4 : this.sightType === 'iron' ? 0.24 : scoped ? 0.16 : 0.22;
       const ax = noSight ? 0.14 : bobX * 0.15, ay = noSight ? -0.16 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : -eye + this.sightZ + k * 0.6;
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
       // pitch: recoil + reload tilt + sprint lowered; yaw/roll: sway and sprint cant
