@@ -125,7 +125,10 @@ export class Fpv {
       if (dist > 12 && k.pos.y < height(k.pos.x, k.pos.z) + 6) tv.y += 0.5; // climb over the terrain on the way
       tv.normalize();
       const step = 19 * dt, w = rayHitWorld(k.pos, tv, step + 0.4);
-      if (w < step + 0.4 || k.pos.y < Math.max(height(k.pos.x, k.pos.z), WATER) + 0.3) { this.boomKami(k, true); continue; }
+      if (w < step + 0.4 || k.pos.y < Math.max(height(k.pos.x, k.pos.z), WATER) + 0.3) {
+        if (k.t > 8.2) { k.pos.y += step; k.g.position.copy(k.pos); continue; } // just launched under a tree / roof: climb out first
+        this.boomKami(k, true); continue;
+      }
       k.pos.addScaledVector(tv, step); k.g.position.copy(k.pos); k.g.rotation.y = Math.atan2(tv.x, tv.z);
       for (const r of k.g.userData.rot) r.rotation.y += dt * 60;
     }

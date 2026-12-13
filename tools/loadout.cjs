@@ -47,7 +47,7 @@ const port = process.argv[2] || 5230;
     t.pos.set(bot.pos.x + 30, 0, bot.pos.z); t.pos.y = H(t.pos.x, t.pos.z); t.hp = 100;
     g.fpv.launchBot(bot, t); let s = 0; while (g.fpv.kamis.some((k) => k.alive) && s < 600) { t.pos.set(bot.pos.x + 30, H(bot.pos.x + 30, bot.pos.z), bot.pos.z); t.protectT = 0; g.update(1 / 60); s++; }
     return { secs: +(s / 60).toFixed(1), targetHurt: !t.alive || t.hp < 100 }; });
-  log('bot pilot drone flies to its target and explodes', kam, kam.secs < 4 && kam.targetHurt);
+  log('bot pilot drone flies to its target and explodes', kam, kam.secs < 6 && kam.targetHurt);
   const shoot = await p.evaluate(() => { const g = window.__game(); const bot = g.units.find((o) => o.team === 1 && o.alive && !o.vehicle);
     g.fpv.launchBot(bot, g.player); const k = g.fpv.kamis.find((q) => q.alive); const o = k.pos.clone().add({ x: 0, y: 0, z: -10 }); const d = { x: 0, y: 0, z: 1 };
     const r = g.rayTargets(o, new o.constructor(0, 0, 1), 50, 0); const hitIt = r.kami === k; g.fpv.hitKami(k, 40); return { hitIt, down: !k.alive }; });
