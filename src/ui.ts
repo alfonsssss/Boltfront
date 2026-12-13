@@ -131,7 +131,7 @@ export class HUD {
     const up = $('.usep', r);
     const dr = g.fpv.drone;
     const dEmpty = dr.on && dr.ammo <= 0;
-    const useTxt = dEmpty ? `OUT OF AMMO · ${input.touch ? 'tap the car button to detonate' : 'press F to detonate'} or fly into a target · ${Math.ceil(dr.t)} s` : dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
+    const useTxt = dEmpty ? `OUT OF AMMO · ${input.touch ? 'tap the car button to detonate' : 'press F to detonate'} or fly into a target · ${Math.ceil(dr.t)} s` : dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to ${g.nearVehicle.driver ? 'take' : 'drive'} ${g.nearVehicle.spec.name}` : `F  ${g.nearVehicle.driver ? 'Take over' : 'Drive'} ${g.nearVehicle.spec.name}`) : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive); up.classList.toggle('warn', dEmpty);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on));
     if (veh) {
@@ -159,7 +159,8 @@ export class HUD {
     let inPt = -1;
     POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
     const cr = $('.capring', r);
-    if (inPt >= 0) {
+    const matters = inPt >= 0 && (g.points[inPt].contested || g.points[inPt].owner !== 0 || g.points[inPt].ctl < 0.999);
+    if (matters) {
       const st2 = g.points[inPt], k = Math.abs(st2.ctl), fg = $<HTMLElement>('.capring .fg', r);
       cr.classList.add('show'); cr.classList.toggle('cont', st2.contested);
       fg.style.strokeDashoffset = String(100 - k * 100); fg.style.stroke = st2.ctl >= 0 ? TEAM_COLORS[0] : TEAM_COLORS[1];

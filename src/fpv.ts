@@ -37,9 +37,19 @@ export class Fpv {
     const g = this.g, d = this.drone; if (!d.on) return;
     d.on = false;
     document.body.classList.remove('thermal');
-    if (boom) g.explode(tv.copy(d.pos), g.player, FPV_BOOM);
-    g.camYaw = d.yaw0; g.camPitch = d.pitch0; // back behind your own eyes
+    if (boom) {
+      g.explode(tv.copy(d.pos), g.player, FPV_BOOM);
+      // stay a moment and watch the blast from a few metres back before returning to your robot
+      const cp = Math.cos(g.camPitch);
+      this.after = 1.3; this.afterLook.copy(d.pos);
+      this.afterPos.set(d.pos.x - Math.sin(g.camYaw) * cp * 7, d.pos.y + 2.5, d.pos.z - Math.cos(g.camYaw) * cp * 7);
+      this.afterPos.y = Math.max(this.afterPos.y, height(this.afterPos.x, this.afterPos.z) + 1.6);
+    } else this.back();
   }
+  /** after-blast view running: counts down, then puts the camera back behind your own eyes */
+  after = 0; afterPos = new THREE.Vector3(); afterLook = new THREE.Vector3();
+  tickAfter(dt: number) { if (this.after <= 0) return false; this.after -= dt; if (this.after <= 0 || !this.g.player.alive) { this.after = 0; this.back(); return false; } return true; }
+  back() { const g = this.g, d = this.drone; g.camYaw = d.yaw0; g.camPitch = d.pitch0; }
 
   /** player flying the drone: called instead of on-foot control */
   pilot(dt: number) {

@@ -100,6 +100,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .big:hover{transform:translateY(-2px)} .big:active{transform:translateY(2px);box-shadow:0 .1em 0 #a8471a}
 .big.wait{filter:grayscale(1) brightness(.7)}
 .sec{display:block;width:100%;margin-top:.7em;padding:.55em;font-size:1em;letter-spacing:.06em;color:#fff;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.25);border-radius:.5em}
+.sec.reload span{display:block;font-size:.72em;opacity:.65;letter-spacing:.04em;margin-top:.15em}
 .rank{margin:.6em auto 0;max-width:20em;text-align:left}
 .rank .rn{font-size:1.1em} .rank .rn span{color:#ffcf6a;margin-right:.3em}
 .rank .bar{height:.6em;background:rgba(255,255,255,.12);border-radius:1em;overflow:hidden;margin:.35em 0}

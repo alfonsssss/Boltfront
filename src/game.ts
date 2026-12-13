@@ -534,6 +534,22 @@ export class Game {
     if (victim.hp <= 0) this.kill(victim, attacker, rocket, push);
   }
 
+  /** Change loadout mid-battle: the player leaves the field and redeploys. Counts as a death (ticket, stats, respawn timer) but nobody gets a kill. */
+  redeploy() {
+    const u = this.player; if (!u.alive || this.over) return false;
+    if (this.fpv.drone.on) this.fpv.endDrone(false);
+    if (u.vehicle) this.exitVehicle(u);
+    if (u.claim) { u.claim.claimedBy = null; u.claim = null; }
+    u.alive = false; u.hp = 0; u.deaths++; u.ks = 0;
+    u.respawnT = 3 * (this.final ? 0.5 : 1);
+    if (this.mode !== 'waves') this.tickets[u.team] = Math.max(0, this.tickets[u.team] - 1);
+    this.fx.spark(tmpV2.copy(u.pos).setY(u.pos.y + 1.2), 18, this.teamCol[u.team], 6);
+    this.scene.remove(u.model.root);
+    this.stats.deaths++; this.killer = null; this.streak = 0; this.killcamT = 9;
+    this.events.push({ type: 'died', data: '' });
+    return true;
+  }
+
   kill(victim: Unit, attacker: Unit, rocket: boolean, push?: THREE.Vector3, inVehicle = false) {
     if (victim.vehicle) this.exitVehicle(victim);
     if (victim.claim) { victim.claim.claimedBy = null; victim.claim = null; }
@@ -1234,11 +1250,12 @@ export class Game {
     input.viewPressed = false;
     if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
     if (this.fpv.drone.on) { this.fpv.pilot(dt); return; }
+    if (this.fpv.after > 0) { input.lookX = input.lookY = 0; return; } // watching the drone blast
     // nearest enterable vehicle
     this.nearVehicle = null;
     let nd = 1e9;
     for (const v of this.vehicles) {
-      if (!v.alive || v.driver || v.team !== u.team) continue;
+      if (!v.alive || v.team !== u.team || (v.driver && (v.driver as Unit).isPlayer)) continue;
       const d = Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) - v.spec.half[2];
       if (d < 2.5 && d < nd) { nd = d; this.nearVehicle = v; }
     }
@@ -1333,7 +1350,7 @@ export class Game {
     if (this.time - u.lastHurt > 5 && u.hp < maxHp(u)) u.hp = Math.min(maxHp(u), u.hp + 18 * dt);
   }
 
-  enterNear(u: Unit) { const v = this.nearVehicle!; if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; } this.enterVehicle(u, v); this.nearVehicle = null; }
+  enterNear(u: Unit) { const v = this.nearVehicle!; if (v.driver) this.exitVehicle(v.driver as Unit); if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; } this.enterVehicle(u, v); this.nearVehicle = null; }
 
   /** Jump in front of a low wall/rock: vault over it instead of bumping into it. */
   tryMantle(u: Unit, dx: number, dz: number) {
@@ -1592,6 +1609,12 @@ export class Game {
       this.camera.lookAt(cam.x + Math.sin(this.camYaw) * cp * 10, cam.y + Math.sin(this.camPitch) * 10, cam.z + Math.cos(this.camYaw) * cp * 10);
       this.camera.rotateZ(Math.max(-0.25, Math.min(0.25, -input.moveX * 0.12)));
       if (Math.abs(this.camera.fov - 84) > 0.05) { this.camera.fov = 84; this.camera.updateProjectionMatrix(); }
+      this.fx.camPos.copy(cam); this.viewGun.visible = false; u.model.root.visible = true;
+      return;
+    }
+    if (this.fpv.tickAfter(dt)) { // short look at the drone's explosion
+      const f = this.fpv, cam = this.camera.position;
+      cam.copy(f.afterPos); this.camera.lookAt(f.afterLook);
       this.fx.camPos.copy(cam); this.viewGun.visible = false; u.model.root.visible = true;
       return;
     }

@@ -81,3 +81,11 @@ Mål: mer kaos, snabbare tempo, tydliga mål och wow-ögonblick (Ravenfield-kän
 - Vapenverkstad (`src/attach.ts`, flik WORKSHOP i menyn, sparas i save.att per vapen): sikte (järnsikte, rödpunkt, holo, 3x, 8x; pistoler bara järn/rödpunkt), mynning (ljuddämpare = tyst + liten eld men lite kortare räckvidd; kompensator = -30 % rekyl), under pipan (vertikalt grepp, vinklat grepp = snabbare sikte, laser = bättre höftskott), magasin (förlängt +50 %, snabbt = -30 % omladdning). Modellen byggs med delarna (guns.ts `addAttachments`, nyckel "m4|o:x3|m:sup").
 - Sikten genomgångna: alla inbyggda sikten borttagna och ersatta med gemensamma, tunnare sikten som sitter på samma siktlinje. Rödpunkt/holo närmare ögat (större fönster). Pistoler större och längre ut i bild. Test: `tools/sights.cjs` (99 bilder, alla vapen × alla sikten + höft), `tools/loadout.cjs`.
 - p3 (killstreaks) blev mer slumpartad: fler klasser (kamikaze, lagning) påverkar mekens livslängd i testets strid. Inga fel i koden hittade.
+
+## Feedback round 2026-12-13 (evening)
+- Capture ring only shows while it matters: point not fully ours, or contested. Idle "SECURED" ring hidden.
+- F next to a friendly vehicle driven by a bot: the bot climbs out and you take over ("F  Take over ...").
+- Battle is frozen behind the start card; bots start when you press Deploy (autopilot tests still run).
+- FPV drone: after the blast the camera stays ~1.3 s a few metres behind the explosion, then returns to your robot.
+- Pause menu: CHANGE LOADOUT (counts as a death: ticket, death stat, 3 s respawn, no kill for anyone) opens the REDEPLOY screen with loadout + deploy map.
+- Test: tools/fixes6.cjs.

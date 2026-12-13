@@ -200,7 +200,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame();
 
@@ -295,8 +295,10 @@ async function boot() {
       <label class="opt">Mouse sensitivity <input class="sens" type="range" min="0.3" max="2.5" step="0.05" value="${save.sens}"></label>
       ${touch ? '' : `<div class="ctrl">${CONTROLS_HTML}</div>`}
       <button class="big go">RESUME</button>
+      ${game.player.alive && !game.over ? `<button class="sec reload">CHANGE LOADOUT <span>counts as a death</span></button>` : ''}
       <button class="sec quit">RESTART BATTLE</button>
     </div>`);
+    overlay.querySelector('.reload')?.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); hide(); state = 'play'; game.redeploy(); });
     overlay.querySelector('.snd')!.addEventListener('click', (e) => { e.preventDefault(); save.sound = !save.sound; persist(); applySound(); (e.target as HTMLElement).textContent = save.sound ? 'ON' : 'OFF'; });
     overlay.querySelector('.sens')!.addEventListener('input', (e) => { save.sens = +(e.target as HTMLInputElement).value; game.sensitivity = save.sens; persist(); });
     bindGfx();
@@ -323,7 +325,7 @@ async function boot() {
     state = 'dead';
     deployT = 5; game.playerSpawnPoint = -2; // -2 = pick the default (closest to the front)
     show(`<div class="panel death">
-      <h2>DESTROYED</h2><div class="by">by <b style="color:${TEAM_COLORS[1]}">${killer}</b></div>
+      ${killer ? `<h2>DESTROYED</h2><div class="by">by <b style="color:${TEAM_COLORS[1]}">${killer}</b></div>` : `<h2>REDEPLOY</h2><div class="by">Pick a new loadout and a deploy point</div>`}
       <div class="sp-title">CHOOSE DEPLOY POINT <span>FRONT: ${game.fronts[0].map((i) => POINTS[i].name).join(' + ')}</span></div>
       <div class="smap"><img alt="" src="${mapUrl()}"><div class="spots">${spotsHtml()}</div></div>
       <div class="dbtns"><button class="big go">DEPLOY <span class="cd"></span></button><button class="big quick">QUICK SPAWN${touch ? '' : ' <kbd>Space</kbd>'}</button></div>
@@ -439,7 +441,7 @@ async function boot() {
     if (e.type === 'waveClear') { showShop(); return; }
     if (e.type === 'shopClose') { if (shopEl) closeShop(false); return; }
     if (e.type === 'pickstrike') { showStrike(); return; }
-    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (e.data === '' ? 0 : game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
@@ -473,11 +475,11 @@ async function boot() {
     requestAnimationFrame(loop);
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
     const running = state === 'play' || state === 'dead' || state === 'over' || state === 'start';
-    if (state === 'start') dt *= 1; // battle plays out in the background behind the start card
     if (running && !Platform.adPlaying) {
       // in the start screen the player robot just stands at base
+      // the battle waits behind the start card until the player deploys (robots stand at their bases)
       if (state === 'start') { input.lookX = input.lookY = 0; game.camYaw += dt * 0.05; game.player.protectT = 1; }
-      game.update(dt);
+      if (state !== 'start' || game.autopilot) game.update(dt);
     }
     dailyT -= dt; if (dailyT <= 0 && (state === 'play' || state === 'dead')) { dailyT = 0.5; dailyCheck(); }
     if (state === 'dead' && deathPending !== null) { if (now >= deathT || game.killcamT >= 3.2) { const k = deathPending; deathPending = null; showDeath(k); } }
