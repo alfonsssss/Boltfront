@@ -83,7 +83,7 @@ export interface Unit {
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
   role: number; grp: number; lead: Unit | null;
   // class + ability state
-  kit: KitId; abilCd: number; jetT: number; jetLand: boolean; shieldT: number; shieldHp: number; markT: number; repairing: number; ks: number;
+  kit: KitId; abilCd: number; jetT: number; jetLand: boolean; fuel: number; jetOn: boolean; jetHold: number; jetRest: number; shieldT: number; shieldHp: number; markT: number; repairing: number; ks: number;
   wave?: boolean; etype?: 'n' | 'scrap' | 'shield'; spd?: number; hpMax?: number; bonusHp?: number; cdMul?: number; dmgMul?: number;
 }
 
@@ -320,7 +320,7 @@ export class Game {
       kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
       cover: null, coverT: 0, coverCheck: 0, peek: false, peekT: 0, flank: 0, nades: 1, nadeCd: 6, playerHitT: -99, supplyT: 0,
       role: 0, grp: 0, lead: null,
-      kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0, ks: 0,
+      kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, fuel: 1, jetOn: false, jetHold: 0, jetRest: 0, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0, ks: 0,
     };
   }
 
@@ -448,7 +448,7 @@ export class Game {
     u.vy = 0; u.vel.set(0, 0, 0);
     u.yaw = yaw;
     u.pitch = 0;
-    u.kit = u.isPlayer && !this.autopilot ? this.playerKit : KITS[u.id % 4].id; attachKit(u); u.shieldT = 0; u.jetT = 0; u.jetLand = false; u.abilCd = u.isPlayer ? 0 : Math.random() * 4;
+    u.kit = u.isPlayer && !this.autopilot ? this.playerKit : KITS[u.id % 4].id; attachKit(u); u.shieldT = 0; u.jetT = 0; u.jetLand = false; u.fuel = 1; u.jetOn = false; u.jetHold = 0; u.jetRest = 0; u.abilCd = u.isPlayer ? 0 : Math.random() * 4;
     if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
     else { let r = Math.random() * BOT_W; let k = 0; while (k < PRIMARIES.length - 1 && (r -= PRIMARIES[k].botW) > 0) k++; u.prim = PRIMARIES[k]; u.gad = GADGETS[0]; }
     u.hp = maxHp(u); u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
@@ -1229,6 +1229,7 @@ export class Game {
         if (input.jumpPressed || !(k > 0)) this.slideT = 0;
         if (Math.random() < dt * 25) this.fx.dust(tmpV.set(u.pos.x + this.slideDir.x * 0.6, u.pos.y + 0.1, u.pos.z + this.slideDir.z * 0.6), this.slideDir.x * 2, 0.5, this.slideDir.z * 2, 0.6);
       } else this.moveUnit(u, wishX, wishZ, speed, dt, input.jumpPressed);
+      if (u.kit === 'assault') this.kits.holdJet(u, dt, input.keys.has('Space') || input.jumpHeld, wishX, wishZ);
     }
     input.jumpPressed = false; input.slidePressed = false; input.dashPressed = false;
     u.moveAmt = Math.min(1, Math.hypot(u.vel.x, u.vel.z) / 7);

@@ -227,9 +227,10 @@ export class HUD {
     $<HTMLElement>('.dash i', r).style.width = (1 - g.dashCd / 4) * 100 + '%'; dsh.classList.toggle('ready', g.dashCd <= 0);
     // class ability meter
     { const ab = $<HTMLElement>('.abil', r), k = kitById(p.kit); ab.style.display = p.alive && !p.vehicle ? '' : 'none';
-      const lbl = p.shieldT > 0 ? `SHIELD ${Math.ceil(p.shieldT)}s` : g.repairV ? (input.touch ? 'HOLD CAR BUTTON: REPAIR' : 'HOLD F: REPAIR') : p.abilCd > 0 ? `${k.abil} ${Math.ceil(p.abilCd)}s` : k.abil;
+      const jet = p.kit === 'assault';
+      const lbl = jet ? (p.jetOn ? 'JETPACK' : p.fuel < 0.999 ? 'JETPACK REFUELING' : input.touch ? 'JETPACK: HOLD JUMP' : 'JETPACK: HOLD SPACE') : p.shieldT > 0 ? `SHIELD ${Math.ceil(p.shieldT)}s` : g.repairV ? (input.touch ? 'HOLD CAR BUTTON: REPAIR' : 'HOLD F: REPAIR') : p.abilCd > 0 ? `${k.abil} ${Math.ceil(p.abilCd)}s` : k.abil;
       const an = $('.an', ab); if (an.textContent !== lbl) an.textContent = lbl;
-      $<HTMLElement>('.ab i', ab).style.width = (1 - p.abilCd / k.cd) * 100 + '%'; ab.classList.toggle('ready', p.abilCd <= 0); }
+      $<HTMLElement>('.ab i', ab).style.width = (jet ? p.fuel : 1 - p.abilCd / k.cd) * 100 + '%'; ab.classList.toggle('ready', jet ? p.fuel > 0.45 : p.abilCd <= 0); }
     // kill streaks: earned rewards (Z) + progress to the next one; mech pilot info
     { const ks = $<HTMLElement>('.ks', r), st = g.streaks, m = st.mechOf(p.vehicle);
       let h = '';

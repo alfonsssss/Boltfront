@@ -4,7 +4,7 @@ export const input = {
   lookX: 0, lookY: 0,
   fire: false, aim: false, qAim: false,
   moveX: 0, moveY: 0, // touch stick
-  jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false, slidePressed: false, dashPressed: false, abilPressed: false, useHeld: false, streakPressed: false,
+  jumpPressed: false, usePressed: false, orderPressed: false, viewPressed: false, reloadPressed: false, switchPressed: false, sprintTouch: false, slidePressed: false, dashPressed: false, abilPressed: false, useHeld: false, jumpHeld: false, streakPressed: false,
   locked: false,
   touch: false,
   wheel: 0,
@@ -74,7 +74,7 @@ export function buildTouchControls(root: HTMLElement) {
     b.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); b.classList.remove('on'); }, { passive: false });
   };
   btn('.fire', () => (input.fire = true), () => (input.fire = false));
-  btn('.jump', () => (input.jumpPressed = true));
+  btn('.jump', () => { input.jumpPressed = true; input.jumpHeld = true; }, () => (input.jumpHeld = false));
   btn('.swap', () => (input.switchPressed = true));
   btn('.reload', () => (input.reloadPressed = true));
   btn('.use', () => { input.usePressed = true; input.useHeld = true; }, () => (input.useHeld = false));

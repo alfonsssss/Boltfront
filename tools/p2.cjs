@@ -33,8 +33,8 @@ const { chromium } = require('playwright');
   const respawnAs = async (kit) => p.evaluate((kit) => { window.__pick('k', kit); const g = window.__game(); g.spawn(g.player); g.player.protectT = 99; g.player.abilCd = 0; for (let i = 0; i < 30; i++) g.update(1 / 60); return g.player.kit; }, kit);
   // assault jetpack
   await respawnAs('assault');
-  const jet = await p.evaluate(() => { const g = window.__game(), u = g.player; const y0 = u.pos.y, x0 = u.pos.x, z0 = u.pos.z; window.__input.abilPressed = true; let top = 0; for (let i = 0; i < 120; i++) { g.update(1 / 60); top = Math.max(top, u.pos.y - y0); } return { kit: u.kit, up: +top.toFixed(1), fwd: +Math.hypot(u.pos.x - x0, u.pos.z - z0).toFixed(1), cd: +u.abilCd.toFixed(1) }; });
-  log('player jetpack', jet, jet.up >= 6 && jet.up <= 11 && jet.fwd > 4 && jet.cd > 5);
+  const jet = await p.evaluate(() => { const g = window.__game(), u = g.player; const y0 = u.pos.y, x0 = u.pos.x, z0 = u.pos.z; window.__input.abilPressed = true; let top = 0; for (let i = 0; i < 120; i++) { g.update(1 / 60); top = Math.max(top, u.pos.y - y0); } return { kit: u.kit, up: +top.toFixed(1), fwd: +Math.hypot(u.pos.x - x0, u.pos.z - z0).toFixed(1), cd: +u.abilCd.toFixed(1), fuel: +u.fuel.toFixed(2) }; });
+  log('player jetpack', jet, jet.up >= 6 && jet.up <= 11 && jet.fwd > 4 && jet.fuel < 0.8); // X boost costs fuel (no cooldown since the hold-Space jetpack)
   // engineer mines + repair
   await respawnAs('engineer');
   const eng = await p.evaluate(() => { const g = window.__game(), u = g.player, I = window.__input; const saved = g.units.filter((q) => !q.isPlayer && q.kit === 'engineer'); for (const q of saved) q.kit = 'assault'; const mines = () => g.kits.mines.filter((m) => m.alive && m.owner === u).length;

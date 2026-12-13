@@ -29,9 +29,10 @@ function loadSave(): Save {
 let save: Save;
 const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 
+const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
-  Platform.loadingStart();
-  await Platform.init();
+  mark('boot'); Platform.loadingStart();
+  await Platform.init(); mark('sdk');
   save = loadSave();
   if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
@@ -62,8 +63,8 @@ async function boot() {
   scene.add(sky);
   const { sun, hemi, fill } = buildLights(scene, quality);
 
-  buildTerrain(scene);
-  buildNav();
+  mark('renderer'); buildTerrain(scene); mark('terrain');
+  buildNav(); mark('nav');
   const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200);
 
   const uiRoot = document.getElementById('ui')!;
@@ -500,13 +501,18 @@ async function boot() {
     if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
     if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }
     post!.composer.render(dt);
+    if (drawn < 3 && ++drawn === 2) { mark('first-frame'); hideBoot(); }
   };
+  let drawn = 0;
+  // the loading screen stays until the first frames (with shadows) are on screen, so the menu never appears frozen
+  const hideBoot = () => { const bootEl = document.getElementById('boot'); if (bootEl) { bootEl.style.opacity = '0'; setTimeout(() => bootEl.remove(), 450); } Platform.loadingStop(); };
+  // compile every shader while the loading screen is still up (parallel compile where the GPU driver supports it),
+  // so the first frames don't freeze; then draw one frame behind the loading screen
+  mark('pre-compile');
+  try { await renderer.compileAsync(scene, camera); } catch {}
+  mark('compiled');
   requestAnimationFrame(loop);
 
-  // remove boot screen
-  const bootEl = document.getElementById('boot');
-  if (bootEl) { bootEl.style.opacity = '0'; setTimeout(() => bootEl.remove(), 450); }
-  Platform.loadingStop();
-  showStart();
+  showStart(); mark('menu');
 }
 boot();

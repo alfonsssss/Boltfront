@@ -11,7 +11,7 @@ import { sfx } from './audio';
 export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy';
 export interface Kit { id: KitId; name: string; abil: string; desc: string; cd: number }
 export const KITS: Kit[] = [
-  { id: 'assault', name: 'ASSAULT', abil: 'JETPACK', desc: 'Jetpack jump: ~8 m up and forward', cd: 8 },
+  { id: 'assault', name: 'ASSAULT', abil: 'JETPACK', desc: 'Hold Space to fly, refuels by itself', cd: 8 },
   { id: 'engineer', name: 'ENGINEER', abil: 'MINE', desc: 'Repairs vehicles (hold F), lays mines', cd: 10 },
   { id: 'recon', name: 'RECON', abil: 'SPOTTER DRONE', desc: 'Drone marks enemies for the team', cd: 20 },
   { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 armor, a bit slower', cd: 15 },
@@ -89,6 +89,8 @@ const droneBody = mergeGeometries([new THREE.BoxGeometry(0.5, 0.14, 0.5), new TH
 const rotorGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.015, 10);
 const rotorMat = new THREE.MeshBasicMaterial({ color: '#aab0b8', transparent: true, opacity: 0.45 });
 
+const BOOST_COST = 0.45, JET_BURN = 1.8, JET_ACC = 12, JET_VMAX = 7, JET_REFILL = 2.6; // tank lasts 1.8 s of flight, refills in 2.6 s on the ground
+
 export class Kits {
   g: Game; drones: Drone[] = []; mines: Mine[] = []; shields = new Map<Unit, THREE.Mesh>();
   thinkT = 0;
@@ -101,7 +103,9 @@ export class Kits {
     if (!this.ready(u)) return false;
     const k = kitById(u.kit), g = this.g, near = u.pos.distanceToSquared(g.camera.position) < 70 * 70;
     if (u.kit === 'assault') {
-      if (!u.onGround && !u.isPlayer) return false;
+      // X / bots: a boost jump up and forward that costs 45 % of the tank (holding Space flies on the rest)
+      if ((!u.onGround && !u.isPlayer) || u.fuel < BOOST_COST) return false;
+      u.fuel -= BOOST_COST; u.jetRest = 0;
       u.vy = 15; u.onGround = false; u.jetT = 0.75; u.jetLand = true;
       const f = Math.hypot(u.vel.x, u.vel.z) > 1 ? tv.set(u.vel.x, 0, u.vel.z).normalize() : tv.set(Math.sin(u.yaw), 0, Math.cos(u.yaw));
       u.vel.x = f.x * 10; u.vel.z = f.z * 10;
@@ -121,7 +125,7 @@ export class Kits {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;
       if (near) sfx.capture(true);
     }
-    u.abilCd = k.cd * (u.cdMul ?? 1); if (u.isPlayer) g.stats.abil++;
+    u.abilCd = u.kit === 'assault' ? 0.6 : k.cd * (u.cdMul ?? 1); if (u.isPlayer) g.stats.abil++;
     return true;
   }
 
@@ -176,14 +180,31 @@ export class Kits {
     u.repairing = 0.2;
   }
 
+  /** player assault: hold Space in the air to fly while there is fuel (a normal jump starts it) */
+  holdJet(u: Unit, dt: number, held: boolean, wx: number, wz: number) {
+    u.jetHold = held ? u.jetHold + dt : 0;
+    const fly = held && u.fuel > 0 && !u.vehicle && (!u.onGround || u.jetHold > 0.18);
+    if (fly) {
+      if (!u.jetOn && u.pos.distanceToSquared(this.g.camera.position) < 40 * 40) sfx.dash();
+      u.jetOn = true; u.onGround = false; u.jetRest = 0; u.jetLand = true;
+      u.vy = Math.min(JET_VMAX, u.vy + (22 + JET_ACC) * dt); // beats gravity (22) and climbs
+      u.fuel = Math.max(0, u.fuel - dt / JET_BURN);
+      // steer in the air while flying
+      u.vel.x += (wx * 9 - u.vel.x) * Math.min(1, 2.5 * dt); u.vel.z += (wz * 9 - u.vel.z) * Math.min(1, 2.5 * dt);
+    } else u.jetOn = false;
+  }
+
   update(dt: number) {
     const g = this.g;
     for (const u of g.units) {
+      if (u.alive && u.kit === 'assault' && !u.jetOn && u.jetT <= 0) { // refuel: quick on the ground, slowly in the air
+        u.jetRest += dt; if (u.jetRest > 0.4) u.fuel = Math.min(1, u.fuel + dt / (u.onGround ? JET_REFILL : JET_REFILL * 3));
+      }
       if (!u.alive) { u.shieldT = 0; continue; }
       u.abilCd = Math.max(0, u.abilCd - dt); u.repairing = Math.max(0, u.repairing - dt);
       // jetpack flame + soft landing
-      if (u.jetT > 0) {
-        u.jetT -= dt; u.vy += 9 * dt; // thrust while the burn lasts (floatier arc)
+      if (u.jetT > 0 || u.jetOn) {
+        if (u.jetT > 0) { u.jetT -= dt; u.vy += 9 * dt; } // thrust while the burn lasts (floatier arc)
         if (u.pos.distanceToSquared(g.camera.position) < 80 * 80) {
           const bx = u.pos.x - Math.sin(u.yaw) * 0.5, bz = u.pos.z - Math.cos(u.yaw) * 0.5;
           g.fx.fire(tv.set(bx, u.pos.y + 0.9, bz), 0.5); if (Math.random() < 0.5) g.fx.smoke(tv.set(bx, u.pos.y + 0.6, bz), 0.4);
