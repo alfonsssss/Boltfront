@@ -19,7 +19,8 @@ export class Tactics {
     if (this.g.mode === 'waves') return;
     for (let team = 0; team < 2; team++) {
       this.t[team] -= dt;
-      const k = this.g.fronts[team].join() + '|' + this.g.defendPt[team];
+      const co = team === 0 ? this.g.command?.order : null;
+      const k = this.g.fronts[team].join() + '|' + this.g.defendPt[team] + '|' + (co ? co.kind + co.pt : '');
       if (this.t[team] <= 0 || k !== this.key[team]) { this.t[team] = 8 + Math.random() * 3; this.key[team] = k; this.plan(team); }
     }
   }
@@ -32,6 +33,21 @@ export class Tactics {
     const f = g.fronts[team], dp = g.defendPt[team];
     const targets = f[1] !== undefined && f[1] !== f[0] ? [f[0], f[0], f[1]] : [f[0]]; // primary gets twice the groups
     const old = this.orders[team]; const out: Order[] = [];
+    // the player's command center overrides the AI commander for team 0
+    const co = team === 0 ? g.command?.order : null;
+    if (co) {
+      const cyc: Tactic[] = co.kind === 'attack' ? ['assault', 'flankL', 'flankR', 'assault', 'overwatch', 'flankR'] : ['defend', 'defend', 'overwatch', 'defend'];
+      G.forEach((grp, gi) => {
+        // HOLD keeps one group pushing the AI's front so the team doesn't stall completely
+        const pt = co.kind === 'hold' && gi === G.length - 1 && G.length >= 3 ? f[0] : co.pt;
+        const tactic: Tactic = pt !== co.pt ? 'assault' : cyc[gi % cyc.length];
+        const o = old[gi];
+        if (o && o.pt === pt && o.tactic === tactic) { out.push(o); return; }
+        const w = this.spot(team, pt, tactic);
+        out.push({ pt, tactic, wx: w ? w[0] : POINTS[pt].x, wz: w ? w[1] : POINTS[pt].z, wp: !!w, v: ++this.v });
+      });
+      this.orders[team] = out; return;
+    }
     // how many groups per job: one defends a threatened own point (conquest), the rest attack
     let defenders = dp >= 0 && G.length >= 3 ? 1 : 0;
     const cycle: Tactic[] = ['assault', 'flankL', 'flankR', 'overwatch', 'assault', 'flankR', 'flankL'];

@@ -394,6 +394,43 @@ async function boot() {
     strikeEl.querySelector('button')!.addEventListener('click', (ev) => { ev.stopPropagation(); closeStrike(null); });
   };
   (window as any).__strikeAt = (x: number, z: number) => closeStrike(x, z);
+  // command center at the HQ: team orders + FPV drone (the battle keeps running while it is open)
+  let cmdEl: HTMLElement | null = null, cmdSel = -1;
+  const closeCmd = () => { cmdEl?.remove(); cmdEl = null; document.body.classList.remove('cmd-open'); input.usePressed = false; if (state === 'play') requestLock(); };
+  const cmdHtml = () => {
+    const C = game.command, o = C.order, waves = game.mode === 'waves', p = game.player;
+    if (cmdSel < 0) cmdSel = o ? o.pt : game.fronts[0][0] ?? 2;
+    const pts = POINTS.map((q, i) => { const s = game.points[i], lk = game.locked(i); return `<button class="pt ${i === cmdSel ? 'sel' : ''} ${lk ? 'lk' : ''} ${o && o.pt === i ? 'ord ' + o.kind : ''}" data-pt="${i}" style="left:${smx(q.x)}%;top:${smz(q.z)}%;background:${s.owner < 0 ? '#e8e2d4' : TEAM_COLORS[s.owner]}">${q.name}${s.contested ? '<em>!</em>' : ''}</button>`; }).join('');
+    const mates = game.units.filter((u) => u.alive && u.team === 0 && !u.isPlayer).map((u) => `<i class="tm" style="left:${smx(u.pos.x)}%;top:${smz(u.pos.z)}%"></i>`).join('');
+    const en = game.units.filter((u) => u.alive && u.team === 1 && (u.markT > game.time || game.streaks.spyT[0] > game.time)).map((u) => `<i class="en" style="left:${smx(u.pos.x)}%;top:${smz(u.pos.z)}%"></i>`).join('');
+    const nm = POINTS[cmdSel]?.name ?? '?', lk = game.locked(cmdSel), mine = game.points[cmdSel]?.owner === 0;
+    const now = waves ? 'Waves: the team defends the fort' : !o ? 'AUTO · squads choose their own targets' : o.kind === 'attack' ? `ATTACK ${POINTS[o.pt].name}` : `HOLD ${POINTS[o.pt].name}`;
+    const cd = C.droneCd;
+    return `<h2>COMMAND CENTER</h2><div class="now">Current order: <b>${now}</b></div>
+      <div class="sm"><img alt="" src="${mapUrl()}">${mates}${en}<i class="me" style="left:${smx(p.pos.x)}%;top:${smz(p.pos.z)}%"></i>${pts}</div>
+      <div class="row">${waves ? '' : `<button class="act atk" ${lk || mine ? 'disabled' : ''}>ATTACK ${nm}</button><button class="act hold">HOLD ${nm}</button><button class="act auto ${o ? '' : 'on'}">AUTO</button>`}</div>
+      <div class="row"><button class="act fpv" ${cd > 0 ? 'disabled' : ''}>${cd > 0 ? `FPV DRONE · ${Math.ceil(cd)} s` : 'LAUNCH FPV DRONE'}</button><button class="act close">CLOSE</button></div>
+      <p>${waves ? '' : `${touch ? 'Tap' : 'Click'} a point, then ATTACK or HOLD. `}Drone: 60 rounds, thermal view, explodes on impact.</p>`;
+  };
+  const showCmd = () => {
+    if (game.autopilot || state !== 'play') return;
+    document.exitPointerLock?.(); cmdEl?.remove(); cmdSel = -1;
+    document.body.classList.add('cmd-open'); cmdEl = document.createElement('div'); cmdEl.className = 'strike cmd'; cmdEl.innerHTML = cmdHtml(); uiRoot.appendChild(cmdEl);
+    cmdEl.addEventListener('click', (ev) => {
+      ev.stopPropagation(); const t = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!t || t.disabled) return;
+      const C = game.command;
+      if (t.dataset.pt) { cmdSel = +t.dataset.pt; sfx.click(); }
+      else if (t.classList.contains('atk')) { C.setOrder({ pt: cmdSel, kind: 'attack' }); closeCmd(); return; }
+      else if (t.classList.contains('hold')) { C.setOrder({ pt: cmdSel, kind: 'hold' }); closeCmd(); return; }
+      else if (t.classList.contains('auto')) { C.setOrder(null); closeCmd(); return; }
+      else if (t.classList.contains('fpv')) { closeCmd(); if (!C.launch()) sfx.deny(); return; }
+      else if (t.classList.contains('close')) { sfx.click(); closeCmd(); return; }
+      cmdEl!.innerHTML = cmdHtml();
+    });
+  };
+  addEventListener('keydown', (e) => { if (cmdEl && (e.code === 'KeyF' || e.code === 'KeyP')) { e.stopImmediatePropagation(); closeCmd(); } }, true);
+  setInterval(() => { if (cmdEl && !cmdEl.querySelector('button:active')) { const b = cmdEl.querySelector('.fpv') as HTMLButtonElement | null; const cd = game.command.droneCd; if (b) { b.disabled = cd > 0; b.textContent = cd > 0 ? `FPV DRONE · ${Math.ceil(cd)} s` : 'LAUNCH FPV DRONE'; } } }, 250);
+  (window as any).__cmd = () => cmdEl;
   // waves shop between waves (the battle keeps running, 20 s)
   let shopEl: HTMLElement | null = null;
   const shopHtml = () => { const W = game.waves!; return `<div class="sh"><h2>SHOP · NEXT WAVE ${W.wave + 1}</h2><span>Scrap <b>${W.scrap}</b> · ${Math.ceil(W.breakT)} s</span></div>
@@ -417,14 +454,15 @@ async function boot() {
     if (e.type === 'waveClear') { showShop(); return; }
     if (e.type === 'shopClose') { if (shopEl) closeShop(false); return; }
     if (e.type === 'pickstrike') { showStrike(); return; }
-    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'command') { showCmd(); return; }
+    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (cmdEl) closeCmd(); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (game.killer && game.killer.alive ? 3100 : 600); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
   };
 
   document.addEventListener('pointerlockchange', () => {
-    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl && !shopEl) showPause();
+    if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl && !shopEl && !cmdEl) showPause();
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }
@@ -493,7 +531,7 @@ async function boot() {
     setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);
     { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog'); }
     setMusicState(game.over ? 0.15 : game.lastStand[0] || game.lastStand[1] ? 1 : Math.min(0.8, 0.15 + game.combat), state === 'start');
-    followSun(sun, game.player.alive ? game.player.pos : camera.position);
+    followSun(sun, game.player.alive && !game.command.drone.on ? game.player.pos : camera.position);
     // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
     sky.position.copy(camera.position);

@@ -14,6 +14,7 @@ import { Waves } from './waves';
 import { Buildings } from './buildings';
 import { Chaos } from './chaos';
 import { Tactics } from './tactics';
+import { Command } from './command';
 import { Helis } from './heli';
 /** FRONTLINE: points are fought over one at a time in this order (team 0's side first) */
 export const FL_CHAIN = [1, 0, 2, 4, 3];
@@ -118,7 +119,7 @@ export class Game {
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
+  playerPrim: Weapon = RIFLE; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; command!: Command; nearCommand = false; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -155,7 +156,7 @@ export class Game {
     if (this.mode === 'waves') opts = { ...opts, teamSize: 8, vehicles: false };
     this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
-    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this);
+    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.command = new Command(this);
     scene.add(this.worldRoot);
     this.buildPoints();
     this.viewGun = new THREE.Group(); this.viewGun.visible = false;
@@ -365,7 +366,7 @@ export class Game {
     for (const v of this.vehicles) this.scene.remove(v.root);
     this.camera.remove(this.viewGun);
     for (const r of this.rockets) this.scene.remove(r.m);
-    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose(); this.streaks.dispose(); this.waves?.dispose(); this.buildings?.dispose(); this.chaos.dispose();
+    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose(); this.streaks.dispose(); this.waves?.dispose(); this.buildings?.dispose(); this.chaos.dispose(); this.command.dispose();
   }
 
   spawnSpots(team: number) {
@@ -1188,7 +1189,8 @@ export class Game {
   updatePlayer(u: Unit, dt: number) {
     if (input.orderPressed) { input.orderPressed = false; this.orderSquad(this.squadOrder === 'follow' ? 'attack' : this.squadOrder === 'attack' ? 'hold' : 'follow'); }
     input.viewPressed = false;
-    if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
+    if (u.vehicle) { this.nearCommand = false; this.updatePlayerVehicle(u, dt); return; }
+    if (this.command.drone.on) { this.nearCommand = false; this.command.pilot(dt); return; }
     // nearest enterable vehicle
     this.nearVehicle = null;
     let nd = 1e9;
@@ -1200,6 +1202,8 @@ export class Game {
     // engineers: hold F next to a damaged own vehicle to weld it, tap F to get in
     this.repairV = this.kits.repairTarget(u);
     const useDown = input.keys.has('KeyF') || input.useHeld;
+    this.nearCommand = !this.nearVehicle && !this.repairV && this.command.near(u);
+    if (input.usePressed && this.nearCommand) { input.usePressed = false; this.events.push({ type: 'command' }); }
     if (input.usePressed) { input.usePressed = false; if (this.repairV) this.useHold = 0; else if (this.nearVehicle) { this.enterNear(u); return; } }
     if (this.useHold >= 0) {
       if (useDown) { this.useHold += dt; if (this.useHold > 0.25 && this.repairV) this.kits.repair(u, this.repairV, dt); }
@@ -1507,7 +1511,7 @@ export class Game {
     }
     this.updatePoints(dt);
     this.updateSupplies(dt);
-    this.kits.update(dt); this.tactics.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
+    this.kits.update(dt); this.tactics.update(dt); this.command.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
     // fronts + group leaders every 2 s
     this.frontT -= dt;
     if (this.frontT <= 0) {
@@ -1537,6 +1541,15 @@ export class Game {
 
   updateCamera(dt: number) {
     const u = this.player;
+    if (this.command.drone.on) { // FPV drone: look through its camera
+      const d = this.command.drone, cam = this.camera.position, cp = Math.cos(this.camPitch);
+      cam.copy(d.pos);
+      this.camera.lookAt(cam.x + Math.sin(this.camYaw) * cp * 10, cam.y + Math.sin(this.camPitch) * 10, cam.z + Math.cos(this.camYaw) * cp * 10);
+      this.camera.rotateZ(Math.max(-0.25, Math.min(0.25, -input.moveX * 0.12)));
+      if (Math.abs(this.camera.fov - 84) > 0.05) { this.camera.fov = 84; this.camera.updateProjectionMatrix(); }
+      this.fx.camPos.copy(cam); this.viewGun.visible = false; u.model.root.visible = true;
+      return;
+    }
     let target: THREE.Vector3;
     if (u.alive && u.vehicle) target = tmpV.copy(u.vehicle.pos).setY(u.vehicle.pos.y + u.vehicle.spec.camUp);
     else if (u.alive) {

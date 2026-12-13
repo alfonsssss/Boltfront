@@ -34,7 +34,7 @@ export const CONTROLS_HTML = `
   <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
   <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
-  <div class="row"><kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
+  <div class="row"><kbd>R</kbd> Reload <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle / Command center</div>
   <div class="row"><kbd>X</kbd> Class ability <kbd>Z</kbd> Streak reward <kbd>T</kbd> Squad order <kbd>H</kbd> Help</div>`;
 
 import { RANKS, rankXp, rankOf, unlocksAt } from './progress';
@@ -128,14 +128,19 @@ export class HUD {
     $('.hp', r).classList.toggle('low', hpPct < 35);
     $('.hp .lbl span', r).textContent = veh ? veh.spec.name : 'ARMOR'; $('.hpn', r).textContent = String(Math.max(0, Math.ceil(veh ? hpPct : p.hp)));
     const up = $('.usep', r);
-    const useTxt = veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
+    const dr = g.command.drone;
+    const useTxt = dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearCommand ? (input.touch ? 'Tap the car button: Command center' : 'F  Command center') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
-    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV));
+    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || g.nearCommand || dr.on));
     if (veh) {
       $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.kind === 'heli' ? 'CHIN GUN' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'heli' ? 'heli' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
       $('.ammo .cnt span', r).textContent = veh.spec.shell ? '' : ` / ${veh.spec.mag}`;
       $('.ammo .rk', r).innerHTML = '';
+    } else if (dr.on) {
+      $('.ammo .wn span', r).textContent = 'FPV DRONE GUN'; this.setIcon('smg');
+      $('.ammo .cnt b', r).textContent = String(dr.ammo); $('.ammo .cnt span', r).textContent = ' / 60';
+      $('.ammo', r).classList.toggle('lowres', dr.ammo < 15); $('.ammo .rk', r).innerHTML = '';
     } else {
     $('.ammo .wn span', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name; this.setIcon(p.weapon === 0 ? p.prim.id : p.gad.id);
     $('.ammo .cnt b', r).textContent = p.weapon === 0 ? (p.reloadT > 0 ? '--' : String(p.mag)) : String(p.rockets);
@@ -210,7 +215,7 @@ export class HUD {
       if (e.type === 'waveClear') this.banner(`WAVE ${e.data} CLEARED`, 'Spend your scrap before the next wave', '#9fe07a');
       if (e.type === 'flmove') this.toast(`FRONTLINE MOVES TO ${e.data.point}`, TEAM_COLORS[e.data.team]);
       if (e.type === 'supply') this.toast('SUPPLIES  +ARMOR  +AMMO', '#9fe07a', true);
-      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike' || e.type === 'waveClear' || e.type === 'shopClose') this.onEvent?.(e);
+      if (e.type === 'died' || e.type === 'over' || e.type === 'laststand' || e.type === 'final' || e.type === 'pickstrike' || e.type === 'command' || e.type === 'waveClear' || e.type === 'shopClose') this.onEvent?.(e);
     }
     // killcam card: who got you and how much armor they have left
     const kc = $('.killcam', r), kl = g.killer;
@@ -226,7 +231,7 @@ export class HUD {
     const dsh = $<HTMLElement>('.dash', r); dsh.style.display = p.alive && !p.vehicle && !input.touch ? '' : 'none';
     $<HTMLElement>('.dash i', r).style.width = (1 - g.dashCd / 4) * 100 + '%'; dsh.classList.toggle('ready', g.dashCd <= 0);
     // class ability meter
-    { const ab = $<HTMLElement>('.abil', r), k = kitById(p.kit); ab.style.display = p.alive && !p.vehicle ? '' : 'none';
+    { const ab = $<HTMLElement>('.abil', r), k = kitById(p.kit); ab.style.display = p.alive && !p.vehicle && !dr.on ? '' : 'none';
       const jet = p.kit === 'assault';
       const lbl = jet ? (p.jetOn ? 'JETPACK' : p.fuel < 0.999 ? 'JETPACK REFUELING' : input.touch ? 'JETPACK: HOLD JUMP' : 'JETPACK: HOLD SPACE') : p.shieldT > 0 ? `SHIELD ${Math.ceil(p.shieldT)}s` : g.repairV ? (input.touch ? 'HOLD CAR BUTTON: REPAIR' : 'HOLD F: REPAIR') : p.abilCd > 0 ? `${k.abil} ${Math.ceil(p.abilCd)}s` : k.abil;
       const an = $('.an', ab); if (an.textContent !== lbl) an.textContent = lbl;
