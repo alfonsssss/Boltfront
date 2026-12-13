@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { height, normalAt, POINTS, BASES, MAP } from './terrain';
+import { height, normalAt, POINTS, BASES, MAP, addFoliage } from './terrain';
 import { shared } from './gfx';
 
 // Pure decoration: none of this blocks movement, shots or line of sight.
@@ -165,6 +165,13 @@ export function buildDecor(scene: THREE.Scene, bushSpots: { x: number; z: number
     }
   }
   [pineGeo(), broadGeo(), deadGeo(), cypressGeo()].forEach((g, k) => scatter(scene, g, treeMat, tv[k], { shadow: true }));
+  // trees stop bullets and block sight the same way they look: trunk + crown volume (local sizes x scale)
+  const VOL: [number, number, number, number, number, number][] = [ // trunk r, trunk top, crown r, crown bottom, crown top (0 = no crown)
+    [0.25, 1.4, 1.25, 0.8, 4.6, 0], [0.28, 2.5, 1.9, 2.55, 3.8, 0], [0.24, 2.6, 0, 0, 0, 0], [0.2, 0.8, 0.68, 0.5, 5.3, 0]];
+  tv.forEach((list, k) => { const [tr, tt, cr, cb, ct] = VOL[k]; for (const p of list) { const h = height(p.x, p.z) - 0.05;
+    addFoliage({ x: p.x, z: p.z, r: tr * p.s, bot: -1e9, top: h + tt * p.s });
+    if (cr) addFoliage({ x: p.x, z: p.z, r: cr * p.s, bot: h + cb * p.s, top: h + ct * p.s }); } });
+  for (const p of palms) addFoliage({ x: p.x, z: p.z, r: 0.2 * p.s, bot: -1e9, top: height(p.x, p.z) + 5 * p.s });
   scatter(scene, palmGeo(), treeMat, palms, { shadow: true });
 
   // dense grass clumps: rings around the capture points, meadows and a general sprinkle on gentle grassland

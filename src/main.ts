@@ -4,7 +4,7 @@ import '@fontsource/chakra-petch/latin-600.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles } from './terrain';
+import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
 import { Game, PRIMARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav } from './nav';
@@ -178,7 +178,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles;
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame();
 

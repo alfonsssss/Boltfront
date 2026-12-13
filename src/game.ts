@@ -696,7 +696,11 @@ export class Game {
     if (dist > w.botRange * 1.4) chance *= 0.3;
     if (t.isPlayer && !this.autopilot) chance *= DIFF[this.opts.difficulty].chance; // the player is the hero: bots are a bit worse at hitting them
     chance = Math.max(0.04, chance);
-    const hit = Math.random() < chance;
+    let hit = Math.random() < chance;
+    if (hit) { // the bullet still has to get there: rocks, walls, trees and terrain in between stop it
+      const dir = tmpV2.copy(tp).sub(from); const len = dir.length(); dir.normalize();
+      if (rayHitWorld(from, dir, len) < len - 0.6) hit = false;
+    }
     let end: THREE.Vector3;
     if (hit) end = tp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.5));
     else {

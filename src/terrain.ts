@@ -97,6 +97,43 @@ export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
 
 export const obstacles: Obstacle[] = [];
 
+// ---------- foliage: trees block bullets and sight (trunk + crown volume), in a grid so long rays stay cheap ----------
+export interface Foliage { x: number; z: number; r: number; bot: number; top: number }
+const FG = 16, FN = Math.ceil((MAP * 2 + 40) / FG), fgrid: Foliage[][] = Array.from({ length: FN * FN }, () => []);
+const fcell = (v: number) => Math.max(0, Math.min(FN - 1, Math.floor((v + MAP + 20) / FG)));
+export const foliage: Foliage[] = [];
+export function addFoliage(f: Foliage) {
+  foliage.push(f);
+  for (let i = fcell(f.x - f.r); i <= fcell(f.x + f.r); i++) for (let j = fcell(f.z - f.r); j <= fcell(f.z + f.r); j++) fgrid[j * FN + i].push(f);
+}
+let fstamp = 0; const fseen = new WeakMap<Foliage, number>();
+/** first foliage hit along segment a + d*t (t in 0..len along unit xz-direction param), returns t (0..1) or -1 */
+function foliageHit(ax: number, ay: number, az: number, dx: number, dy: number, dz: number, tMax: number): number {
+  if (!foliage.length) return -1;
+  fstamp++;
+  const a = dx * dx + dz * dz; if (a < 1e-9) return -1;
+  const len = Math.sqrt(a) * tMax, n = Math.max(1, Math.ceil(len / (FG * 0.5)));
+  let best = -1;
+  for (let k = 0; k <= n; k++) {
+    const t = (k / n) * tMax, ci = fcell(ax + dx * t), cj = fcell(az + dz * t);
+    for (const f of fgrid[cj * FN + ci]) {
+      if (fseen.get(f) === fstamp) continue; fseen.set(f, fstamp);
+      const fx = ax - f.x, fz = az - f.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - f.r * f.r;
+      const disc = b * b - 4 * a * c; if (disc < 0) continue;
+      const sq = Math.sqrt(disc), t0 = (-b - sq) / (2 * a), t1 = (-b + sq) / (2 * a);
+      if (t1 < 0.02 || t0 > tMax) continue;
+      const e0 = Math.max(t0, 0.02), e1 = Math.min(t1, tMax);
+      const y0 = ay + dy * e0, y1 = ay + dy * e1;
+      if (Math.max(y0, y1) < f.bot || Math.min(y0, y1) > f.top) continue;
+      // first point inside the vertical band
+      let th = e0; if (y0 < f.bot) th = e0 + (f.bot - y0) / (dy || 1e-9); else if (y0 > f.top) th = e0 + (f.top - y0) / (dy || -1e-9);
+      if (best < 0 || th < best) best = th;
+    }
+    if (best >= 0 && best <= t + 1e-6) break;
+  }
+  return best;
+}
+
 /** Line of sight between two points (terrain + obstacles). */
 export function lineOfSight(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
@@ -116,6 +153,7 @@ export function lineOfSight(ax: number, ay: number, az: number, bx: number, by: 
     const t = (-b - Math.sqrt(disc)) / (2 * a);
     if (t > 0.02 && t < 0.98 && ay + dy * t < o.top) return false;
   }
+  const fh = foliageHit(ax, ay, az, dx, dy, dz, 1); if (fh >= 0 && fh < 0.98) return false;
   return true;
 }
 
@@ -141,6 +179,7 @@ export function rayHitWorld(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     const t = (-b - Math.sqrt(disc)) / (2 * a);
     if (t > 0 && t < best && o.y + d.y * t < ob.top) best = t;
   }
+  const fh = foliageHit(o.x, o.y, o.z, d.x, d.y, d.z, best); if (fh >= 0 && fh < best) best = fh;
   return best;
 }
 
@@ -336,7 +375,7 @@ function buildProps(scene: THREE.Scene) {
     m.position.set(x, h + sc * 0.25, z);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    obstacles.push({ x, z, r: sc * 0.85, top: h + sc * sy * 0.9 });
+    obstacles.push({ x, z, r: sc * 0.92, top: h + sc * 0.25 + sc * sy * 0.92 }); // matches the visible rock (shots and sight stop at the same place)
   };
   for (let i = 0; i < 70; i++) {
     const x = (r() * 2 - 1) * MAP * 0.92, z = (r() * 2 - 1) * MAP * 0.92;
