@@ -28,8 +28,7 @@ export class Fpv {
     d.on = true; d.ammo = DRONE_AMMO; d.t = DRONE_TIME; d.speed = 16; d.fireT = 0; d.hits = 0; d.yaw0 = g.camYaw; d.pitch0 = g.camPitch;
     d.pos.set(u.pos.x + Math.sin(g.camYaw) * 0.8, u.pos.y + 2.6, u.pos.z + Math.cos(g.camYaw) * 0.8);
     g.camPitch = Math.max(0.05, g.camPitch);
-    if (!d.mesh) d.mesh = buildFpv();
-    g.scene.add(d.mesh); d.mesh.position.copy(d.pos);
+    // the camera sits inside the drone: its own body would cover the view, so it is not drawn while you fly it
     document.body.classList.add('thermal');
     g.events.push({ type: 'order', data: 'FPV DRONE ONLINE' }); sfx.dash();
     return true;
@@ -37,7 +36,6 @@ export class Fpv {
   endDrone(boom: boolean) {
     const g = this.g, d = this.drone; if (!d.on) return;
     d.on = false;
-    if (d.mesh) g.scene.remove(d.mesh);
     document.body.classList.remove('thermal');
     if (boom) g.explode(tv.copy(d.pos), g.player, FPV_BOOM);
     g.camYaw = d.yaw0; g.camPitch = d.pitch0; // back behind your own eyes
@@ -62,7 +60,6 @@ export class Fpv {
     if (!boom) for (const v of g.vehicles) if (v.alive && v.team !== 0 && Math.hypot(v.pos.x - d.pos.x, v.pos.z - d.pos.z) < v.spec.half[2] + 0.6 && d.pos.y < v.pos.y + v.spec.half[1] * 2 + 1) { boom = true; break; }
     if (boom || (input.usePressed && (input.usePressed = false, true))) { this.endDrone(true); return; }
     d.t -= dt; if (d.t <= 0) { this.endDrone(true); return; }
-    if (d.mesh) { d.mesh.position.copy(d.pos); d.mesh.rotation.set(0, g.camYaw, 0); for (const r of d.mesh.userData.rot) r.rotation.y += dt * 60; }
     // 60-round gun under the nose
     d.fireT -= dt;
     if (input.fire && d.fireT <= 0) {

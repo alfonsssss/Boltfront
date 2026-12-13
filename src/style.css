@@ -460,3 +460,6 @@ body.thermal .hp,body.thermal .ks,body.thermal .wpn{opacity:.35}
 .ws .opts b{display:block;font-size:.95em}
 .ws .opts span{display:block;font-size:.75em;opacity:.65;font-weight:600;margin-top:.1em}
 .ws .wsr{align-self:flex-start;text-align:center;font-weight:700;letter-spacing:.06em;margin-top:.2em}
+.usep.warn{color:#fff;background:rgba(200,40,30,.85);font-weight:700;letter-spacing:.04em;font-size:1.05em;animation:warnp .8s ease-in-out infinite alternate}
+@keyframes warnp{from{opacity:.75}to{opacity:1}}
+body.thermal .ammo.lowres .cnt b{color:#ff5a3a}

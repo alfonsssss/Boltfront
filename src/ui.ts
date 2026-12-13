@@ -130,8 +130,9 @@ export class HUD {
     $('.hp .lbl span', r).textContent = veh ? veh.spec.name : 'ARMOR'; $('.hpn', r).textContent = String(Math.max(0, Math.ceil(veh ? hpPct : p.hp)));
     const up = $('.usep', r);
     const dr = g.fpv.drone;
-    const useTxt = dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
-    up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive);
+    const dEmpty = dr.on && dr.ammo <= 0;
+    const useTxt = dEmpty ? `OUT OF AMMO · ${input.touch ? 'tap the car button to detonate' : 'press F to detonate'} or fly into a target · ${Math.ceil(dr.t)} s` : dr.on ? `FPV DRONE · ${Math.ceil(dr.t)} s battery · ${input.touch ? 'tap the car button to detonate' : 'F detonate · W fast · S slow'}` : veh ? (input.touch ? '' : 'F  Exit vehicle') : g.nearVehicle ? (input.touch ? `Tap the car button to drive ${g.nearVehicle.spec.name}` : `F  Drive ${g.nearVehicle.spec.name}`) : '';
+    up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive); up.classList.toggle('warn', dEmpty);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on));
     if (veh) {
       $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.kind === 'heli' ? 'CHIN GUN' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'heli' ? 'heli' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
@@ -140,7 +141,7 @@ export class HUD {
       $('.ammo .rk', r).innerHTML = '';
     } else if (dr.on) {
       $('.ammo .wn span', r).textContent = 'FPV DRONE GUN'; this.setIcon('smg');
-      $('.ammo .cnt b', r).textContent = String(dr.ammo); $('.ammo .cnt span', r).textContent = ' / 60';
+      $('.ammo .cnt b', r).textContent = dr.ammo > 0 ? String(dr.ammo) : 'EMPTY'; $('.ammo .cnt span', r).textContent = dr.ammo > 0 ? ' / 60' : '';
       $('.ammo', r).classList.toggle('lowres', dr.ammo < 15); $('.ammo .rk', r).innerHTML = '';
     } else {
     $('.ammo .wn span', r).textContent = p.weapon === 0 ? p.prim.name : p.gad.name; this.setIcon(p.weapon === 0 ? (ICON[p.prim.id] ? p.prim.id : kindOf(p.prim)) : p.gad.id);
