@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, Obstacle } from './terrain';
 import { animateGun } from './guns';
+import { rimMaterial } from './style3d';
 import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
@@ -152,7 +153,7 @@ export class Game {
   rocketMat = new THREE.MeshBasicMaterial({ color: '#fff0c0' });
   pointVis: PointVis[] = []; worldRoot = new THREE.Group(); rocketPool: THREE.Mesh[] = [];
   rocketFlameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb84a').multiplyScalar(4) }); rocketFlameGeo = new THREE.ConeGeometry(0.1, 0.5, 6).rotateX(Math.PI).translate(0, -0.5, 0);
-  wreckMat = new THREE.MeshLambertMaterial({ color: '#2a2422', flatShading: true });
+  wreckMat = rimMaterial(0.2, { vertexColors: false, color: '#4a4452', key: 'wreck' });
   shakeOff = new THREE.Vector3(); teamCol = TEAM_COLORS.map((c) => new THREE.Color(c));
   stats = { kills: 0, deaths: 0, caps: 0, shots: 0, hits: 0, xp: 0, heads: 0, assists: 0, best: 0, vkills: 0, streaks: 0, abil: 0, killsBy: {} as Record<string, number> };
   // movement extras (player): slide, mantle, thruster dash
@@ -307,7 +308,7 @@ export class Game {
     const tParts: THREE.Mesh[] = []; v.turret.traverse((o) => { if ((o as THREE.Mesh).isMesh) tParts.push(o as THREE.Mesh); });
     this.fx.breakApart(tParts, tmpV.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed), tmpV2.set(0, 8, 0));
     v.turret.visible = false; v.driverFig.visible = false; v.burnT = 9;
-    v.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = this.wreckMat; });
+    v.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== 'outline') m.material = this.wreckMat; });
     const d = v.driver as Unit | null;
     if (d) { this.exitVehicle(d); this.kill(d, attacker, true, undefined, true); }
     if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; }
@@ -321,7 +322,7 @@ export class Game {
     const tParts: THREE.Mesh[] = []; for (const r of v.rotors ?? []) r.traverse((o) => { if ((o as THREE.Mesh).isMesh) tParts.push(o as THREE.Mesh); });
     this.fx.breakApart(tParts, tmpV.set(0, 0, 0), tmpV2.set(0, 9, 0)); for (const r of v.rotors ?? []) r.visible = false;
     v.turret.visible = false; v.driverFig.visible = false; v.burnT = 9;
-    v.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = this.wreckMat; });
+    v.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== 'outline') m.material = this.wreckMat; });
   }
   /** Closest hit among units (not inside vehicles) and vehicles. */
   rayTargets(o: THREE.Vector3, d: THREE.Vector3, max: number, ignoreTeam: number) {
@@ -360,7 +361,7 @@ export class Game {
   buildPoints() {
     this.pointVis = buildPointVisuals(this.worldRoot);
     // supply crate at every point: refills gadgets, tops up armor and the magazine for the team that owns it
-    const wood = new THREE.MeshStandardMaterial({ color: '#5d6a58', roughness: 0.7, metalness: 0.3, flatShading: true }), trim = new THREE.MeshStandardMaterial({ color: '#2f3336', roughness: 0.5, metalness: 0.6 });
+    const wood = rimMaterial(0.35, { vertexColors: false, color: '#5f9a5a', key: 'crate' }), trim = rimMaterial(0.35, { vertexColors: false, color: '#f2b632', key: 'cratetrim' });
     POINTS.forEach((pt, i) => {
       const L = Math.hypot(pt.x, pt.z); const ox = L > 1 ? pt.z / L : 1, oz = L > 1 ? -pt.x / L : 0;
       const x = pt.x + ox * pt.r * 0.55, z = pt.z + oz * pt.r * 0.55;

@@ -55,3 +55,13 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Spårljus: kortare (max 3.2 m), mjuka rundade ändar, lagfärg något mindre neon.
 - Alla partiklar är mjuka (smoothstep-skivor, fanns redan).
 - Bilder: shots/style-before/fx och shots/style-after/fx (tools/fxshots.cjs), ingen vitklippning (0 % vita pixlar).
+
+## Fas 6 – fordon, heli, mech (klar)
+- vehicles.ts: alla delar rim-material (toon-ramp + kantljus), rundade hörn (RoundedBox 2 segment, radie ≥ 30 % av minsta mått), outline på alla delar ≥ 0.7 m.
+- Färger: kroppen i lagfärg (teal / orange), krämfärgade paneler, guld/gula detaljer, marinblå mörka delar.
+- Buggy: stora mjuka däck (torus) med krämnav och guldbult som visar snurret. Stridsvagn: krämfärgade bandhjul, guld-drivhjul, tjockare pipa med guldmynningsbroms, mjuka band (toon-ramp).
+- Förare/pilot: en sittande soldat (samma soldatmodell, lagfärg) i stället för robotfiguren – syns i buggyn, i tankens lucka, i helikopterns glasbubbla och i mechens cockpit.
+- Helikopter: glasbubbla över cockpit, nosen sänkt så piloten syns. Mech: rundad stridsdräkt med glaskupol + guldring framtill och soldaten synlig inuti.
+- Vrak: mjukt mörklila rim-material i stället för svart; outlines byts inte ut (namnet 'outline' hoppas över).
+- Drönare (streaks/fpv), jetplan, Waves-fortet och förrådslådor använder rim-material.
+- Bilder: shots/style-before/vehicles, shots/style-after/vehicles (+ heli-front.png, mech-front.png från tools/cockpits.cjs).

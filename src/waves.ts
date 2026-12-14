@@ -2,6 +2,7 @@
 // Wave n = 6 + 3n robots. Fast scrap robots from wave 3, shield robots from 6, vehicles from 8, a boss mech every 5th wave.
 // 20 s shop between waves (scrap from kills): damage, magazine, armor, ability cooldown, extra bots, core repair, turrets.
 import * as THREE from 'three';
+import { rimMaterial } from './style3d';
 import type { Game, Unit, Weapon } from './game';
 import type { Vehicle } from './vehicles';
 import { height, lineOfSight, obstacles, POINTS, WATER, MAP } from './terrain';
@@ -43,9 +44,9 @@ export class Waves {
   /** walls with gaps + 4 towers around C, and the core in the middle (walls are added as obstacles so robots and bullets respect them) */
   private added: any[] = [];
   private buildFort() {
-    const stone = new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.85, flatShading: true });
-    const dark = new THREE.MeshStandardMaterial({ color: '#4d5156', roughness: 0.6, metalness: 0.4, flatShading: true });
-    const team = new THREE.MeshStandardMaterial({ color: TEAM_COLORS[0], roughness: 0.5, flatShading: true });
+    const stone = rimMaterial(0.3, { vertexColors: false, color: '#e0cca8', key: 'wstone' });
+    const dark = rimMaterial(0.3, { vertexColors: false, color: '#4a5270', key: 'wdark' });
+    const team = rimMaterial(0.4, { vertexColors: false, color: TEAM_COLORS[0], key: 'wteam' });
     const R = 17, gy = height(C.x, C.z);
     // ring wall in 8 segments, 4 of them with a gate gap in the middle
     for (let i = 0; i < 16; i++) {
@@ -102,7 +103,7 @@ export class Waves {
   private addTurret() {
     const k = this.turrets.length, a = (k / 4) * Math.PI * 2 + Math.PI / 4, R = 17.5;
     const x = C.x + Math.cos(a) * R, z = C.z + Math.sin(a) * R, y = height(x, z) + 6.25;
-    const dark = new THREE.MeshStandardMaterial({ color: '#3d434a', metalness: 0.6, roughness: 0.4, flatShading: true });
+    const dark = rimMaterial(0.3, { vertexColors: false, color: '#3a4258', key: 'wdark2' });
     const g = new THREE.Group(); g.position.set(x, y, z);
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 0.6, 8), dark); b.position.y = 0.3; g.add(b);
     const head = new THREE.Group(); head.position.y = 0.9; g.add(head);
