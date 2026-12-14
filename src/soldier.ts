@@ -191,20 +191,20 @@ function soldierParts(L: Look): BP[] {
 // ---------- material ----------
 /** FPV thermal camera on: enemy soldiers (uFlash = 1) are drawn hot (magenta HDR sentinel, see gfx.ts) through fog and darkness */
 export { thermalU } from './style3d';
-import { thermalU } from './style3d';
+import { thermalU, nightVisionU } from './style3d';
 export interface RobotUniforms { uFlash: { value: number }; uRim: { value: THREE.Color }; uFade: { value: number }; uPat: { value: number }; uPatCol: { value: THREE.Color }; uBase: { value: THREE.Color }; uSkin: { value: THREE.Color }; uDirt: { value: number } }
 
 function soldierMat(u: RobotUniforms) {
   return rimMaterial(0.42, {
     key: 'soldier',
     extra: (s) => {
-      Object.assign(s.uniforms, { uTherm: thermalU, uFlash: u.uFlash, uRim: u.uRim, uFade: u.uFade, uPat: u.uPat, uPatCol: u.uPatCol, uSkin: u.uSkin, uDirt: u.uDirt });
+      Object.assign(s.uniforms, { uTherm: thermalU, uNV: nightVisionU, uFlash: u.uFlash, uRim: u.uRim, uFade: u.uFade, uPat: u.uPat, uPatCol: u.uPatCol, uSkin: u.uSkin, uDirt: u.uDirt });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float mk; varying float vMk; varying vec3 vOP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = mk; vOP = position;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
-          uniform float uFlash, uTherm, uFade, uPat, uDirt; uniform vec3 uRim, uPatCol, uSkin; varying float vMk; varying vec3 vOP;
+          uniform float uFlash, uTherm, uNV, uFade, uPat, uDirt; uniform vec3 uRim, uPatCol, uSkin; varying float vMk; varying vec3 vOP;
           float rh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
           float vn3(vec3 q){ vec3 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(mix(rh(i), rh(i + vec3(1,0,0)), f.x), mix(rh(i + vec3(0,1,0)), rh(i + vec3(1,1,0)), f.x), f.y), mix(mix(rh(i + vec3(0,0,1)), rh(i + vec3(1,0,1)), f.x), mix(rh(i + vec3(0,1,1)), rh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
@@ -233,7 +233,7 @@ function soldierMat(u: RobotUniforms) {
           float tr = pow(clamp(1.0 - abs(dot(Nn, Vv)), 0.0, 1.0), 3.0);
           outgoingLight += uRim * tr * 0.18 + vec3(uFlash * 0.9);
           #include <opaque_fragment>`)
-        .replace('#include <fog_fragment>', '#include <fog_fragment>\n          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(2.0 + 2.5 * clamp(0.25 + 0.75 * abs(dot(normalize(normal), normalize(vViewPosition))) + step(0.5, vMk) * step(vMk, 1.5) * 0.3, 0.0, 1.0)) * vec3(1.0, 0.0, 1.0), uTherm * step(0.95, uFlash)); // thermal: heat as magenta 2..4.5, hottest facing the camera + skin');
+        .replace('#include <fog_fragment>', '#include <fog_fragment>\n          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(2.0 + 2.5 * clamp(0.25 + 0.75 * abs(dot(normalize(normal), normalize(vViewPosition))) + step(0.5, vMk) * step(vMk, 1.5) * 0.3, 0.0, 1.0)) * vec3(1.0, 0.0, 1.0), max(uTherm, uNV) * step(0.95, uFlash)); // night vision uses the same marker (drawn green there) // thermal: heat as magenta 2..4.5, hottest facing the camera + skin');
     },
   });
 }

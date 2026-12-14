@@ -147,6 +147,14 @@ const GradeShader = {
         // night-vision goggles: amplified light as green phosphor, bright sources bloom out, two-tube mask, scan noise
         float a = dot(aces(raw * 3.2), vec3(0.2126, 0.7152, 0.0722));
         a = pow(a, 1.05) * 1.1 + 0.02;
+        // enemy soldiers (same magenta marker as the thermal camera): a brighter green shape with a soft dark edge, subtler than thermal
+        float nm = min(raw.r, raw.b) - raw.g, nHot = step(1.5, nm);
+        a = mix(a, max(a, 0.62 + 0.25 * clamp((nm - 2.0) / 2.5, 0.0, 1.0)), nHot);
+        if (nHot < 0.5) {
+          vec2 o = uPx * 1.5;
+          float n = max(max(hotAt(vUv + vec2(o.x, 0.0)), hotAt(vUv - vec2(o.x, 0.0))), max(hotAt(vUv + vec2(0.0, o.y)), hotAt(vUv - vec2(0.0, o.y))));
+          a *= 1.0 - 0.5 * n;
+        }
         vec3 g = vec3(0.32, 1.0, 0.42) * a + vec3(0.6, 1.0, 0.7) * smoothstep(0.85, 1.0, a) * 0.5;
         vec2 q = (vUv - 0.5) * vec2(1.6, 1.0);
         float tube = min(length(q - vec2(-0.2, 0.0)), length(q + vec2(-0.2, 0.0)));

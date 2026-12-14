@@ -539,6 +539,7 @@ async function boot() {
     if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }
     // night vision: only while playing on foot or in a vehicle; the FPV thermal camera takes over while flying a drone
     style3d.nightVisionU.value = nvOn && state === 'play' && game.player.alive && !game.over && style3d.thermalU.value < 0.5 ? 1 : 0;
+    if (style3d.nightVisionU.value > 0.5) for (const u of game.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1; // goggles pick out enemy soldiers (green silhouette, see gfx.ts)
     post!.composer.render(dt);
     if (drawn < 3 && ++drawn === 2) { mark('first-frame'); hideBoot(); }
   };
