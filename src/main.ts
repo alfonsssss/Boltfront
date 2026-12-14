@@ -19,6 +19,7 @@ import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic, setVolumes } from './audio';
 import { TEAM_COLORS, setPlayerSkin } from './robot';
 import { applyAtt, allowed } from './attach';
+import { loadGunModels } from './guns';
 import { STREAKS, streakById } from './streaks';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
@@ -32,7 +33,7 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
   mark('boot'); Platform.loadingStart();
-  await Platform.init(); mark('sdk');
+  await Promise.all([Platform.init(), loadGunModels()]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
   if (new URLSearchParams(location.search).has('fresh')) { Platform.setItem(SAVE_KEY, ''); try { localStorage.removeItem(SAVE_KEY); } catch {} const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.toString()); }
   save = loadSave();
