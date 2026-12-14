@@ -30,15 +30,24 @@ export function initAudio() {
     const conv = ctx.createConvolver(); conv.buffer = ir;
     verbIn = ctx.createGain(); verbIn.gain.value = 0.55; const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 3200;
     verbIn.connect(vlp); vlp.connect(conv); conv.connect(sfxBus);
-    startAmbience(); startMusic();
+    startAmbience(); startMusic(); applyGains(0.01);
     // test aid: RMS level of the mix
     const an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); const buf = new Float32Array(2048);
     (window as any).__voices = () => live.length; (window as any).__audioState = () => ctx?.state;
     (window as any).__audioLevel = () => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length); };
   } catch { ctx = null; }
 }
-export function setMuted(m: boolean) { muted = m; if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.55, ctx.currentTime, 0.05); }
-export function setMusic(on: boolean) { musicOn = on; if (musicBus && ctx) musicBus.gain.setTargetAtTime(on ? 0.3 : 0, ctx.currentTime, 0.3); }
+const vols = { master: 1, fx: 1, music: 1 };
+const applyGains = (t = 0.05) => {
+  if (!ctx || !master) return;
+  master.gain.setTargetAtTime(muted ? 0 : 0.55 * vols.master, ctx.currentTime, t);
+  sfxBus!.gain.setTargetAtTime(vols.fx, ctx.currentTime, t); ambBus!.gain.setTargetAtTime(0.5 * vols.fx, ctx.currentTime, t);
+  musicBus!.gain.setTargetAtTime(musicOn ? 0.3 * vols.music : 0, ctx.currentTime, 0.3);
+};
+export function setMuted(m: boolean) { muted = m; applyGains(); }
+export function setMusic(on: boolean) { musicOn = on; applyGains(); }
+/** master / effects / music volume sliders (0..1) */
+export function setVolumes(v: { master: number; fx: number; music: number }) { Object.assign(vols, v); applyGains(); }
 /** camera position + yaw, set every frame */
 export function setListener(x: number, y: number, z: number, yaw: number) { listener.x = x; listener.y = y; listener.z = z; listener.yaw = yaw; }
 

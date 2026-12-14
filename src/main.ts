@@ -14,25 +14,18 @@ import { buildNav, walkableTo } from './nav';
 import { MAPS, CUR, pickMap, mapFromUrl } from './maps';
 import { Tutorial } from './tutorial';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
-import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
+import { HUD, RANKS, rankOf, rankXp } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
-import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
-import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
-import { KITS } from './kits';
-import { applyAtt, allowed, current, SLOTS, type Slot } from './attach';
-import type { Att } from './guns';
+import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic, setVolumes } from './audio';
+import { TEAM_COLORS, setPlayerSkin } from './robot';
+import { applyAtt, allowed } from './attach';
 import { STREAKS, streakById } from './streaks';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
-import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
+import { isUnlocked, unlocksAt } from './progress';
+import { loadSave, SAVE_KEY, type Save } from './save';
+import { createMenu, nextHtml, type MenuCtx } from './menu';
 
-interface Save { tut?: boolean; map?: string; weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
-const SAVE_KEY = 'boltfront_v1';
-function loadSave(): Save {
-  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'ak47', gad: 'rocket', kit: 'pilot', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
-  try { const s = Platform.getItem(SAVE_KEY); if (s) return { ...d, ...JSON.parse(s) }; } catch {}
-  return d;
-}
 let save: Save;
 const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 
@@ -92,78 +85,7 @@ async function boot() {
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
     game.playerKit = save.kit as any;
   };
-  const SETS: { key: keyof BattleOpts; label: string; vals: { v: any; t: string }[] }[] = [
-    { key: 'teamSize', label: 'Soldiers per team', vals: [{ v: 8, t: '8' }, { v: 16, t: '16' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
-    { key: 'difficulty', label: 'Difficulty', vals: [{ v: 0, t: 'Easy' }, { v: 1, t: 'Normal' }, { v: 2, t: 'Hard' }] },
-    { key: 'tickets', label: 'Tickets', vals: [{ v: 150, t: '150' }, { v: 230, t: '230' }, { v: 350, t: '350' }] },
-    { key: 'long', label: 'Match length', vals: [{ v: false, t: 'Short' }, { v: true, t: 'Long' }] },
-    { key: 'vehicles', label: 'Vehicles', vals: [{ v: true, t: 'On' }, { v: false, t: 'Off' }] },
-  ];
-  const gfxHtml = () => `<div class="seg dn"><span>Damage numbers</span><div>${['On', 'Off'].map((t, i) => `<button data-dn="${i}" class="${(save.dn !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg mu"><span>Music</span><div>${['On', 'Off'].map((t, i) => `<button data-mu="${i}" class="${(save.music !== false) === !i ? 'sel' : ''}">${t}</button>`).join('')}</div></div><div class="seg rm"><span>Reduce motion</span><div>${['Off', 'On'].map((t, i) => `<button data-rm="${i}" class="${!!save.rm === !!i ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
   const applyMotion = () => { if (game) game.fx.reduceMotion = !!save.rm; hud.reduceMotion = !!save.rm; document.body.classList.toggle('rm', !!save.rm); };
-  const bindRm = () => overlay.querySelectorAll<HTMLElement>('.rm button').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); sfx.click(); save.rm = b.dataset.rm === '1'; persist(); applyMotion();
-    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-  }));
-  const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.mu button').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); sfx.click(); save.music = b.dataset.mu === '0'; persist(); setMusic(save.music);
-    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-  })); overlay.querySelectorAll<HTMLElement>('.dn button').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); sfx.click(); save.dn = b.dataset.dn === '0'; persist(); if (game) game.dmgNumbers = save.dn;
-    b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-  })); };
-  const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}<div class="seg wx"><span>Weather</span><div>${WEATHER.map(([v, t]) => `<button data-wx="${v}" class="${(save.weather ?? 'random') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
-  const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm'], ['night', 'Night']];
-  const bindSettings = () => {
-    overlay.querySelectorAll<HTMLElement>('.maps button').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click(); if (b.dataset.mapid === CUR.id) return;
-      // the world (terrain, nav, props) is built once at boot: a new map loads fresh
-      save.map = b.dataset.mapid; persist();
-      b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b)); b.innerHTML = '<b>LOADING...</b>';
-      const u = new URL(location.href); u.searchParams.delete('mapid'); setTimeout(() => location.replace(u.toString()), 60);
-    }));
-    overlay.querySelectorAll<HTMLElement>('.wx button').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click(); save.weather = b.dataset.wx; persist();
-      b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-      if (save.weather !== 'random') applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
-    }));
-    overlay.querySelectorAll<HTMLElement>('.seg button[data-k]').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click();
-      const k = b.dataset.k as keyof BattleOpts; const raw = b.dataset.v!;
-      (save.opts as any)[k] = raw === 'true' ? true : raw === 'false' ? false : +raw;
-      persist();
-      b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-      newGame(); // rebuild the battle behind the menu with the new settings
-    }));
-  };
-  // stat bars on the weapon cards (relative to the best primary in each stat)
-  const st = (w: Weapon) => ({ dmg: w.dmg * w.pellets, rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
-  const mx = { dmg: 0, rate: 0, range: 0, ctl: 0 }; for (const w of PRIMARIES) { const s = st(w); for (const k of Object.keys(mx) as (keyof typeof mx)[]) mx[k] = Math.max(mx[k], s[k]); }
-  const statBars = (w: Weapon) => { const s = st(w); return `<div class="stats">${([['dmg', 'DAMAGE'], ['rate', 'FIRE RATE'], ['range', 'RANGE'], ['ctl', 'CONTROL']] as const).map(([k, l]) => `<div><span>${l}</span><i><em style="width:${Math.round((s[k] / mx[k]) * 100)}%"></em></i></div>`).join('')}</div>`; };
-  const lockTag = (id: string) => unl(id) ? '' : `<div class="lock"><svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor"/></svg>Rank ${unlockOf(id)!.rank + 1}</div>`;
-  const lk = (id: string) => (unl(id) ? '' : 'locked');
-  let loadTab: 'gear' | 'work' | 'skins' = 'gear'; let wsSlot: 'p' | 's' = 'p';
-  const ALLW = [...PRIMARIES, ...SECONDARIES];
-  const wsHtml = () => {
-    const id = wsSlot === 'p' ? save.prim : save.sec!, base = ALLW.find((w) => w.id === id)!, a = save.att![id], w = applyAtt(base, a);
-    const zoom = w.zoomFov <= 20 ? '8x' : w.zoomFov <= 32 ? '3x' : '1x';
-    return `<div class="ws"><div class="wsw">${(['p', 's'] as const).map((k) => { const q = ALLW.find((x) => x.id === (k === 'p' ? save.prim : save.sec))!; return `<button data-ws="${k}" class="${wsSlot === k ? 'sel' : ''}"><span>${k === 'p' ? 'PRIMARY' : 'PISTOL'}</span><b>${q.name}</b></button>`; }).join('')}</div>
-      <div class="wsg"><canvas class="wsc" data-gun="${w.key}"></canvas><div class="wsd">Zoom ${zoom} · Mag ${w.mag} · Reload ${w.reload.toFixed(1)} s${w.sup ? ' · Suppressed' : ''}</div></div>
-      ${SLOTS.map((sl) => { const ok = allowed(base, sl.k), cur = current(base, a, sl.k); return `<div class="slot"><div class="lt">${sl.name}</div><div class="opts">${sl.list.filter((o) => ok.includes(o.id)).map((o) => `<button data-sl="${sl.k}" data-v="${o.id}" class="${cur === o.id ? 'sel' : ''}"><b>${o.name}</b><span>${o.desc}</span></button>`).join('')}</div></div>`; }).join('')}
-      <button class="wsr">RESET TO FACTORY</button></div>`;
-  };
-  const skinsHtml = () => `<div class="row skins">${Object.keys(SKINS).map((id) => `<button class="wpn skn ${id === save.skin ? 'sel' : ''} ${lk(id)}" data-s="${id}"><i class="sw" style="background:linear-gradient(135deg,${SKINS[id].swatch[0]} 50%,${SKINS[id].swatch[1]} 50%)"></i><b>${SKIN_NAMES[id]}</b>${lockTag(id)}</button>`).join('')}</div>`;
-  const loadoutHtml = (tabs = false) => `<div class="load">
-      ${tabs ? `<div class="ltabs"><button data-tab="gear" class="${loadTab === 'gear' ? 'sel' : ''}">LOADOUT</button><button data-tab="work" class="${loadTab === 'work' ? 'sel' : ''}">WORKSHOP</button><button data-tab="skins" class="${loadTab === 'skins' ? 'sel' : ''}">SKINS</button></div>` : ''}
-      ${tabs && loadTab === 'skins' ? skinsHtml() : tabs && loadTab === 'work' ? wsHtml() : `<div class="lt">CLASS</div>
-      <div class="row kits">${KITS.map((k) => `<button class="wpn kit ${k.id === save.kit ? 'sel' : ''} ${lk(k.id)}" data-k="${k.id}"><b>${k.name}</b><em>${k.abil}</em><span>${k.desc}</span>${lockTag(k.id)}</button>`).join('')}</div>
-      <div class="lt">PRIMARY WEAPON</div>
-      <div class="row">${PRIMARIES.map((w) => `<button class="wpn ${w.id === save.prim ? 'sel' : ''} ${lk(w.id)}" data-p="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}${lockTag(w.id)}</button>`).join('')}</div>
-      <div class="lt">PISTOL</div>
-      <div class="row">${SECONDARIES.map((w) => `<button class="wpn ${w.id === save.sec ? 'sel' : ''} ${lk(w.id)}" data-q="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${statBars(w)}${lockTag(w.id)}</button>`).join('')}</div>
-      <div class="lt">GADGET</div>
-      <div class="row g2">${GADGETS.map((w) => `<button class="wpn ${w.id === save.gad ? 'sel' : ''} ${lk(w.id)}" data-g="${w.id}"><canvas data-gun="${w.id}"></canvas><b>${w.name}</b><span>${w.desc}</span>${lockTag(w.id)}</button>`).join('')}</div>`}
-    </div>`;
   /** pick an item; returns false (and does nothing) when it is still locked */
   const pick = (kind: 'p' | 'q' | 'g' | 'k' | 's', id: string) => {
     if (!unl(id)) return false;
@@ -173,30 +95,6 @@ async function boot() {
   };
   (window as any).__weaponsList = () => [...PRIMARIES.map((w) => [w.id, false, allowed(w, 'o')]), ...SECONDARIES.map((w) => [w.id, true, allowed(w, 'o')])];
   (window as any).__pick = pick; (window as any).__save = () => save;
-  const rerenderLoad = () => { const l = overlay.querySelector('.load')!; l.outerHTML = loadoutHtml(true); bindLoadout(); };
-  const bindLoadout = () => {
-    overlay.querySelectorAll<HTMLElement>('.ws [data-ws]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); wsSlot = b.dataset.ws as any; rerenderLoad(); }));
-    overlay.querySelectorAll<HTMLElement>('.ws [data-sl]').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click(); const id = wsSlot === 'p' ? save.prim : save.sec!;
-      const a = (save.att![id] ??= {}); (a as any)[b.dataset.sl as Slot] = b.dataset.v; persist(); applyLoadout(); rerenderLoad();
-    }));
-    overlay.querySelector('.ws .wsr')?.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); delete save.att![wsSlot === 'p' ? save.prim : save.sec!]; persist(); applyLoadout(); rerenderLoad(); });
-    overlay.querySelectorAll<HTMLElement>('.ltabs button').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click(); loadTab = b.dataset.tab as any;
-      const l = overlay.querySelector('.load')!; l.outerHTML = loadoutHtml(true); bindLoadout();
-    }));
-    overlay.querySelectorAll<HTMLElement>('.wpn').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const kind = b.dataset.p ? 'p' : b.dataset.q ? 'q' : b.dataset.g ? 'g' : b.dataset.k ? 'k' : 's';
-      const id = b.dataset.p ?? b.dataset.q ?? b.dataset.g ?? b.dataset.k ?? b.dataset.s!;
-      if (!pick(kind, id)) { sfx.deny(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
-      sfx.click();
-      overlay.querySelectorAll<HTMLElement>('.wpn').forEach((x) => x.classList.toggle('sel', x.dataset.p === save.prim || x.dataset.q === save.sec || x.dataset.g === save.gad || x.dataset.k === save.kit || x.dataset.s === save.skin));
-    }));
-  };
-  const nextHtml = (xp: number) => { const n = nextUnlock(xp); if (!n) return '<div class="nxt">Everything unlocked</div>';
-    const sw = n.u.kind === 'skin' ? `<i class="sw" style="background:linear-gradient(135deg,${SKINS[n.u.id].swatch[0]} 50%,${SKINS[n.u.id].swatch[1]} 50%)"></i>` : n.u.kind === 'kit' ? '' : `<canvas data-gun="${n.u.id}"></canvas>`;
-    return `<div class="nxt">${sw}<div><span>NEXT UNLOCK · RANK ${n.u.rank + 1}</span><b>${n.u.name}</b><em>${n.left} XP left</em></div></div>`; };
   let post: Post | null = null;
   let state: 'start' | 'play' | 'paused' | 'dead' | 'over' = 'start';
   const newGame = () => {
@@ -220,7 +118,8 @@ async function boot() {
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame();
 
-  const applySound = () => { setMuted(!save.sound || Platform.muted); setMusic(save.music !== false); };
+  const vol = () => (save.vol ??= { master: 1, fx: 1, music: 1 });
+  const applySound = () => { setMuted(!save.sound || Platform.muted); setMusic(save.music !== false); setVolumes(vol()); };
   Platform.onMuteChange(applySound); applySound();
 
   const applyQuality = () => {
@@ -261,16 +160,9 @@ async function boot() {
   };
   /** end of battle: bank the battle's progress */
   const dailyCommit = () => { dailyCheck(); const d = daily(); d.ids.forEach((id, k) => { if (!d.done[k]) d.prog[k] = Math.min(chById(id).n, dailyVal(k)); }); persist(); };
-  const dailyHtml = () => { const d = daily(); return `<div class="daily"><div class="dt">DAILY CHALLENGES</div>${d.ids.map((id, k) => { const c = chById(id), v = Math.min(c.n, d.prog[k]);
-    return `<div class="dc ${d.done[k] ? 'done' : ''}"><div><span>${c.text}</span><em>${d.done[k] ? 'DONE' : rewardText(k)}</em></div><i><u style="width:${(v / c.n) * 100}%"></u></i><b>${v}/${c.n}</b></div>`; }).join('')}</div>`; };
   (window as any).__daily = () => daily(); (window as any).__dailyCheck = () => dailyCheck();
-  const rankBlock = () => {
-    const ri = rankOf(save.xp), next = ri < RANKS.length - 1 ? rankXp(ri + 1) : rankXp(ri), prev = rankXp(ri);
-    const pct = ri < RANKS.length - 1 ? ((save.xp - prev) / (next - prev)) * 100 : 100;
-    return `<div class="rank"><div class="rn"><span>RANK ${ri + 1}</span> ${RANKS[ri]}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="rx">${save.xp} / ${next} XP</div></div>${nextHtml(save.xp)}`;
-  };
-  const show = (html: string) => { overlay.innerHTML = html; overlay.classList.add('show'); };
-  const hide = () => { overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
+  const show = (html: string) => { menu.close(); overlay.innerHTML = html; overlay.classList.add('show'); };
+  const hide = () => { menu.close(); overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
 
   const startPlay = () => {
     initAudio(); applySound();
@@ -279,53 +171,31 @@ async function boot() {
     requestLock();
     Platform.gameplayStart();
   };
-  const MODES: [GameMode, string, string][] = [['conquest', 'CONQUEST', 'Hold more flags, drain tickets'], ['frontline', 'FRONTLINE', 'One point at a time, push the line'], ['waves', 'WAVES', 'Defend the core against waves']];
-  const modesHtml = () => `<div class="lt">MAP</div><div class="modes maps">${MAPS.map((m) => `<button data-mapid="${m.id}" class="${CUR.id === m.id ? 'sel' : ''}"><b>${m.name}</b><span>${m.desc}</span></button>`).join('')}</div><div class="lt">GAME MODE</div><div class="modes">${MODES.map(([m, n, d]) => `<button data-m="${m}" class="${(save.opts.mode ?? 'conquest') === m ? 'sel' : ''}"><b>${n}</b><span>${m === 'waves' && save.waveBest ? `Best: wave ${save.waveBest}` : d}</span></button>`).join('')}</div>`;
-  const showStart = () => {
-    state = 'start'; document.body.classList.add('in-menu');
-    show(`<div class="panel start garage">
-      <div class="gcol">
-        <div class="logo">BOLT<span>FRONT</span></div>
-        <div class="sub">Two armies. Five flags. One island.</div>
-        <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR SOLDIER · TIDE CORPS</div></div>
-        ${rankBlock()}
-        ${dailyHtml()}
-      </div>
-      <div class="ocol">${modesHtml()}${loadoutHtml(true)}${settingsHtml()}</div>
-      <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
-    </div>`);
-    bindLoadout(); bindSettings(); bindGfx();
-    overlay.querySelectorAll<HTMLElement>('.modes:not(.maps) button').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); sfx.click(); save.opts.mode = b.dataset.m as GameMode; persist(); newGame();
-      overlay.querySelectorAll('.modes:not(.maps) button').forEach((x) => x.classList.toggle('sel', x === b));
-    }));
-    overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
-  };
+  const showStart = () => { state = 'start'; document.body.classList.add('in-menu'); menu.home(); };
   const showPause = () => {
     state = 'paused';
-    Platform.gameplayStop();
-    show(`<div class="panel pause">
-      <h2>PAUSED</h2>
-      <label class="opt">Sound <button class="tg snd">${save.sound ? 'ON' : 'OFF'}</button></label>
-      ${gfxHtml()}
-      <label class="opt">Mouse sensitivity <input class="sens" type="range" min="0.3" max="2.5" step="0.05" value="${save.sens}"></label>
-      ${touch ? '' : `<div class="ctrl">${CONTROLS_HTML}</div>`}
-      <button class="big go">RESUME</button>
-      ${game.player.alive && !game.over ? `<button class="sec reload">CHANGE LOADOUT <span>counts as a death</span></button>` : ''}
-      <button class="sec quit">RESTART BATTLE</button>
-      <button class="sec menu">MAIN MENU <span>loadout, workshop, skins, settings</span></button>
-    </div>`);
-    overlay.querySelector('.reload')?.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); hide(); state = 'play'; game.redeploy(); });
-    overlay.querySelector('.snd')!.addEventListener('click', (e) => { e.preventDefault(); save.sound = !save.sound; persist(); applySound(); (e.target as HTMLElement).textContent = save.sound ? 'ON' : 'OFF'; });
-    overlay.querySelector('.sens')!.addEventListener('input', (e) => { save.sens = +(e.target as HTMLInputElement).value; game.sensitivity = save.sens; persist(); });
-    bindGfx();
-    overlay.querySelector('.go')!.addEventListener('click', () => startPlay());
-    overlay.querySelector('.quit')!.addEventListener('click', () => { newGame(); startPlay(); });
-    overlay.querySelector('.menu')!.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); newGame(); showStart(); });
+    Platform.gameplayStop(); document.body.classList.add('in-menu');
+    menu.pause({
+      canRedeploy: game.player.alive && !game.over,
+      resume: () => startPlay(),
+      redeploy: () => { sfx.click(); hide(); state = 'play'; game.redeploy(); },
+      restart: () => { newGame(); startPlay(); },
+      mainMenu: () => { sfx.click(); newGame(); showStart(); },
+    });
   };
   let deployT = 0, deathPending: string | null = null, deathT = 0;
   let mapCache = '';
   const mapUrl = () => (mapCache ||= ((hud as any).terrainImg ?? hud.renderTerrain(300)).toDataURL());
+  // ---------- menu (src/menu): home, play flow, loadout, skins, workshop, challenges, settings, pause ----------
+  const menuCtx: MenuCtx = {
+    get save() { return save; }, persist, overlay, touch, unl, pick,
+    game: () => game, newGame, startPlay, applySound, vol, applyMotion,
+    previewWeather: (id) => { if (state === 'start' && id !== 'random') applyVariant(pickVariant(id), { renderer, scene, sky, sun, hemi, fill, post: () => post }); },
+    mapUrl, daily, rewardText, dirty: false,
+  };
+  const menu = createMenu(menuCtx);
+  // menu clicks are a user gesture: start the audio there, so clicks, sliders and the menu music work before the first battle
+  overlay.addEventListener('pointerdown', () => { if (state === 'start' || state === 'paused') { initAudio(); applySound(); } });
   const smx = (x: number) => 50 - (x / (MAP * 2)) * 100, smz = (z: number) => 50 - (z / (MAP * 2)) * 100;
   const spotsHtml = () => {
     const def = game.defaultSpawn();
@@ -347,9 +217,9 @@ async function boot() {
       <div class="sp-title">CHOOSE DEPLOY POINT <span>FRONT: ${game.fronts[0].map((i) => POINTS[i].name).join(' + ')}</span></div>
       <div class="smap"><img alt="" src="${mapUrl()}"><div class="spots">${spotsHtml()}</div></div>
       <div class="dbtns"><button class="big go">DEPLOY <span class="cd"></span></button><button class="big quick">QUICK SPAWN${touch ? '' : ' <kbd>Space</kbd>'}</button></div>
-      ${loadoutHtml(true)}
+      ${menu.respawn.html()}
     </div>`);
-    bindLoadout(); bindSpots();
+    menu.respawn.bind(); bindSpots();
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
     overlay.querySelector('.quick')!.addEventListener('click', (e) => { e.stopPropagation(); quickSpawn(); });
   };

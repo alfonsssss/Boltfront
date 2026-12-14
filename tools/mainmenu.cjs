@@ -1,4 +1,4 @@
-// node tools/mainmenu.cjs [port] -> MAIN MENU from pause and from the victory screen returns to the start menu; new battles keep the last loadout; death screen has the WORKSHOP tab
+// node tools/mainmenu.cjs [port] -> MAIN MENU from pause and from the victory screen returns to the home screen (src/menu); new battles keep the last loadout; death screen has the WORKSHOP tab
 const { chromium } = require('playwright');
 const port = process.argv[2] || 5230;
 (async () => {
@@ -11,15 +11,15 @@ const port = process.argv[2] || 5230;
   let r = await p.evaluate(() => { const g = window.__game(); return { kit: g.player.kit, prim: g.player.prim.id }; });
   log('first battle uses saved loadout', r, r.kit === 'heavy' && r.prim === 'smg');
   await p.keyboard.press('KeyP'); await p.waitForTimeout(400);
-  await p.click('.sec.menu'); await p.waitForTimeout(800);
-  r = await p.evaluate(() => ({ start: !!document.querySelector('.panel.start'), tabs: document.querySelectorAll('.ltabs button').length }));
-  log('pause -> MAIN MENU shows the start menu', r, r.start && r.tabs === 3);
+  await p.click('.pmenu'); await p.waitForTimeout(800);
+  r = await p.evaluate(() => ({ home: !!document.querySelector('.mscreen.home'), nav: document.querySelectorAll('.hnav button').length }));
+  log('pause -> MAIN MENU shows the home screen', r, r.home && r.nav === 5);
   await p.click('.go'); await p.waitForTimeout(600);
   await p.evaluate(() => { const g = window.__game(); g.tickets[1] = 0; g.update(1 / 60); });
   await p.waitForTimeout(4500);
-  await p.screenshot({ path: 'shots/style-after/victory-menu.png' });
+  await p.screenshot({ path: 'shots/menu-after/victory.png' });
   await p.click('.overfull .menu'); await p.waitForTimeout(1500);
-  r = await p.evaluate(() => { const g = window.__game(); return { start: !!document.querySelector('.panel.start'), kit: g.player.kit, prim: g.player.prim.id, over: g.over }; });
+  r = await p.evaluate(() => { const g = window.__game(); return { start: !!document.querySelector('.mscreen.home'), kit: g.player.kit, prim: g.player.prim.id, over: g.over }; });
   log('victory -> MAIN MENU, new battle keeps loadout', r, r.start && !r.over && r.kit === 'heavy' && r.prim === 'smg');
   await p.click('.go'); await p.waitForTimeout(600);
   await p.evaluate(() => { const g = window.__game(); const pl = g.player; pl.protectT = 0; g.damage(pl, 9999, g.units.find((u) => u.team === 1)); for (let i = 0; i < 120; i++) g.update(1 / 60); });
