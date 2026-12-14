@@ -21,7 +21,7 @@ const geoCache: Record<string, THREE.BufferGeometry> = {};
 function blockGeo(kind: 'wall' | 'win' | 'roof') {
   if (geoCache[kind]) return geoCache[kind];
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, c: string) => { const n = g.attributes.position.count, col = new Float32Array(n * 3), cc = new THREE.Color(c); for (let i = 0; i < n; i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g.toNonIndexed()); };
+  const add = (g: THREE.BufferGeometry, c: string) => { const n = g.attributes.position.count, col = new Float32Array(n * 3), cc = new THREE.Color(c); for (let i = 0; i < n; i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g.index ? g.toNonIndexed() : g); };
   // warm cream plaster blocks with soft corners, a stone plinth, framed windows with a warm glow, terracotta roof slab
   add(rbox(S, S, S, 0.22), kind === 'roof' ? '#f0dcb8' : '#ead3ac');
   add(rbox(S + 0.08, 0.32, S + 0.08, 0.12).translate(0, -S / 2 + 0.16, 0), '#b9967a');

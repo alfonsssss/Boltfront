@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build && node tools/zip.mjs",
     "preview": "vite preview",
     "models": "sh tools/blender/build.sh",
-    "sfx": "python3 tools/audio/sfx.py"
+    "sfx": "node tools/build-sfx.mjs",
+    "sfx:render": "python3 tools/audio/sfx.py"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

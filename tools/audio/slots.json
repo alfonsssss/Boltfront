@@ -1,0 +1,78 @@
+{
+  "_doc": "Every sound slot the game can play. build-sfx.mjs fills each slot from a recording in ~/Boltfront/sfx-source (best filename match), else from the offline render in .models/sfx-gen (tools/audio/sfx.py), else keeps the last built file; the game falls back to runtime synthesis for anything still missing. n = variants, cat = loudness category, loop = seamless loop, stereo = keep stereo, pre = load before deploy.",
+  "categories": {
+    "gun_close":   { "peak": -1,  "rms": -12, "dur": [0.15, 2.5] },
+    "gun_mech":    { "peak": -6,  "rms": -24, "dur": [0.05, 0.8] },
+    "gun_distant": { "peak": -3,  "rms": -18, "dur": [0.4, 3.0] },
+    "gun_far":     { "peak": -4,  "rms": -20, "dur": [0.8, 4.0] },
+    "gun_tail":    { "peak": -6,  "rms": -22, "dur": [1.0, 6.0], "loop": true },
+    "bullet":      { "peak": -3,  "rms": -18, "dur": [0.08, 1.2] },
+    "impact":      { "peak": -4,  "rms": -18, "dur": [0.06, 1.2] },
+    "casing":      { "peak": -8,  "rms": -26, "dur": [0.1, 1.2] },
+    "reload":      { "peak": -6,  "rms": -22, "dur": [0.05, 1.5] },
+    "explosion":   { "peak": -1,  "rms": -12, "dur": [1.0, 6.0] },
+    "step":        { "peak": -8,  "rms": -24, "dur": [0.08, 0.8] },
+    "gear":        { "peak": -12, "rms": -30, "dur": [0.1, 1.0] },
+    "vehicle":     { "peak": -4,  "rms": -18, "dur": [1.0, 6.0], "loop": true },
+    "ambience":    { "peak": -6,  "lufs": -26, "dur": [3.0, 20.0], "loop": true, "stereo": true },
+    "ambient_oneshot": { "peak": -10, "rms": -28, "dur": [0.2, 6.0] }
+  },
+  "slots": {
+    "pistol_close": { "cat": "gun_close", "n": 3, "pre": 1 }, "pistol_mech": { "cat": "gun_mech", "n": 2, "pre": 1 },
+    "pistol_distant": { "cat": "gun_distant", "n": 2 }, "pistol_far": { "cat": "gun_far", "n": 1 },
+    "rifle_close": { "cat": "gun_close", "n": 3, "pre": 1 }, "rifle_mech": { "cat": "gun_mech", "n": 2, "pre": 1 },
+    "rifle_distant": { "cat": "gun_distant", "n": 2, "pre": 1 }, "rifle_far": { "cat": "gun_far", "n": 1, "pre": 1 }, "rifle_tail": { "cat": "gun_tail", "n": 1, "pre": 1 },
+    "smg_close": { "cat": "gun_close", "n": 3 }, "smg_mech": { "cat": "gun_mech", "n": 2 },
+    "smg_distant": { "cat": "gun_distant", "n": 2 }, "smg_far": { "cat": "gun_far", "n": 1 }, "smg_tail": { "cat": "gun_tail", "n": 1 },
+    "carbine_close": { "cat": "gun_close", "n": 3 }, "carbine_mech": { "cat": "gun_mech", "n": 2 },
+    "carbine_distant": { "cat": "gun_distant", "n": 2 }, "carbine_far": { "cat": "gun_far", "n": 1 }, "carbine_tail": { "cat": "gun_tail", "n": 1 },
+    "lmg_close": { "cat": "gun_close", "n": 3 }, "lmg_mech": { "cat": "gun_mech", "n": 2 },
+    "lmg_distant": { "cat": "gun_distant", "n": 2 }, "lmg_far": { "cat": "gun_far", "n": 1 }, "lmg_tail": { "cat": "gun_tail", "n": 1 },
+    "shotgun_close": { "cat": "gun_close", "n": 3 }, "shotgun_mech": { "cat": "gun_mech", "n": 1 },
+    "shotgun_distant": { "cat": "gun_distant", "n": 2 }, "shotgun_far": { "cat": "gun_far", "n": 1 },
+    "dmr_close": { "cat": "gun_close", "n": 3 }, "dmr_mech": { "cat": "gun_mech", "n": 2 },
+    "dmr_distant": { "cat": "gun_distant", "n": 2 }, "dmr_far": { "cat": "gun_far", "n": 1 },
+    "sniper_close": { "cat": "gun_close", "n": 3 }, "sniper_mech": { "cat": "gun_mech", "n": 1 },
+    "sniper_distant": { "cat": "gun_distant", "n": 2 }, "sniper_far": { "cat": "gun_far", "n": 1 },
+    "rail_close": { "cat": "gun_close", "n": 2 }, "suppressed_close": { "cat": "gun_close", "n": 2 },
+    "rocket_close": { "cat": "gun_close", "n": 2, "pre": 1 }, "rocket_distant": { "cat": "gun_distant", "n": 1 }, "rocket_far": { "cat": "gun_far", "n": 1 },
+    "grenade_close": { "cat": "reload", "n": 1 },
+
+    "whizz": { "cat": "bullet", "n": 2, "pre": 1 }, "crack": { "cat": "bullet", "n": 3, "pre": 1 },
+
+    "impact_dirt": { "cat": "impact", "n": 3, "pre": 1 }, "impact_sand": { "cat": "impact", "n": 2 }, "impact_stone": { "cat": "impact", "n": 3, "pre": 1 },
+    "impact_metal": { "cat": "impact", "n": 3, "pre": 1 }, "impact_wood": { "cat": "impact", "n": 2 }, "impact_water": { "cat": "impact", "n": 2 },
+    "impact_snow": { "cat": "impact", "n": 2 }, "impact_body": { "cat": "impact", "n": 3, "pre": 1 }, "ricochet": { "cat": "impact", "n": 2 },
+
+    "casing_grass": { "cat": "casing", "n": 2, "pre": 1 }, "casing_stone": { "cat": "casing", "n": 3 }, "casing_metal": { "cat": "casing", "n": 2 },
+    "shell_grass": { "cat": "casing", "n": 1 }, "shell_stone": { "cat": "casing", "n": 2 },
+
+    "reload_rifle_out": { "cat": "reload", "n": 1, "pre": 1 }, "reload_rifle_in": { "cat": "reload", "n": 1, "pre": 1 }, "reload_rifle_charge": { "cat": "reload", "n": 1, "pre": 1 },
+    "reload_pistol_out": { "cat": "reload", "n": 1 }, "reload_pistol_in": { "cat": "reload", "n": 1 }, "reload_pistol_slide": { "cat": "reload", "n": 1 },
+    "reload_lmg_open": { "cat": "reload", "n": 1 }, "reload_lmg_close": { "cat": "reload", "n": 1 }, "reload_bolt": { "cat": "reload", "n": 1 },
+    "reload_pump": { "cat": "reload", "n": 1 }, "reload_shell": { "cat": "reload", "n": 1 }, "reload_rocket": { "cat": "reload", "n": 1 },
+    "dry_click": { "cat": "reload", "n": 2, "pre": 1 },
+
+    "explosion_close": { "cat": "explosion", "n": 2, "pre": 1 }, "explosion_mid": { "cat": "explosion", "n": 2, "pre": 1 }, "explosion_far": { "cat": "explosion", "n": 2 },
+    "debris": { "cat": "impact", "n": 2 },
+
+    "step_sand_walk": { "cat": "step", "n": 3, "pre": 1 }, "step_sand_run": { "cat": "step", "n": 3, "pre": 1 }, "land_sand": { "cat": "step", "n": 1 },
+    "step_grass_walk": { "cat": "step", "n": 3, "pre": 1 }, "step_grass_run": { "cat": "step", "n": 3, "pre": 1 }, "land_grass": { "cat": "step", "n": 1, "pre": 1 },
+    "step_dirt_walk": { "cat": "step", "n": 3, "pre": 1 }, "step_dirt_run": { "cat": "step", "n": 3, "pre": 1 }, "land_dirt": { "cat": "step", "n": 1 },
+    "step_stone_walk": { "cat": "step", "n": 3 }, "step_stone_run": { "cat": "step", "n": 3 }, "land_stone": { "cat": "step", "n": 1 },
+    "step_metal_walk": { "cat": "step", "n": 3 }, "step_metal_run": { "cat": "step", "n": 3 }, "land_metal": { "cat": "step", "n": 1 },
+    "step_wood_walk": { "cat": "step", "n": 3 }, "step_wood_run": { "cat": "step", "n": 3 }, "land_wood": { "cat": "step", "n": 1 },
+    "step_snow_walk": { "cat": "step", "n": 3 }, "step_snow_run": { "cat": "step", "n": 3 }, "land_snow": { "cat": "step", "n": 1 },
+    "step_water_walk": { "cat": "step", "n": 3 }, "step_water_run": { "cat": "step", "n": 3 }, "land_water": { "cat": "step", "n": 1 },
+    "gear": { "cat": "gear", "n": 3, "pre": 1 }, "mech_step": { "cat": "explosion", "n": 2 },
+
+    "veh_buggy": { "cat": "vehicle", "n": 1 }, "veh_tank_engine": { "cat": "vehicle", "n": 1 }, "veh_tank_tracks": { "cat": "vehicle", "n": 1 },
+    "veh_heli": { "cat": "vehicle", "n": 1 }, "veh_mech_servo": { "cat": "vehicle", "n": 1 }, "veh_jet": { "cat": "vehicle", "n": 1 },
+    "veh_boat": { "cat": "vehicle", "n": 1, "unused": "no boat in the game yet" },
+
+    "amb_wind": { "cat": "ambience", "n": 1 }, "amb_waves": { "cat": "ambience", "n": 1 }, "amb_rain": { "cat": "ambience", "n": 1 },
+    "amb_battle": { "cat": "ambience", "n": 1 }, "amb_snow": { "cat": "ambience", "n": 1, "unused": "no snow map yet" },
+    "amb_lava": { "cat": "ambience", "n": 1, "unused": "no volcano map yet" },
+    "amb_bird": { "cat": "ambient_oneshot", "n": 3 }, "thunder": { "cat": "ambient_oneshot", "n": 2 }
+  }
+}

@@ -14,7 +14,7 @@ import { buildNav } from './nav';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
-import { initAudio, preloadSamples, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
+import { initAudio, preloadSamples, preloadWeapon, sfx, setListener, updateAmbience, setMusicState, setVolumes, setAudioMap, updateVehicles } from './audio';
 import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
 import { KITS } from './kits';
 import { applyAtt, allowed, current, SLOTS, type Slot } from './attach';
@@ -24,7 +24,7 @@ import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
+interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts; vol?: { master: number; fx: number; music: number } }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
@@ -43,6 +43,7 @@ async function boot() {
   if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
   if (!Array.isArray(save.owned)) { save.owned = [save.prim, save.gad]; persist(); } // unlock system: old saves keep the weapons they had picked
+  void preloadWeapon([save.prim, save.sec ?? 'm1911']); // the player's own guns decode first
   const unl = (id: string) => isUnlocked(id, save.xp, save.owned);
   if (!unl(save.kit)) save.kit = 'assault'; if (!save.sec || !unl(save.sec)) save.sec = 'm1911'; save.att ??= {}; if (!unl(save.skin)) save.skin = 'standard';
   setPlayerSkin(save.skin);
@@ -102,7 +103,7 @@ async function boot() {
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   }));
   const bindGfx = () => { bindRm(); overlay.querySelectorAll<HTMLElement>('.mu button').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); sfx.click(); save.music = b.dataset.mu === '0'; persist(); setMusic(save.music);
+    e.stopPropagation(); sfx.click(); save.music = b.dataset.mu === '0'; persist(); applySound();
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   })); overlay.querySelectorAll<HTMLElement>('.dn button').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation(); sfx.click(); save.dn = b.dataset.dn === '0'; persist(); if (game) game.dmgNumbers = save.dn;
@@ -209,7 +210,8 @@ async function boot() {
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame();
 
-  const applySound = () => { setMuted(!save.sound || Platform.muted); setMusic(save.music !== false); };
+  const vol = () => (save.vol ??= { master: 0.8, fx: 1, music: save.music === false ? 0 : 0.6 });
+  const applySound = () => { const v = vol(); setVolumes({ master: v.master, fx: v.fx, music: v.music, muted: !save.sound || Platform.muted, musicOn: save.music !== false }); };
   Platform.onMuteChange(applySound); applySound();
 
   const applyQuality = () => {
@@ -296,6 +298,7 @@ async function boot() {
     show(`<div class="panel pause">
       <h2>PAUSED</h2>
       <label class="opt">Sound <button class="tg snd">${save.sound ? 'ON' : 'OFF'}</button></label>
+      ${(['master', 'fx', 'music'] as const).map((k) => `<label class="opt">${{ master: 'Master', fx: 'Effects', music: 'Music' }[k]} volume <input class="vol" data-vol="${k}" type="range" min="0" max="1" step="0.05" value="${vol()[k]}"></label>`).join('')}
       ${gfxHtml()}
       <label class="opt">Mouse sensitivity <input class="sens" type="range" min="0.3" max="2.5" step="0.05" value="${save.sens}"></label>
       ${touch ? '' : `<div class="ctrl">${CONTROLS_HTML}</div>`}
@@ -307,6 +310,7 @@ async function boot() {
     overlay.querySelector('.reload')?.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); hide(); state = 'play'; game.redeploy(); });
     overlay.querySelector('.snd')!.addEventListener('click', (e) => { e.preventDefault(); save.sound = !save.sound; persist(); applySound(); (e.target as HTMLElement).textContent = save.sound ? 'ON' : 'OFF'; });
     overlay.querySelector('.sens')!.addEventListener('input', (e) => { save.sens = +(e.target as HTMLInputElement).value; game.sensitivity = save.sens; persist(); });
+    overlay.querySelectorAll<HTMLInputElement>('.vol').forEach((r) => r.addEventListener('input', () => { vol()[r.dataset.vol as 'master'] = +r.value; persist(); applySound(); }));
     bindGfx();
     overlay.querySelector('.go')!.addEventListener('click', () => startPlay());
     overlay.querySelector('.quit')!.addEventListener('click', () => { newGame(); startPlay(); });
@@ -528,6 +532,7 @@ async function boot() {
     world.update(dt, game.fx, camera.position, shared.uTime.value);
     updateVariant(dt);
     setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);
+    setAudioMap(currentVariant()); updateVehicles(game.vehicles, game.player.vehicle);
     { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog'); }
     setMusicState(game.over ? 0.15 : game.lastStand[0] || game.lastStand[1] ? 1 : Math.min(0.8, 0.15 + game.combat), state === 'start');
     followSun(sun, game.player.alive && !game.fpv.drone.on ? game.player.pos : camera.position);
