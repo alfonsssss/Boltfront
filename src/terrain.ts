@@ -375,7 +375,7 @@ function buildProps(scene: THREE.Scene) {
   const rockMat2 = rockMaterial('#b4a894');
   rockMat.customProgramCacheKey = () => 'rock'; rockMat2.customProgramCacheKey = () => 'rock';
   // rounded boulder: a smooth lumpy ball (same ~1 m radius as the old dodecahedron, so the obstacle still matches)
-  const rockGeo = new THREE.IcosahedronGeometry(1, 3);
+  const rockGeo = new THREE.IcosahedronGeometry(1, 2);
   { const pa = rockGeo.attributes.position as THREE.BufferAttribute; const v = new THREE.Vector3();
     for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).normalize(); const k = 0.93 + 0.07 * Math.sin(v.x * 3.1 + 1.3) * Math.sin(v.y * 2.7 + 0.4) * Math.sin(v.z * 3.3 + 2.1) + 0.04 * Math.sin(v.x * 7 + v.z * 5); pa.setXYZ(i, v.x * k, v.y * k, v.z * k); }
     rockGeo.computeVertexNormals(); }

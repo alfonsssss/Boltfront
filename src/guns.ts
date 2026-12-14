@@ -28,25 +28,27 @@ function finish(g: THREE.BufferGeometry, mat: Mat): Part {
   n0.scale(WIDEN, 1, 1);
   (n0 as Part).mat = mat; return n0 as Part;
 }
+/** world guns (in soldiers' hands) use fewer segments: same shape, ~1/3 of the triangles */
+let LOWG = false;
 function B(w: number, h: number, d: number, x: number, y: number, z: number, mat: Mat = 'gm', r = 0.012, rx = 0, rz = 0): Part {
   const rr = Math.min(Math.max(r, Math.min(w, h, d) * 0.32), w / 2.2, h / 2.2, d / 2.2); // soft, rounded toy corners
-  const g = rr > 0.003 ? new RoundedBoxGeometry(w, h, d, 2, rr) : new THREE.BoxGeometry(w, h, d);
+  const g = rr > 0.003 ? new RoundedBoxGeometry(w, h, d, LOWG ? 1 : 2, rr) : new THREE.BoxGeometry(w, h, d);
   if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz);
   g.translate(x, y, z); return finish(g, mat);
 }
 /** cylinder along Z */
 function C(r: number, len: number, x: number, y: number, z: number, mat: Mat = 'st', seg = 10, r2 = r): Part {
-  r *= FAT; r2 *= FAT; seg = Math.max(seg, 14);
+  r *= FAT; r2 *= FAT; seg = LOWG ? Math.min(Math.max(seg, 8), 10) : Math.max(seg, 14);
   const g = new THREE.CylinderGeometry(r2, r, len, seg); g.rotateX(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
 }
 /** cylinder along X (screws, pins, knobs) */
 function CX(r: number, len: number, x: number, y: number, z: number, mat: Mat = 'st', seg = 8): Part {
-  r *= FAT; seg = Math.max(seg, 12);
+  r *= FAT; seg = LOWG ? Math.min(Math.max(seg, 8), 10) : Math.max(seg, 12);
   const g = new THREE.CylinderGeometry(r, r, len, seg); g.rotateZ(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
 }
 /** vertical cylinder */
 function CY(r: number, len: number, x: number, y: number, z: number, mat: Mat = 'st', seg = 8): Part {
-  r *= FAT; seg = Math.max(seg, 12);
+  r *= FAT; seg = LOWG ? Math.min(Math.max(seg, 8), 10) : Math.max(seg, 12);
   const g = new THREE.CylinderGeometry(r, r, len, seg); g.translate(x, y, z); return finish(g, mat);
 }
 function T(r: number, tube: number, x: number, y: number, z: number, mat: Mat = 'st', axis: 'z' | 'x' = 'z'): Part {
@@ -409,15 +411,16 @@ function glowMat(c: string, k = 1.9) {
 
 interface Built { def: GunDef; body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; anim: { name: string; geo: THREE.BufferGeometry; glow: boolean; pivot?: [number, number, number] }[] }
 const cache = new Map<string, Built>();
-function built(gk: string, accent: string) {
-  const key = gk + accent; let b = cache.get(key);
+function built(gk: string, accent: string, low = false) {
+  const key = gk + accent + (low ? '|lo' : ''); let b = cache.get(key);
   if (!b) {
+    LOWG = low;
     const [id, at] = parseKey(gk); const d = def(id), ac = new THREE.Color(accent); addAttachments(d, at);
     b = {
       def: d, body: bake(d.body, ac), glow: d.glow.length ? bake(d.glow, ac) : null, glass: d.glass.length ? bake(d.glass, ac) : null,
       anim: d.anim.map((a) => { const geo = bake(a.parts, ac); return { name: a.name, geo, glow: !!a.glow, pivot: a.pivot }; }),
     };
-    cache.set(key, b);
+    cache.set(key, b); LOWG = false;
   }
   return b;
 }
@@ -430,7 +433,7 @@ export interface GunAnimState { dt: number; fire: number; spin: number; leds: nu
  * parts (animated sub-meshes by name, each with its own material for glow parts).
  */
 export function buildGun(id: string, glowColor: string, shadow = true, accent = '#3fa9b5') {
-  const b = built(id, accent);
+  const b = built(id, accent, shadow);
   const grp = new THREE.Group();
   const body = new THREE.Mesh(b.body, gunMat); body.castShadow = shadow; grp.add(body); addOutline(body, shadow ? 0.022 : 0.011);
   if (b.glow) grp.add(new THREE.Mesh(b.glow, glowMat(glowColor)));

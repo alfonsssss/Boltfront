@@ -46,7 +46,7 @@ function swayMat(strength: number) {
 
 // Avalanche-style trees: stacked, slightly twisted cones alternating dark/light with light tips; round deciduous
 // trees and bushes as soft sphere clusters. Same overall sizes as before (the foliage hit volumes below are unchanged).
-const ball = (r: number, x: number, y: number, z: number, c: string, tip: string, sy = 1) => paint(new THREE.IcosahedronGeometry(r, 2).scale(1, sy, 1).translate(x, y, z), c, tip);
+const ball = (r: number, x: number, y: number, z: number, c: string, tip: string, sy = 1) => paint(new THREE.IcosahedronGeometry(r, r < 0.7 ? 1 : 2).scale(1, sy, 1).translate(x, y, z), c, tip);
 function pineGeo() {
   const parts = [paint(new THREE.CylinderGeometry(0.14, 0.24, 1.4, 8).translate(0, 0.7, 0), '#7a4a2c', '#8a5634')];
   const tiers = [[1.6, 1.9, 1.7], [1.25, 1.7, 2.6], [0.9, 1.5, 3.4], [0.5, 1.2, 4.2]];

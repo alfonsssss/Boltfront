@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, Obstacle } from './terrain';
 import { animateGun } from './guns';
 import { rimMaterial } from './style3d';
-import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
+import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotOutline, setRobotDamaged, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
@@ -1494,8 +1494,8 @@ export class Game {
       m.kick = Math.max(0, m.kick - dt * 9); m.uni.uFlash.value = Math.max(0, m.uni.uFlash.value - dt * 7);
       // skip pose updates for robots outside the view (muzzlePos poses them itself when needed)
       robotSphere.center.set(u.pos.x, u.pos.y + 1, u.pos.z);
-      const far = !u.isPlayer && robotSphere.center.distanceToSquared(this.camera.position) > 60 * 60;
-      setRobotLod(m, far);
+      const d2 = robotSphere.center.distanceToSquared(this.camera.position), far = !u.isPlayer && d2 > 60 * 60;
+      setRobotLod(m, far); if (!far) setRobotOutline(m, u.isPlayer || d2 < 28 * 28);
       setXray(m, u.team !== 0 && u.markT > this.time);
       m.stagger = Math.max(0, m.stagger - dt * 4);
       if (!far && this.viewFrustum.intersectsSphere(robotSphere)) {

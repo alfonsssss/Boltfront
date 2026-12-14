@@ -75,3 +75,9 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Menyer: vit tavla med navy kant, h2 som navy rubrikband med orange underkant, orange deploy-knapp, vita kort med guldmarkering för valda. Garaget visar den nya 3D-soldaten (preview.ts oförändrad, men MVP-kameran lite längre bak så hela soldaten syns). Spawnkarta, Waves-butik, segerskärm (titel som skylt i lagfärg) och bootskärm (himmel + snö, logga på skylt) omgjorda.
 - 800×450: garagets soldat får fast höjd 11em när höjden < 520 px så den inte krymper till en prick.
 - tools/p4.cjs: wave-rensningen dödar nu 3 gånger (en robot mitt i spawn kunde stå kvar, slump i testet, inte spelet).
+
+## Verifiering (pågår)
+- Skadevärden: inga ändringar i vapen-/skadekod (git diff 643beca..HEAD), tools/weapons.cjs ger samma utdata före/efter.
+- Matchlängd tools/sim.cjs: före 360 s, efter 330 s (en körning var, inom slumpen).
+- Prestanda: första mätningen i stor strid (30 mot 30) var tyngre än före (3,4 M trianglar mot 1,1 M). Åtgärder: soldat 15,4k → 7,3k trianglar (färre segment, rundade lådor med 1 fas), vapen i händerna 6k → 2,7k (LOWG), soldaternas konturer släcks bortom 28 m (då är de under en pixel), träd-bollar < 0,7 m och stenar en detaljnivå lägre. Direkt renderingstid i SwiftShader nu ~450 ms mot ~410 ms före; i hela bildrutan fortfarande ~30 % tyngre i mjukvarurenderaren. Riktig GPU ej mätt här.
+- Jämförelsebilder: shots/style-compare/ (16 st, FÖRE vänster, EFTER höger).

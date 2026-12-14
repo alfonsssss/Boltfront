@@ -5,7 +5,9 @@
 // same joint positions, so animation, muzzle positions and the hitboxes in game.ts are unchanged.
 import * as THREE from 'three';
 import { buildGun } from './guns';
-import { rimMaterial, addOutline, mergeSmooth, mat, rbox, sph, cap, cyl, tor, tube, Part } from './style3d';
+import { rimMaterial, addOutline, mergeSmooth, mat, rbox as rboxS, sph, cap, cyl, tor, tube, Part } from './style3d';
+// soldier boxes: one bevel segment (soft enough under the outline, ~1/3 of the triangles)
+const rbox = (x: number, y: number, z: number, r: number) => rboxS(x, y, z, r, 1);
 
 export const TEAM_COLORS = ['#19c9d6', '#ff7a1f'];
 export const TEAM_NAMES = ['TIDE CORPS', 'EMBER LEGION'];
@@ -77,8 +79,9 @@ type BP = [geo: THREE.BufferGeometry, color: string, m: THREE.Matrix4 | undefine
 interface Look { team: number; kit: KitLook; player: boolean; skin: string; goggles: 'up' | 'down'; lo: boolean }
 function soldierParts(L: Look): BP[] {
   const P = palOf(L.team, L.player ? L.skin : 'standard');
-  const lo = L.lo, S = (r: number, w = 14, h = 10) => sph(r, lo ? 7 : w, lo ? 5 : h), C = (r: number, l: number) => lo ? new THREE.CapsuleGeometry(r, l, 2, 6) : cap(r, l);
-  const T = (r: number, t: number, ts = 18) => tor(r, t, lo ? 4 : 7, lo ? 8 : ts);
+  // segment budget: full soldier ~7k triangles (it is drawn twice with its outline, 60 on screen in a big fight)
+  const lo = L.lo, S = (r: number, w = 14, h = 10) => sph(r, lo ? 7 : Math.max(6, Math.round(w * 0.7)), lo ? 5 : Math.max(4, Math.round(h * 0.7))), C = (r: number, l: number) => lo ? new THREE.CapsuleGeometry(r, l, 2, 6) : new THREE.CapsuleGeometry(r, l, 3, 8);
+  const T = (r: number, t: number, ts = 18) => tor(r, t, lo ? 4 : 5, lo ? 8 : Math.max(8, Math.round(ts * 0.62)));
   const out: BP[] = [];
   const add = (bone: BoneName, geo: THREE.BufferGeometry, color: string, m?: THREE.Matrix4, mk = 0) => out.push([geo, color, m, bone, mk]);
   const heavy = L.kit === 'heavy', bulk = heavy ? 1.14 : 1;
@@ -121,7 +124,7 @@ function soldierParts(L: Look): BP[] {
   } else { // jetpack: two tanks with nozzles
     for (const x of [-0.15, 0.15]) {
       add('torso', C(0.12, 0.34), '#eef1f8', mat(x, 0.04, -0.46));
-      add('torso', cyl(0.1, 0.14, 0.14, lo ? 5 : 12), '#5a6070', mat(x, -0.28, -0.46), 5);
+      add('torso', cyl(0.1, 0.14, 0.14, lo ? 5 : 9), '#5a6070', mat(x, -0.28, -0.46), 5);
       add('torso', T(0.12, 0.025, 12), P.accent, mat(x, 0.16, -0.46, Math.PI / 2, 0, 0), 5);
       add('torso', S(0.06, 8, 6), '#ffa030', mat(x, -0.37, -0.46), 6);
     }
@@ -144,18 +147,18 @@ function soldierParts(L: Look): BP[] {
   }
   const hatR = heavy ? 0.4 : 0.36;
   if (L.kit === 'pilot') { // aviator cap with ear flaps
-    add('head', new THREE.SphereGeometry(0.35, lo ? 8 : 18, lo ? 5 : 12, 0, Math.PI * 2, 0, 1.6), '#6a4430', mat(0, 0.14, -0.01));
+    add('head', new THREE.SphereGeometry(0.35, lo ? 8 : 13, lo ? 5 : 9, 0, Math.PI * 2, 0, 1.6), '#6a4430', mat(0, 0.14, -0.01));
     for (const s of [-1, 1]) add('head', rbox(0.08, 0.26, 0.16, 0.06), '#6a4430', mat(s * 0.31, 0.0, 0.0));
     add('head', T(0.345, 0.05), '#f4e6c8', mat(0, 0.16, -0.01, Math.PI / 2 + 0.2, 0, 0));
   } else {
     const shell = L.kit === 'engineer' ? '#f2c230' : L.kit === 'medic' ? '#f6f6f2' : P.helmet;
-    add('head', new THREE.SphereGeometry(hatR, lo ? 8 : 20, lo ? 5 : 14, 0, Math.PI * 2, 0, 1.72), shell, mat(0, 0.16, -0.02, -0.12, 0, 0), L.player && P.metal > 0.5 ? 5 : P.metal > 0.5 ? 5 : 0);
+    add('head', new THREE.SphereGeometry(hatR, lo ? 8 : 14, lo ? 5 : 10, 0, Math.PI * 2, 0, 1.72), shell, mat(0, 0.16, -0.02, -0.12, 0, 0), L.player && P.metal > 0.5 ? 5 : P.metal > 0.5 ? 5 : 0);
     add('head', T(hatR - 0.01, 0.045, 24), shell, mat(0, 0.12, -0.03, Math.PI / 2 - 0.12, 0, 0));                  // rim
-    if (L.kit !== 'medic' && L.kit !== 'engineer') add('head', tor(hatR + 0.005, 0.05, lo ? 4 : 6, lo ? 8 : 24, Math.PI), P.stripe, mat(0, 0.16, -0.02, 0, Math.PI / 2, 0, 1, 1, 1.15)); // team stripe nose-to-neck
+    if (L.kit !== 'medic' && L.kit !== 'engineer') add('head', tor(hatR + 0.005, 0.05, lo ? 4 : 6, lo ? 8 : 16, Math.PI), P.stripe, mat(0, 0.16, -0.02, 0, Math.PI / 2, 0, 1, 1, 1.15)); // team stripe nose-to-neck
     if (L.kit === 'medic') { add('head', rbox(0.18, 0.06, 0.03, 0.015), '#38c060', mat(0, 0.36, 0.28, -0.7, 0, 0)); add('head', rbox(0.06, 0.18, 0.03, 0.015), '#38c060', mat(0, 0.36, 0.28, -0.7, 0, 0)); }
     if (L.kit === 'engineer') { add('head', cyl(0.06, 0.07, 0.07, lo ? 5 : 10), '#5a5a60', mat(0, 0.34, 0.25, -0.9, 0, 0), 5); add('head', S(0.05, 8, 6), '#fff2b0', mat(0, 0.37, 0.29), 6); add('head', T(0.37, 0.03), shell, mat(0, 0.13, 0, Math.PI / 2, 0, 0, 1, 1.12, 1)); }
     if (heavy) add('head', rbox(0.5, 0.12, 0.1, 0.05), '#2a3040', mat(0, 0.04, 0.3), 2);                              // visor
-    if (L.kit === 'recon') add('head', new THREE.SphereGeometry(hatR + 0.04, lo ? 8 : 18, lo ? 5 : 12, Math.PI * 0.15, Math.PI * 1.7, 0, 1.9), jacketLo, mat(0, 0.14, -0.03, 0, Math.PI, 0)); // hood over the helmet
+    if (L.kit === 'recon') add('head', new THREE.SphereGeometry(hatR + 0.04, lo ? 8 : 13, lo ? 5 : 9, Math.PI * 0.15, Math.PI * 1.7, 0, 1.9), jacketLo, mat(0, 0.14, -0.03, 0, Math.PI, 0)); // hood over the helmet
     if (L.player) add('head', rbox(0.1, 0.1, 0.03, 0.02), GOLD, mat(0, 0.36, 0.25, -0.75, 0, Math.PI / 4), 5);      // gold emblem
     for (const s of [-1, 1]) add('head', S(0.1, 10, 8), '#22242e', mat(s * 0.33, 0.06, 0, 0, 0, 0, 0.6, 1.1, 1));   // ear pads
   }
@@ -165,8 +168,8 @@ function soldierParts(L: Look): BP[] {
     const gy = down ? 0.13 : 0.3, gz = down ? 0.29 : 0.24, tilt = down ? 0 : -0.55;
     add('head', T(hatR + 0.005, 0.03, 24), '#1a1c26', mat(0, gy - 0.02, -0.02, Math.PI / 2 + tilt * 0.3, 0, 0, 1, 1.02, 1));
     for (const x of [-0.1, 0.1]) {
-      add('head', cyl(big ? 0.1 : 0.085, big ? 0.1 : 0.085, 0.07, lo ? 6 : 14), '#3a3c48', mat(x, gy, gz, Math.PI / 2 + tilt, 0, 0), 5);
-      add('head', cyl(big ? 0.082 : 0.07, big ? 0.082 : 0.07, 0.02, lo ? 6 : 14), welding ? '#2a2a30' : L.team === 0 ? '#9fe6ff' : '#ffc88a', mat(x, gy + (down ? 0 : 0.02), gz + 0.035, Math.PI / 2 + tilt, 0, 0), 2);
+      add('head', cyl(big ? 0.1 : 0.085, big ? 0.1 : 0.085, 0.07, lo ? 6 : 10), '#3a3c48', mat(x, gy, gz, Math.PI / 2 + tilt, 0, 0), 5);
+      add('head', cyl(big ? 0.082 : 0.07, big ? 0.082 : 0.07, 0.02, lo ? 6 : 10), welding ? '#2a2a30' : L.team === 0 ? '#9fe6ff' : '#ffc88a', mat(x, gy + (down ? 0 : 0.02), gz + 0.035, Math.PI / 2 + tilt, 0, 0), 2);
       if (down) { add('head', S(0.032, 8, 6), '#141820', mat(x, gy, gz + 0.05)); add('head', S(0.012, 6, 4), '#ffffff', mat(x + 0.02, gy + 0.02, gz + 0.06)); }
     }
   }
@@ -573,4 +576,11 @@ export function buildViewArms(team: number, skin = 'standard'): { right: THREE.M
   const right = new THREE.Mesh(g, m1), left = new THREE.Mesh(g, m1);
   for (const a of [right, left]) { addOutline(a, 0.008); a.renderOrder = 5; a.traverse((o) => { (o as THREE.Mesh).renderOrder = 5; }); }
   return { right, left };
+}
+
+/** Outlines are under a pixel wide past ~28 m: hide them there so the vertex work (skinning twice) is skipped. Toggles only on change. */
+export function setRobotOutline(m: RobotModel & { olOn?: boolean; olGun?: string }, on: boolean) {
+  if (m.olOn === on && m.olGun === m.gunId) return;
+  m.olOn = on; m.olGun = m.gunId;
+  m.root.traverse((o) => { if (o.name === 'outline') o.visible = on; });
 }

@@ -96,7 +96,7 @@ export function mat(x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx 
   e.set(rx, ry, rz); q.setFromEuler(e);
   return m4.clone().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
 }
-export const rbox = (x: number, y: number, z: number, r: number) => new RoundedBoxGeometry(x, y, z, 2, Math.min(r, x / 2.01, y / 2.01, z / 2.01));
+export const rbox = (x: number, y: number, z: number, r: number, seg = 2) => new RoundedBoxGeometry(x, y, z, seg, Math.min(r, x / 2.01, y / 2.01, z / 2.01));
 export const sph = (r: number, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h);
 export const cap = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 10);
 export const cyl = (r0: number, r1: number, h: number, seg = 12) => new THREE.CylinderGeometry(r0, r1, h, seg);
