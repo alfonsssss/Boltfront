@@ -12,6 +12,7 @@ import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav, walkableTo } from './nav';
 import { MAPS, CUR, pickMap, mapFromUrl } from './maps';
+import { Tutorial } from './tutorial';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
@@ -25,10 +26,10 @@ import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { map?: string; weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
+interface Save { tut?: boolean; map?: string; weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
-  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
+  const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'ak47', gad: 'rocket', kit: 'pilot', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
   try { const s = Platform.getItem(SAVE_KEY); if (s) return { ...d, ...JSON.parse(s) }; } catch {}
   return d;
 }
@@ -44,7 +45,7 @@ async function boot() {
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
   if (!Array.isArray(save.owned)) { save.owned = [save.prim, save.gad]; persist(); } // unlock system: old saves keep the weapons they had picked
   const unl = (id: string) => isUnlocked(id, save.xp, save.owned);
-  if (!unl(save.kit)) save.kit = 'assault'; if (!save.sec || !unl(save.sec)) save.sec = 'm1911'; save.att ??= {}; if (!unl(save.skin)) save.skin = 'standard';
+  if (!unl(save.kit)) save.kit = 'pilot'; if (!save.sec || !unl(save.sec)) save.sec = 'm1911'; save.att ??= {}; if (!unl(save.skin)) save.skin = 'standard';
   setPlayerSkin(save.skin);
   const touch = Platform.device !== 'desktop';
   document.body.classList.toggle('is-touch', touch);
@@ -76,6 +77,8 @@ async function boot() {
 
   const uiRoot = document.getElementById('ui')!;
   const hud = new HUD(uiRoot);
+  const tut = new Tutorial(uiRoot, touch); tut.onDone = () => { save.tut = true; persist(); }; let helpChipShown = false;
+  (window as any).__tut = tut;
   const overlay = document.createElement('div'); overlay.className = 'overlay'; uiRoot.appendChild(overlay);
   initInput(canvas, touch);
   if (touch) buildTouchControls(uiRoot);
@@ -271,7 +274,7 @@ async function boot() {
 
   const startPlay = () => {
     initAudio(); applySound();
-    if (state === 'start') { game.equipPlayer(); if (!touch) hud.startHints(); else if (save.battles < 3) hud.hintT = 12; }
+    if (state === 'start') { game.equipPlayer(); tut.begin(!save.tut && !game.autopilot, !helpChipShown, game); helpChipShown = true; } // first battle ever: short tutorial; first battle of a session: 'Press H for help' chip
     hide(); state = 'play';
     requestLock();
     Platform.gameplayStart();
@@ -543,6 +546,7 @@ async function boot() {
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
     sky.position.copy(camera.position);
     hud.update(dt);
+    tut.update(dt, game, state === 'play' && !game.over);
     // the small 3D previews in the menu start after the loading screen is gone (their own shaders compile then)
     if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
     if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }

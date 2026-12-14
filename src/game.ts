@@ -503,7 +503,7 @@ export class Game {
     u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0; u.vehicle = null; u.claim = null; u.cover = null; u.nades = 1; u.nadeCd = 6 + Math.random() * 6; u.flank = 0;
     if (!u.squad && !u.isPlayer && spot.pi < 0 && !initial || !u.isPlayer && initial && Math.random() < 0.5) {
       const free = this.vehicles.filter((v) => v.alive && v.team === u.team && !v.driver && !v.claimedBy && Math.hypot(v.pos.x - x, v.pos.z - z) < 40);
-      if (free.length && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; u.claimT = 0; }
+      if (free.length && this.time >= 5 && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; u.claimT = 0; }
     }
     if (!u.model.root.parent) this.scene.add(u.model.root); // same model is reused (debris are pooled copies)
     resetSoldier(u.model); if (!u.model.root.parent) this.scene.add(u.model.root);
@@ -1543,7 +1543,7 @@ export class Game {
       }
       // drop stale claims (claimant died, respawned with another plan or took another vehicle)
       if (v.claimedBy) { const c = v.claimedBy as Unit; if (!c.alive || c.claim !== v || c.vehicle) v.claimedBy = null; }
-      if (!v.driver && !v.claimedBy && Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) < 25) {
+      if (!v.driver && !v.claimedBy && this.time >= 5 && Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) < 25) { // first 5 s: vehicles stay free so the player can grab one
         // a fresh vehicle at base: get a bot into it within a few seconds (nearest free bot, else a waiting one respawns next to it)
         v.waitT = (v.waitT ?? 0) + dt;
         if (v.waitT > 1.2) {

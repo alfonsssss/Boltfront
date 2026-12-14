@@ -141,20 +141,30 @@ export function buildVehicle(kind: VKind, team: number) {
     driverFig.position.set(0, 0.75, 1.05); driverFig.scale.setScalar(0.85); turret.add(driverFig); // pilot behind the glass
     { const a = new THREE.Group(); a.position.set(-0.9, 1.9, -0.7); const w = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 2.0, 4).translate(0, 1.0, 0), dark); a.add(w); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), glow); tip.position.y = 2.0; a.add(tip); turret.add(a); ants.push(a); }
   } else if (kind === 'buggy') {
-    box(1.9, 0.35, 3.4, body, root, 0, 0.75, 0, 0.12);
-    box(1.75, 0.32, 1.1, acc, root, 0, 0.99, 1.15, 0.1);          // hood
-    box(1.6, 0.25, 0.9, acc2, root, 0, 0.95, -1.35, 0.08);       // rear deck
-    box(0.4, 0.18, 2.6, acc, root, -0.98, 0.72, 0, 0.06); box(0.4, 0.18, 2.6, acc, root, 0.98, 0.72, 0, 0.06); // side skirts
-    // roll cage
-    for (const sx of [-0.75, 0.75]) { box(0.1, 1.0, 0.1, dark, root, sx, 1.4, -0.2, 0.03); box(0.1, 0.1, 1.4, dark, root, sx, 1.9, -0.6, 0.03); }
-    box(1.6, 0.1, 0.1, dark, root, 0, 1.9, -0.2, 0.03);
-    flat(1.2, 0.08, 0.06, glow, root, 0, 0.82, 1.71);               // light bar
-    flat(0.26, 0.14, 0.05, lamp, root, -0.6, 1.0, 1.72); flat(0.26, 0.14, 0.05, lamp, root, 0.6, 1.0, 1.72); // headlights
-    flat(0.2, 0.1, 0.05, tail, root, -0.7, 0.85, -1.72); flat(0.2, 0.1, 0.05, tail, root, 0.7, 0.85, -1.72);
+    // dune buggy: low wedge chassis, chunky fenders over big off-road tyres, curved tube roll cage, gun on a rear ring mount
+    box(1.7, 0.42, 3.3, body, root, 0, 0.78, -0.05, 0.16);                                   // tub
+    { const nose = box(1.5, 0.34, 1.0, body, root, 0, 0.82, 1.55, 0.14); nose.rotation.x = 0.28; } // sloped nose
+    box(1.62, 0.12, 0.9, acc, root, 0, 1.02, 1.3, 0.05);                                        // hood stripe
+    box(1.9, 0.22, 0.28, dark, root, 0, 0.62, 2.12, 0.08);                                       // front bumper
+    for (const sx of [-1, 1]) { box(0.08, 0.32, 0.08, dark, root, sx * 0.55, 0.82, 2.12, 0.02); }
+    box(1.5, 0.3, 0.7, acc2, root, 0, 0.98, -1.4, 0.1);                                          // engine cover
+    for (const sx of [-1, 1]) {
+      box(0.5, 0.16, 1.05, body, root, sx * 0.98, 1.08, 1.2, 0.07);                              // front fenders
+      box(0.5, 0.16, 1.05, body, root, sx * 0.98, 1.1, -1.2, 0.07);                              // rear fenders
+      box(0.12, 0.3, 1.3, acc, root, sx * 0.88, 0.72, 0, 0.05);                                  // side step
+    }
+    // roll cage: two curved hoops + top rails (tubes)
+    const tubeM = dark;
+    for (const zc of [0.45, -0.85]) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.055, 6, 16, Math.PI), tubeM); hoop.position.set(0, 1.0, zc); hoop.scale.set(1, 1.15, 1); hoop.castShadow = true; root.add(hoop); parts.push(hoop); }
+    for (const sx of [-0.7, 0.7]) { const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6).rotateX(Math.PI / 2), tubeM); rail.position.set(sx * 0.62, 1.72, -0.2); rail.castShadow = true; root.add(rail); parts.push(rail); }
+    flat(1.0, 0.08, 0.06, glow, root, 0, 1.86, 0.45);                                           // roof light bar
+    flat(0.24, 0.13, 0.05, lamp, root, -0.55, 0.98, 2.05); flat(0.24, 0.13, 0.05, lamp, root, 0.55, 0.98, 2.05); // headlights
+    flat(0.2, 0.1, 0.05, tail, root, -0.65, 0.95, -1.76); flat(0.2, 0.1, 0.05, tail, root, 0.65, 0.95, -1.76);
+    { const spare = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.13, 8, 16), dark); spare.position.set(0, 1.3, -1.82); spare.castShadow = true; root.add(spare); parts.push(spare); } // spare tyre
     exhaust.position.set(0.6, 0.7, -1.8); root.add(exhaust);
-    const wg = new THREE.TorusGeometry(0.31, 0.15, 10, 22); wg.rotateY(Math.PI / 2); wg.scale(1.6, 1, 1);
-    const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.36, 14).rotateZ(Math.PI / 2);
-    for (const [x, z] of [[-1.0, 1.2], [1.0, 1.2], [-1.0, -1.2], [1.0, -1.2]]) {
+    const wg = new THREE.TorusGeometry(0.34, 0.19, 10, 22); wg.rotateY(Math.PI / 2); wg.scale(1.9, 1, 1); // chunky off-road tyres
+    const hub = new THREE.CylinderGeometry(0.22, 0.22, 0.42, 14).rotateZ(Math.PI / 2);
+    for (const [x, z] of [[-1.02, 1.2], [1.02, 1.2], [-1.02, -1.2], [1.02, -1.2]]) {
       const sp = new THREE.Group(); sp.position.set(x, 0.45, z); root.add(sp); sp.userData.susp = true;
       const w = new THREE.Mesh(wg, dark); w.castShadow = true; sp.add(w); parts.push(w); wheels.push(w); addOutline(w, 0.03);
       const hb = new THREE.Mesh(hub, acc); w.add(hb); const nut = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.3), acc2); w.add(nut); // the gold bar shows the spin
@@ -165,8 +175,8 @@ export function buildVehicle(kind: VKind, team: number) {
     box(0.5, 0.5, 0.12, dark, root, 0, 1.15, -0.25, 0.04); // seat back
     // whip antenna on the roll cage
     { const a = new THREE.Group(); a.position.set(-0.75, 1.95, -1.25); const w = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 1.6, 4).translate(0, 0.8, 0), dark); a.add(w); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), tail); tip.position.y = 1.6; a.add(tip); root.add(a); ants.push(a); }
-    turret.position.set(0, 2.0, -0.6); root.add(turret);
-    box(0.5, 0.3, 0.5, dark, turret, 0, 0.1, 0, 0.06);
+    turret.position.set(0, 1.62, -0.95); root.add(turret);
+    box(0.44, 0.26, 0.5, dark, turret, 0, 0.1, 0, 0.06); box(0.7, 0.36, 0.06, acc2, turret, 0, 0.22, 0.32, 0.03); // gun + small shield
     barrel.position.set(0, 0.15, 0.1); turret.add(barrel);
     box(0.16, 0.16, 1.2, acc, barrel, 0, 0, 0.55, 0.04);
     muzzle.position.set(0, 0, 1.2); barrel.add(muzzle);

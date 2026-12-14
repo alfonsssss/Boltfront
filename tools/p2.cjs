@@ -10,10 +10,10 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:5230/?noauto&map=sunset'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(3000);
   await p.screenshot({ path: `${out}/class-select.png` });
   const lock = await p.evaluate(() => { const s = window.__save(); return { rail: window.__pick('p', 'rail'), heavy: window.__pick('k', 'heavy'), gold: window.__pick('s', 'gold'), prim: s.prim, kit: s.kit, skin: s.skin, eng: window.__pick('k', 'engineer') }; });
-  log('locked items refused at rank 1', lock, !lock.rail && !lock.heavy && !lock.gold && lock.prim === 'rifle' && lock.kit === 'assault' && !lock.eng);
+  log('locked items refused at rank 1', lock, !lock.rail && !lock.heavy && !lock.gold && lock.prim === 'ak47' && lock.kit === 'pilot' && !lock.eng);
   await p.click('.wpn[data-p="rail"]'); await p.waitForTimeout(200);
   const ui = await p.evaluate(() => ({ prim: window.__save().prim, lockTxt: document.querySelector('.wpn[data-p="rail"] .lock')?.textContent, next: document.querySelector('.nxt b')?.textContent }));
-  log('click on locked card does nothing + lock label + next unlock', ui, ui.prim === 'rifle' && ui.lockTxt === 'Rank 12' && ui.next === 'AK-47');
+  log('click on locked card does nothing + lock label + next unlock', ui, ui.prim === 'ak47' && ui.lockTxt === 'Rank 12' && ui.next === 'MP5');
   // earn XP -> unlocks; save survives a reload
   await p.evaluate(() => { const s = window.__save(); s.xp = 15000; window.__pick('k', 'heavy'); window.__pick('p', 'lmg'); window.__pick('k', 'recon'); window.__pick('p', 'scatter'); window.__pick('s', 'desert'); });
   await p.reload(); await p.waitForTimeout(3000);

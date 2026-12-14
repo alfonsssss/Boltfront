@@ -716,3 +716,17 @@ body.has-streak .tb.streak{background:var(--gold);border-color:var(--ink)}
 .sec.menu span{display:block;font-size:.72em;color:#4a5578;margin-top:.15em}
 .overfull .dbtns{width:min(30em,92vw)}
 .overfull .dbtns .big{min-width:0}
+
+/* first-battle tutorial coach card + 'Press H for help' chip */
+.tut{position:absolute;left:50%;top:calc(max(12px,var(--safe-area-inset-top,0px)) + 7.2em);transform:translate(-50%,-.6em);width:min(25em,86vw);background:var(--snow);color:var(--ink);border:var(--edge);box-shadow:var(--drop);border-radius:.8em;padding:.55em .9em .6em;text-align:center;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;font-size:.9em}
+.tut.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.tut.hidden{opacity:0;pointer-events:none}
+.tut>b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:1.25em;letter-spacing:.06em;color:#e2642a}
+.tut p{margin:.2em 0 .35em;font-weight:600;line-height:1.35}
+.tut kbd{display:inline-block;min-width:1.6em;padding:0 .35em;margin:0 .1em;border:2px solid var(--ink);border-bottom-width:3px;border-radius:.3em;background:#fff;font:inherit;font-size:.85em}
+.tut .tn{position:absolute;left:.8em;top:.55em;font-size:.75em;font-weight:700;opacity:.55}
+.tut .tskip{background:none;border:none;color:var(--ink);opacity:.6;font:inherit;font-size:.78em;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+.tut .tskip:hover{opacity:1}
+.helpchip{position:absolute;left:50%;bottom:calc(max(12px,var(--safe-area-inset-bottom,0px)) + 9.5em);transform:translateX(-50%);background:var(--snow);color:var(--ink);border:var(--edge);box-shadow:var(--drop);border-radius:2em;padding:.35em 1em;font-weight:700;font-size:.9em;opacity:0;transition:opacity .4s;pointer-events:none}
+.helpchip.show{opacity:1}
+.helpchip kbd{display:inline-block;min-width:1.5em;padding:0 .3em;border:2px solid var(--ink);border-bottom-width:3px;border-radius:.3em;background:#fff;font:inherit}
