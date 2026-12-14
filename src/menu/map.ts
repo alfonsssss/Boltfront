@@ -14,7 +14,7 @@ const pins = () => POINTS.map((p) => `<i class="mpin" style="left:${smx(p.x)}%;t
   + BASES.map((b, t) => `<i class="mbase" style="left:${smx(b.x)}%;top:${smz(b.z)}%;background:${TEAM_COLORS[t]}"></i>`).join('');
 
 /**
- * Play flow, step 2: the map (four maps; picking another one reloads the page, the world is built once at boot),
+ * Play flow, step 2: the map (four maps, swapped in place without a reload),
  * the weather as segment buttons, a folded "Advanced" box with the battle settings, and DEPLOY.
  * Every choice is saved for next time.
  */
@@ -45,12 +45,12 @@ export function mapScreen(n: Nav): Screen {
       </div>`;
     },
     bind: (el, r) => {
-      el.querySelectorAll<HTMLElement>('[data-mapid]').forEach((b) => b.addEventListener('click', (e) => {
-        e.stopPropagation(); sfx.click(); if (b.dataset.mapid === CUR.id) return;
-        // the world (terrain, nav, props) is built once at boot: a new map loads fresh and reopens this screen
-        ctx.save.map = b.dataset.mapid; ctx.persist(); try { sessionStorage.setItem('bf_open', 'map'); } catch {}
-        el.querySelectorAll('[data-mapid]').forEach((x) => x.classList.toggle('sel', x === b)); b.textContent = 'LOADING...';
-        const u = new URL(location.href); u.searchParams.delete('mapid'); setTimeout(() => location.replace(u.toString()), 60);
+      el.querySelectorAll<HTMLElement>('[data-mapid]').forEach((b) => b.addEventListener('click', async (e) => {
+        e.stopPropagation(); sfx.click(); if (b.dataset.mapid === CUR.id || el.classList.contains('busy')) return;
+        el.classList.add('busy'); b.textContent = 'LOADING...';
+        await new Promise((ok) => setTimeout(ok, 30)); // let the label paint before the rebuild
+        await ctx.switchMap(b.dataset.mapid!);
+        ctx.dirty = false; r.refresh();
       }));
       el.querySelectorAll<HTMLElement>('[data-wx]').forEach((b) => b.addEventListener('click', (e) => {
         e.stopPropagation(); sfx.click(); ctx.save.weather = b.dataset.wx; ctx.persist(); ctx.previewWeather(ctx.save.weather!);

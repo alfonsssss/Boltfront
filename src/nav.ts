@@ -19,6 +19,7 @@ function passable(a: number, b: number, len: number) {
 }
 
 export function buildNav() {
+  fields.length = 0; vfields.length = 0; // rebuilt after a map change
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = cx(i), z = cx(j), k = j * N + i;
     H[k] = height(x, z);

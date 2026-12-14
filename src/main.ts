@@ -194,6 +194,18 @@ async function boot() {
     game: () => game, newGame, startPlay, applySound, vol, applyMotion,
     previewWeather: (id) => { if (state === 'start' && id !== 'random') applyVariant(pickVariant(id), { renderer, scene, sky, sun, hemi, fill, post: () => post }); },
     mapUrl, daily, rewardText, dirty: false,
+    switchMap: async (id) => {
+      if (id === CUR.id) return;
+      save.map = id; persist();
+      applyMap(pickMap(id)); buildTerrain(scene); buildNav();
+      hud.terrainImg = null; mapCache = '';
+      newGame();
+      // compile the new map's shaders now, behind the menu, so the first frames of the battle don't stall
+      renderer.setRenderTarget(post!.composer.readBuffer);
+      try { await renderer.compileAsync(scene, camera); } catch {}
+      renderer.setRenderTarget(null);
+      const u = new URL(location.href); if (u.searchParams.has('mapid')) { u.searchParams.delete('mapid'); history.replaceState(null, '', u.toString()); }
+    },
   };
   const menu = createMenu(menuCtx);
   // menu clicks are a user gesture: start the audio there, so clicks, sliders and the menu music work before the first battle
@@ -426,7 +438,7 @@ async function boot() {
     style3d.nightVisionU.value = nvOn && state === 'play' && game.player.alive && !game.over && style3d.thermalU.value < 0.5 ? 1 : 0;
     if (style3d.nightVisionU.value > 0.5) for (const u of game.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1; // goggles pick out enemy soldiers (green silhouette, see gfx.ts)
     post!.composer.render(dt);
-    if (drawn < 3 && ++drawn === 2) { mark('first-frame'); hideBoot(); }
+    if (drawn < 3 && ++drawn === 1) { mark('first-frame'); hideBoot(); }
   };
   let drawn = 0;
   // the loading screen stays until the first frames (with shadows) are on screen, so the menu never appears frozen

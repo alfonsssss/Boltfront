@@ -23,6 +23,8 @@ export interface MenuCtx {
   /** show a weather variant on the live island behind the menu */
   previewWeather(id: string): void;
   /** top-down picture of the island (data URL) */
+  /** swap the map in place (terrain, nav, decor, a fresh battle behind the menu) */
+  switchMap(id: string): Promise<void>;
   mapUrl(): string;
   daily(): DailySave;
   rewardText(k: number): string;

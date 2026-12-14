@@ -336,7 +336,18 @@ export function setWaterLook(sky: string, haze: string) {
   if (!waterMat) return; waterMat.uniforms.uSky.value.set(sky); waterMat.uniforms.uHaze.value.set(haze); waterMat.uniforms.uSun.value.copy(SUN_LIGHT_DIR);
 }
 
+let mapRoot: THREE.Group | null = null;
+const disposeTree = (o: THREE.Object3D) => o.traverse((c: any) => {
+  c.geometry?.dispose?.();
+  for (const m of Array.isArray(c.material) ? c.material : c.material ? [c.material] : []) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); }
+});
+/** Builds (or rebuilds, after applyMap) everything that belongs to the map: ground, sea, rocks, cover, decor, landmarks.
+ *  It all lives under one group, so switching maps in the menu swaps it in place without a page reload. */
 export function buildTerrain(scene: THREE.Scene) {
+  if (mapRoot) { scene.remove(mapRoot); disposeTree(mapRoot); waterMat?.uniforms.uH.value?.dispose(); }
+  obstacles.length = 0; foliage.length = 0; for (const c of fgrid) c.length = 0;
+  mapRoot = new THREE.Group(); mapRoot.name = 'map'; scene.add(mapRoot);
+  const root = mapRoot as unknown as THREE.Scene; // the builders below only call .add()
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -344,7 +355,7 @@ export function buildTerrain(scene: THREE.Scene) {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, terrainMaterial()); mesh.name = 'terrain';
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  root.add(mesh);
 
   // sea: dense grid near the island for waves, coarse plane beyond
   waterMat = waterMaterial();
@@ -352,13 +363,13 @@ export function buildTerrain(scene: THREE.Scene) {
   waterMat.uniforms.uTime = shared.uTime;
   const near = new THREE.Mesh(new THREE.PlaneGeometry(SIZE + 260, SIZE + 260, 180, 180), waterMat);
   near.rotation.x = -Math.PI / 2; near.position.y = WATER;
-  scene.add(near);
+  root.add(near);
   const ring = new THREE.Mesh(new THREE.RingGeometry((SIZE + 250) * 0.5, 2400, 48, 1), waterMat);
   ring.rotation.x = -Math.PI / 2; ring.position.y = WATER - 0.05;
-  scene.add(ring);
+  root.add(ring);
 
-  buildProps(scene);
-  world = new World(scene, obstacles);
+  buildProps(root);
+  world = new World(root, obstacles);
 }
 
 function rockMaterial(color: string) {

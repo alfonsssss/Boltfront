@@ -33,11 +33,7 @@ export function createMenu(ctx: MenuCtx) {
   (window as any).__menu = n; // test hook (screenshots)
   return {
     router,
-    home: () => {
-      router.open(homeScreen(n), 'mhome');
-      let o: string | null = null; try { o = sessionStorage.getItem('bf_open'); sessionStorage.removeItem('bf_open'); } catch {}
-      if (o === 'map') n.open.map(); // back on the map screen after a map change reload
-    },
+    home: () => router.open(homeScreen(n), 'mhome'),
     pause: (a: PauseActions) => router.open(pauseScreen(n, a), 'mpause'),
     /** the overlay is about to show something else (death, victory) or nothing */
     close: () => router.close(),
