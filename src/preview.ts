@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildGun } from './guns';
 import { buildEnv } from './gfx';
-import { TEAM_COLORS, buildRobot, animateRobot, setGun, RobotModel } from './robot';
+import { TEAM_COLORS, buildRobot, animateRobot, setGun, setKitLook, RobotModel } from './robot';
 
 /**
  * Live 3D weapon previews for the loadout cards: one small offscreen WebGL renderer draws every visible
@@ -9,7 +9,7 @@ import { TEAM_COLORS, buildRobot, animateRobot, setGun, RobotModel } from './rob
  */
 export class GunPreview {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(26, 2, 0.1, 20);
-  guns = new Map<string, THREE.Group>(); W = 220; H = 110; t = 0; running = false;
+  guns = new Map<string, THREE.Group>(); W = 300; H = 150; t = 0; running = false;
   constructor() {
     const cv = document.createElement('canvas');
     this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -31,14 +31,14 @@ export class GunPreview {
     }
     return g;
   }
-  /** draw every <canvas data-gun> inside root */
+  /** draw every <canvas data-gun> inside root (cards inside a .sel element, and data-spin="1" canvases, turn slowly) */
   frame(root: HTMLElement, dt: number) {
     this.t += dt;
     const cvs = root.querySelectorAll<HTMLCanvasElement>('canvas[data-gun]');
     // only the selected card turns; the rest are drawn once (a few new ones per frame so opening the menu never stalls)
     let fresh = 0;
     cvs.forEach((cv, i) => {
-      const id = cv.dataset.gun!, sel = !!cv.closest('.sel');
+      const id = cv.dataset.gun!, sel = cv.dataset.spin === '1' || !!cv.closest('.sel');
       if (!sel && cv.dataset.drawn === id) return;
       if (!sel && ++fresh > 3) return;
       const g = this.gun(id);
@@ -54,7 +54,8 @@ export class GunPreview {
 
 /**
  * Garage / MVP close-up: one small renderer draws a slowly turning robot on a lit platform into any
- * <canvas data-robot> (data-team, data-gun, data-player, data-close="1" for a head-and-shoulders shot).
+ * <canvas data-robot> (data-team, data-gun, data-player, data-close="1" for a head-and-shoulders shot;
+ * player soldiers also take data-skin and data-kit for the class gear).
  */
 export class RobotPreview {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 0.8, 0.1, 40);
@@ -76,18 +77,22 @@ export class RobotPreview {
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[0]).multiplyScalar(2) }));
     this.ring.rotation.x = Math.PI / 2; this.ring.position.y = 0.01; this.scene.add(this.ring);
   }
-  /** drop cached player robots (after a skin change) */
-  clear() { for (const [k, m] of this.bots) if (k.endsWith(':true')) this.bots.delete(k); }
-  private bot(team: number, isPlayer: boolean, gun: string) {
-    const k = team + ':' + isPlayer; let m = this.bots.get(k);
-    if (!m) { m = buildRobot(team, isPlayer); m.root.traverse((o) => { o.castShadow = true; }); this.bots.set(k, m); }
+  /** drop cached player robots that follow the current skin (after a skin change) */
+  clear() { for (const k of [...this.bots.keys()]) { const [, pl, sk] = k.split(':'); if (pl === 'true' && !sk) this.bots.delete(k); } }
+  /** one cached model per team / skin / class look, so two previews side by side never rebuild each other's body */
+  private bot(team: number, isPlayer: boolean, gun: string, skin?: string, kit?: string) {
+    const k = `${team}:${isPlayer}:${isPlayer ? skin ?? '' : ''}:${kit ?? ''}`; let m = this.bots.get(k);
+    if (!m) {
+      m = buildRobot(team, isPlayer, isPlayer ? skin : undefined); if (kit) setKitLook(m, kit, true);
+      m.root.traverse((o) => { o.castShadow = true; }); this.bots.set(k, m);
+    }
     setGun(m, gun); return m;
   }
   frame(root: HTMLElement, dt: number, playerGun: string) {
     this.t += dt;
     root.querySelectorAll<HTMLCanvasElement>('canvas[data-robot]').forEach((cv) => {
       const team = +(cv.dataset.team ?? 0), isPlayer = cv.dataset.player !== '0', close = cv.dataset.close === '1';
-      const m = this.bot(team, isPlayer, cv.dataset.robot === 'player' ? playerGun : cv.dataset.gun ?? 'rifle');
+      const m = this.bot(team, isPlayer, cv.dataset.gun ?? (cv.dataset.robot === 'player' ? playerGun : 'rifle'), cv.dataset.skin, cv.dataset.kit);
       this.scene.add(m.root); m.root.position.set(0, 0, 0); m.root.rotation.y = close ? 0.5 + Math.sin(this.t * 0.5) * 0.35 : this.t * 0.45 + 0.6;
       m.kick = 0; m.stagger = 0; m.reload = -1; m.sprint = 0; m.footL = m.footR = 0; m.uni.uFlash.value = 0;
       animateRobot(m, 0, 0, close ? 0.05 : 0, this.t);

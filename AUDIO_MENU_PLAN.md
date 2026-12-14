@@ -138,7 +138,8 @@ Vapentyper och vilka vapen som använder dem (varje vapen har egen tonhöjd/niv�
 ### A4: inställningar
 
 Nya fält i sparfilen: `vol: { master, fx, music }` (0–1, standard 0,8 / 1 / 0,6). Gamla `sound` (ljud av/på) och
-`music` (musik av/på) finns kvar och respekteras. Ambiens följer Effekter-reglaget.
+`music` (musik av/på) finns kvar och respekteras. Ambiens följer Effekter-reglaget. Reglagen sitter i
+Inställningar (hemskärmen och pausmenyn, samma modal). Musik-reglaget på 0 betyder musik av (`music` sätts då till false).
 
 ### Ljudfiler
 
@@ -160,7 +161,72 @@ _Byggd 2026-12-14 21:36 UTC av `npm run sfx`: 113 platser, 2.40 MB MP3 (budget 4
 
 ## Del B: huvudmenyn
 
-(fylls i när menyn är klar)
+### Struktur: `src/menu/`
+
+| Fil | Innehåll |
+|---|---|
+| `router.ts` | Skärmstack: `go()`, `back()`, `home()`, `refresh()`, en modal ovanpå. Tillbaka-knapp uppe till vänster och **Backspace** som genväg (aldrig Escape). Fade + slide 200 ms (av med "Minska rörelse"). |
+| `ctx.ts` | `MenuCtx`: det menyn behöver från spelet (spara, välja utrustning, bygga om striden, starta, ljud). |
+| `common.ts` | Namn, låsetiketter, statistikstaplar, ikoner (inline-SVG) och lägesillustrationerna. |
+| `home.ts` | Hemskärmen. |
+| `mode.ts`, `map.ts` | Spela-flödet ("Ändra"): läge, sedan karta + väder + Avancerat + DEPLOY. |
+| `loadout.ts`, `skins.ts`, `workshop.ts`, `challenges.ts` | Var sin skärm. |
+| `settings.ts` | Inställningsmodalen (används från hem och paus). |
+| `pause.ts` | Pausmenyn i samma stil. |
+| `respawn.ts` | Den kompakta loadouten på döds-/deployskärmen (oförändrat beteende, flyttad ut ur main.ts). |
+| `menu.css` | Stilen. |
+| `index.ts` | Kopplar ihop skärmarna (`createMenu`). |
+
+`main.ts` har bara kvar spelstart, striden, döds-/segerskärmarna, flygräd-kartan och butiken i Vågor. Spartypen flyttade
+till `src/save.ts` (samma fält, samma nyckel `boltfront_v1`; inga nya fält behövdes för menyn: läge, väder och
+stridsinställningar fanns redan i sparfilen).
+
+### Beslut
+
+- **Engelsk text i menyn.** Spelet är på engelska och CrazyGames-publiken är internationell, så SPELA = **PLAY**,
+  "← Tillbaka" = **← BACK**, "Ändra" = **CHANGE**, "Klar" = **DONE** osv.
+- **En karta.** Spelet har en ö (ingen Volcano Isle, Canyon Run eller Snow Pass), så kartskärmen visar ett stort kort
+  med öns miniatyr (samma bild som deploy-kartan) i stället för fyra kort. Ön heter **Sunset Island** i menyn. Vädret
+  (Slumpa/Solnedgång/Dimma/Storm/Natt) är segmentknappar; väder byter ljus, stämning och rumsljud (se A2-tabellen).
+  Fler kartor vore ny gameplay och ingår inte.
+- **Ett klick in i spelet.** PLAY startar direkt med senaste läge och väder. Ny profil = Conquest på Sunset Island med
+  slumpat väder. Striden är redan byggd bakom menyn, så klicket startar på en gång.
+- **Striden byggs om bara när det behövs.** Byte av läge eller stridsinställning markerar striden som ändrad; den byggs
+  om en gång vid DEPLOY eller när man kommer tillbaka till hem (förut byggdes den om vid varje klick).
+- **Ljudet startar vid första klicket i menyn** (en användargest), så knappklick, reglage och menymusiken hörs redan
+  innan första striden. CrazyGames-muten (`Platform.muted`) gäller som förut.
+- **Textstorlek.** Menyn har basstorlek `max(13px, 16px × skala)`, där skala = min(bredd/1280, höjd/720). Vid 800×450
+  är basen 13 px och ingen text i menyn är mindre än 13 px (kontrolleras av `tools/menushots.cjs`).
+- **Knappar.** Minst 44 px höga på touch-enheter (`body.is-touch`), minst 36 px på dator. Alla har hover- och
+  nedtryckt-läge (lyfts / trycks ner med skuggan) och tydlig fokusram.
+- **Ön bakom menyn** är den riktiga striden (samma som förut), lätt suddig via `backdrop-filter: blur(5px)`.
+- **Förhandsvisningar.** `preview.ts`: vapenbilderna renderas större (300×150) och en canvas med `data-spin="1"`
+  roterar. Soldatbilden tar nu `data-kit` (klassutrustning, t.ex. jetpack) och `data-skin`, och cachar en modell per
+  skin och klass så att två bilder samtidigt aldrig bygger om varandra.
+- **Låst utrustning.** Klickar man på något låst visas det ändå till höger (namn, statistik, "Unlocks at rank N"),
+  men det utrustas inte (nekande ljud + skak, som förut).
+- **Dödsskärmen** behåller sin kompakta loadout med flikarna LOADOUT/WORKSHOP/SKINS under deploy-kartan (den är en
+  del av striden, inte huvudmenyn).
+
+### Skärmarna
+
+- **Hem:** logga + stor soldat (vald klass, skin och primärvapen) som långsamt roterar till vänster; kompakt rankmätare
+  och chip "NEXT UNLOCK" högst upp; PLAY, raden "Conquest · Sunset Island · Random weather · CHANGE" och knapparna
+  LOADOUT, SKINS, WORKSHOP, CHALLENGES (badge "1/3"), SETTINGS till höger. Inget skrollar.
+- **Läge:** tre stora kort med illustration och en mening var (Vågor visar bästa våg). Klick på ett kort sparar och går
+  vidare till kartan.
+- **Karta:** ökortet, väder, MODE-rutan, hopfälld "Advanced battle settings" (lag, svårighet, tickets, längd, fordon)
+  och DEPLOY nere till höger.
+- **Loadout:** flikar CLASS · PRIMARY · PISTOL · GADGET (fliken visar vad som är valt), rutnät med max 4 kort per rad,
+  stor 3D-bild + namn, beskrivning, fakta, statistik och förmåga till höger, DONE tillbaka till hem.
+- **Skins:** rutnät med färgprover, soldaten i vald/tittad skin till höger, krav för låsta.
+- **Workshop:** primär/pistol, stor bild, statistik som följer tillbehören, tillbehören i grupper till höger.
+- **Utmaningar:** dagens tre som stora kort (svårighet, text, stapel, siffror, belöning) och tid kvar till nya.
+- **Inställningar (modal):** Ljud (ljud på/av, Master, Effekter, Musik), Kontroller (känslighet + tangentlista på
+  dator), Spel (skadesiffror, minska rörelse), Standardväder.
+- **Paus:** samma kortstil: RESUME, SETTINGS (samma modal), CHANGE LOADOUT (räknas som död), RESTART, MAIN MENU.
+
+<!-- menu:results -->
 
 ---
 
