@@ -110,10 +110,11 @@ export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU, uNV: nightVisionU },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU, uNV: nightVisionU, uPx: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   // Tone mapping + sRGB output + grade + edge chromatic aberration + film grain in ONE pass (replaces OutputPass).
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm, uTherm, uNV; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm, uTherm, uNV; uniform vec2 uPx; varying vec2 vUv;
+  float hotAt(vec2 uv) { vec3 q = texture2D(tDiffuse, uv).rgb; return step(1.5, min(q.r, q.b) - q.g); }
     vec3 aces(vec3 x){ x *= uExposure; const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
     float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main(){
@@ -126,9 +127,18 @@ const GradeShader = {
       if (uTherm > 0.5) {
         // FPV thermal camera: the world as dim grey, enemy robots (drawn in HDR magenta by robot.ts) white hot with a glow halo.
         // Independent of weather and time of day, so storm nights and mist still show targets far away.
-        float hot = clamp((min(raw.r, raw.b) - raw.g) * 1.5, 0.0, 1.0);
+        // soldier.ts writes heat as magenta 2.0..4.5 (below the bloom threshold, so far soldiers stay sharp shapes, not glow blobs)
+        float m = min(raw.r, raw.b) - raw.g, isHot = step(1.5, m);
+        float heat = isHot * mix(0.62, 1.0, clamp((m - 2.0) / 2.5, 0.0, 1.0));
         float w = 0.05 + pow(l, 0.9) * 0.3;
-        c = vec3(mix(w, 1.0, hot));
+        c = vec3(mix(w, 1.0, isHot) * mix(1.0, heat, isHot));
+        // dark ring just outside every hot shape: the soldier's silhouette reads at any distance
+        if (isHot < 0.5) {
+          vec2 o = uPx * 1.5;
+          float n = max(max(hotAt(vUv + vec2(o.x, 0.0)), hotAt(vUv - vec2(o.x, 0.0))), max(hotAt(vUv + vec2(0.0, o.y)), hotAt(vUv - vec2(0.0, o.y))));
+          n = max(n, 0.7 * max(max(hotAt(vUv + o * 1.6), hotAt(vUv - o * 1.6)), max(hotAt(vUv + vec2(o.x, -o.y) * 1.6), hotAt(vUv + vec2(-o.x, o.y) * 1.6))));
+          c *= 1.0 - 0.85 * n;
+        }
         c *= 1.0 - 0.55 * smoothstep(0.2, 0.9, r2 * 2.2);
         c = pow(c, vec3(1.0 / 2.2)) + (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.06;
         gl_FragColor = vec4(c, 1.0); return;
@@ -167,7 +177,7 @@ export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader); grade.uniforms.uTherm = thermalU; grade.uniforms.uNV = nightVisionU; composer.addPass(grade); // ShaderPass clones uniforms: re-share the thermal switch
   const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); // MSAA is off with the composer: FXAA on the final image
-  return { composer, bloom, grade, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (w2 * pr), 1 / (h2 * pr)); } };
+  return { composer, bloom, grade, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (w2 * pr), 1 / (h2 * pr)); grade.uniforms.uPx.value.set(1 / (w2 * pr), 1 / (h2 * pr)); } };
 }
 
 /** Make an unlit material glow: HDR colour (above the bloom threshold). */

@@ -233,7 +233,7 @@ function soldierMat(u: RobotUniforms) {
           float tr = pow(clamp(1.0 - abs(dot(Nn, Vv)), 0.0, 1.0), 3.0);
           outgoingLight += uRim * tr * 0.18 + vec3(uFlash * 0.9);
           #include <opaque_fragment>`)
-        .replace('#include <fog_fragment>', '#include <fog_fragment>\n          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(6.0, 0.0, 6.0), uTherm * step(0.95, uFlash));');
+        .replace('#include <fog_fragment>', '#include <fog_fragment>\n          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(2.0 + 2.5 * clamp(0.25 + 0.75 * abs(dot(normalize(normal), normalize(vViewPosition))) + step(0.5, vMk) * step(vMk, 1.5) * 0.3, 0.0, 1.0)) * vec3(1.0, 0.0, 1.0), uTherm * step(0.95, uFlash)); // thermal: heat as magenta 2..4.5, hottest facing the camera + skin');
     },
   });
 }
