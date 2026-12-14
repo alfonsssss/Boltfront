@@ -78,6 +78,7 @@ async function boot() {
   initInput(canvas, touch);
   if (touch) buildTouchControls(uiRoot);
 
+  let nvOn = false; // night-vision goggles (N)
   let game: Game; let preview: GunPreview | null = null; let garage: RobotPreview | null = null;
   const applyLoadout = () => {
     if (!game) return;
@@ -107,7 +108,7 @@ async function boot() {
     b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
   })); };
   const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}<div class="seg wx"><span>Weather</span><div>${WEATHER.map(([v, t]) => `<button data-wx="${v}" class="${(save.weather ?? 'random') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
-  const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm']];
+  const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm'], ['night', 'Night']];
   const bindSettings = () => {
     overlay.querySelectorAll<HTMLElement>('.wx button').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click(); save.weather = b.dataset.wx; persist();
@@ -198,7 +199,7 @@ async function boot() {
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
-    applyLoadout(); game.equipPlayer(true); // start every battle with the last used class, guns and attachments
+    nvOn = false; applyLoadout(); game.equipPlayer(true); // start every battle with the last used class, guns and attachments
     hud.g = game; hud.baseXp = save.xp; setLastStand(0);
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
@@ -461,6 +462,7 @@ async function boot() {
     if (!touch && !document.pointerLockElement && state === 'play' && !strikeEl && !shopEl) showPause();
   });
   addEventListener('keydown', (e) => {
+    if (e.code === 'KeyN' && state === 'play' && game.player.alive) { nvOn = !nvOn; sfx.click(); game.events.push({ type: 'order', data: nvOn ? 'NIGHT VISION ON' : 'NIGHT VISION OFF' }); }
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }
     if (e.code === 'Enter' && state === 'dead') deploy();
     if (e.code === 'Space' && state === 'dead' && deathPending === null) quickSpawn();
@@ -535,6 +537,8 @@ async function boot() {
     // the small 3D previews in the menu start after the loading screen is gone (their own shaders compile then)
     if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
     if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }
+    // night vision: only while playing on foot or in a vehicle; the FPV thermal camera takes over while flying a drone
+    style3d.nightVisionU.value = nvOn && state === 'play' && game.player.alive && !game.over && style3d.thermalU.value < 0.5 ? 1 : 0;
     post!.composer.render(dt);
     if (drawn < 3 && ++drawn === 2) { mark('first-frame'); hideBoot(); }
   };

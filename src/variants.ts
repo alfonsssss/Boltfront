@@ -6,9 +6,9 @@ import { STYLE } from './style3d';
 
 // Three looks for the same island, picked at random per battle (override with ?map=sunset|fog|storm).
 // Only light, sky, fog and weather change: the map, cover and balance are identical in all three.
-export type VariantId = 'sunset' | 'fog' | 'storm';
+export type VariantId = 'sunset' | 'fog' | 'storm' | 'night';
 export const VARIANTS: { id: VariantId; name: string }[] = [
-  { id: 'sunset', name: 'Sunset' }, { id: 'fog', name: 'Morning Mist' }, { id: 'storm', name: 'Storm Night' },
+  { id: 'sunset', name: 'Sunset' }, { id: 'fog', name: 'Morning Mist' }, { id: 'storm', name: 'Storm Night' }, { id: 'night', name: 'Moonless Night' },
 ];
 interface Look {
   sunEl: number; sunSkyEl: number; sun: string; sunI: number; hemiS: string; hemiG: string; hemiI: number; fill: string; fillI: number;
@@ -27,6 +27,11 @@ const LOOKS: Record<VariantId, Look> = {
     top: '#7a98bc', mid: '#b4c4d2', low: '#e0dfd6', haze: '#d4d8d4', cloudA: '#c8ccd2', cloudB: '#fff4e0', sunCol: '#fff0d0', stars: 0, cloud: 0.6, disc: 0.6,
     fogNear: 45, fogFar: 340, env: ['#8fa8c8', '#e4e2d8', '#6a6458'], envI: 0.9, exposure: 1.0, warm: 0.4, bloom: 0.35, water: '#9aa8b0', wet: 0.25, rain: false,
   },
+  night: { // dark moonlit island: playable by eye up close, night-vision goggles (N) for range
+    sunEl: 0.5, sunSkyEl: 0.35, sun: '#9fb4ff', sunI: 0.55, hemiS: '#40508a', hemiG: '#1a1a30', hemiI: 0.45, fill: '#5a6ab0', fillI: 0.25,
+    top: '#02040c', mid: '#081024', low: '#142038', haze: '#0c1424', cloudA: '#141c30', cloudB: '#2a3450', sunCol: '#d8e4ff', stars: 1, cloud: 0.5, disc: 0.35,
+    fogNear: 60, fogFar: 330, env: ['#141c34', '#1c2640', '#0c0c14'], envI: 0.35, exposure: 0.9, warm: 0, bloom: 0.65, water: '#0c1420', wet: 0.1, rain: false,
+  },
   storm: {
     sunEl: 0.62, sunSkyEl: 0.25, sun: '#b4c8ff', sunI: 2.1, hemiS: '#7f92c8', hemiG: '#4a4270', hemiI: 1.35, fill: '#8ea4e0', fillI: 0.6,
     top: '#0c1430', mid: '#1e2a48', low: '#3a4a6a', haze: '#34425e', cloudA: '#26304a', cloudB: '#4c5a78', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
@@ -43,7 +48,7 @@ let flashT = 0, nextBolt = 8, thunderT = -1, flashK = 0;
 
 export function currentVariant() { return cur; }
 export function pickVariant(pref?: string): VariantId {
-  const m = location.search.match(/map=(sunset|fog|storm)/);
+  const m = location.search.match(/map=(sunset|fog|storm|night)/);
   if (m) return m[1] as VariantId;
   if (pref && VARIANTS.some((v) => v.id === pref)) return pref as VariantId;
   return VARIANTS[Math.floor(Math.random() * VARIANTS.length)].id;

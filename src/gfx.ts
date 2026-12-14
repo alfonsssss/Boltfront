@@ -1,4 +1,4 @@
-import { thermalU } from './style3d';
+import { thermalU, nightVisionU } from './style3d';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -110,10 +110,10 @@ export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU, uNV: nightVisionU },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   // Tone mapping + sRGB output + grade + edge chromatic aberration + film grain in ONE pass (replaces OutputPass).
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm, uTherm; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm, uTherm, uNV; varying vec2 vUv;
     vec3 aces(vec3 x){ x *= uExposure; const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
     float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main(){
@@ -132,6 +132,18 @@ const GradeShader = {
         c *= 1.0 - 0.55 * smoothstep(0.2, 0.9, r2 * 2.2);
         c = pow(c, vec3(1.0 / 2.2)) + (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.06;
         gl_FragColor = vec4(c, 1.0); return;
+      }
+      if (uNV > 0.5) {
+        // night-vision goggles: amplified light as green phosphor, bright sources bloom out, two-tube mask, scan noise
+        float a = dot(aces(raw * 3.2), vec3(0.2126, 0.7152, 0.0722));
+        a = pow(a, 1.05) * 1.1 + 0.02;
+        vec3 g = vec3(0.32, 1.0, 0.42) * a + vec3(0.6, 1.0, 0.7) * smoothstep(0.85, 1.0, a) * 0.5;
+        vec2 q = (vUv - 0.5) * vec2(1.6, 1.0);
+        float tube = min(length(q - vec2(-0.2, 0.0)), length(q + vec2(-0.2, 0.0)));
+        g *= 1.0 - smoothstep(0.42, 0.52, tube);
+        g += (hash(vUv * 900.0 + fract(uTime * 11.7) * 77.0) - 0.5) * 0.09;
+        g *= 0.96 + 0.04 * sin(vUv.y * 900.0 + uTime * 40.0);
+        gl_FragColor = vec4(pow(max(g, 0.0), vec3(1.0 / 2.2)), 1.0); return;
       }
       // pull pink/magenta out of the mid tones (sunset stays warm gold instead of candy pink)
       float mag = clamp((c.r + c.b) * 0.5 - c.g, 0.0, 1.0);
@@ -153,7 +165,7 @@ export function buildPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.35, 1.6);
   composer.addPass(bloom);
-  const grade = new ShaderPass(GradeShader); grade.uniforms.uTherm = thermalU; composer.addPass(grade); // ShaderPass clones uniforms: re-share the thermal switch
+  const grade = new ShaderPass(GradeShader); grade.uniforms.uTherm = thermalU; grade.uniforms.uNV = nightVisionU; composer.addPass(grade); // ShaderPass clones uniforms: re-share the thermal switch
   const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); // MSAA is off with the composer: FXAA on the final image
   return { composer, bloom, grade, setSize(w2, h2) { composer.setSize(w2, h2); bloom.resolution.set(w2, h2); const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (w2 * pr), 1 / (h2 * pr)); } };
 }
