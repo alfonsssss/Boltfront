@@ -34,8 +34,9 @@ const { chromium } = require('playwright');
       await run(60 * 6); await p.evaluate(() => { const g = window.__game(); const e = g.units.find((u) => u.team === 1 && u.alive); if (e) { g.camYaw = Math.atan2(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z); } }); await run(3);
       await p.waitForTimeout(300); await p.screenshot({ path: `${out}/waves-fight.png` });
       // clear the wave -> shop opens; buy turret + damage
-      await p.evaluate(() => { const g = window.__game(); g.waves.queue.length = 0; for (const u of g.units) if (u.team === 1 && u.alive) { u.protectT = 0; g.damage(u, 9999, g.player); } });
-      await run(30); await p.waitForTimeout(400);
+      // kill twice: a robot that was mid-spawn on the first pass can still be standing
+      for (let k = 0; k < 3; k++) { await p.evaluate(() => { const g = window.__game(); g.waves.queue.length = 0; for (const u of g.units) if (u.team === 1 && u.alive) { u.protectT = 0; g.damage(u, 9999, g.player); } }); await run(30); }
+      await p.waitForTimeout(400);
       const shop = await p.evaluate(() => { const g = window.__game(); g.waves.scrap = 1000; const d0 = g.playerPrim.dmg; document.querySelector('.shop .it[data-id="turret"]').click(); document.querySelector('.shop .it[data-id="dmg"]').click(); document.querySelector('.shop .it[data-id="bot"]').click();
         return { open: !!document.querySelector('.shop'), turrets: g.waves.turrets.length, dmgUp: +(g.playerPrim.dmg / d0).toFixed(2), bots: g.units.filter((u) => u.team === 0).length, scrap: g.waves.scrap }; });
       log('waves: shop opens between waves and upgrades work', shop, shop.open && shop.turrets === 1 && shop.dmgUp === 1.15 && shop.bots === 9);

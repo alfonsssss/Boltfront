@@ -65,3 +65,13 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Vrak: mjukt mörklila rim-material i stället för svart; outlines byts inte ut (namnet 'outline' hoppas över).
 - Drönare (streaks/fpv), jetplan, Waves-fortet och förrådslådor använder rim-material.
 - Bilder: shots/style-before/vehicles, shots/style-after/vehicles (+ heli-front.png, mech-front.png från tools/cockpits.cjs).
+
+## Fas 7 – UI
+- Typsnitt: Barlow Condensed 800/900 (rubriker, siffror, HUD) + Barlow 700, samma som Avalanche (@fontsource, inget CDN). Chakra Petch borttaget.
+- Palett från Avalanches "Slope signs": ink #1c2340, snow #f8fbff, frost #e3ecf8, sky #3fb0f5, go #4fd08a, gold #ffc534, orange2 #ff9a3c. Kant .16–.22rem ink + hård skugga nedåt, inga glöd/gradienter.
+- HUD: biljetter och punkter i vita piller, klocka/front som små piller, killfeed som små vita kort, toast/banners som skyltar med färgad kant, armor + ammo som vita kort, radio/squad/killcam/hint i samma kort.
+- Klassförmåga och killstreak = stora runda hörnknappar (blå resp. guld, orange när klar) med laddningsring (SVG, pathLength 100) och tangentbricka under, som Flip/Rocket i Avalanche. Gamla mätaren dold.
+- Hitmarker/träffsiffror: vita/guld med navy kant.
+- Menyer: vit tavla med navy kant, h2 som navy rubrikband med orange underkant, orange deploy-knapp, vita kort med guldmarkering för valda. Garaget visar den nya 3D-soldaten (preview.ts oförändrad, men MVP-kameran lite längre bak så hela soldaten syns). Spawnkarta, Waves-butik, segerskärm (titel som skylt i lagfärg) och bootskärm (himmel + snö, logga på skylt) omgjorda.
+- 800×450: garagets soldat får fast höjd 11em när höjden < 520 px så den inte krymper till en prick.
+- tools/p4.cjs: wave-rensningen dödar nu 3 gånger (en robot mitt i spawn kunde stå kvar, slump i testet, inte spelet).

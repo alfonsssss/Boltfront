@@ -28,7 +28,7 @@ function letterTex(ch: string) {
   g.translate(64, 64);
   g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; g.lineTo(Math.cos(a) * 54, Math.sin(a) * 54); } g.closePath();
   g.fillStyle = 'rgba(255,255,255,0.18)'; g.fill(); g.lineWidth = 7; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke();
-  g.fillStyle = '#fff'; g.font = '700 64px "Chakra Petch", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 0, 4);
+  g.fillStyle = '#fff'; g.font = '900 64px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 0, 4);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 

@@ -41,6 +41,7 @@ export const CONTROLS_HTML = `
 import { RANKS, rankXp, rankOf, unlocksAt } from './progress';
 export { RANKS, rankXp, rankOf };
 
+const RING_HTML = '<svg class="ring" viewBox="0 0 100 100"><circle class="rb" cx="50" cy="50" r="46"/><circle class="rf" cx="50" cy="50" r="46" pathLength="100"/></svg>';
 export class HUD {
   root: HTMLElement;
   g!: Game;
@@ -73,7 +74,7 @@ export class HUD {
       <div class="killcam"><div class="kt">KILLED BY</div><div class="kn"></div><div class="kh"><i></i></div><div class="kw"></div></div>
       <div class="big-banner"><div class="bt"></div><div class="bs"></div></div>
       <div class="dash"><i></i></div>
-      <div class="abil"><div class="ab"><i></i></div><span class="an"></span><kbd>X</kbd></div>
+      <div class="abil"><span class="an"></span><div class="cbtn"><svg class="ring" viewBox="0 0 100 100"><circle class="rb" cx="50" cy="50" r="46"/><circle class="rf" cx="50" cy="50" r="46" pathLength="100"/></svg><b class="ai"></b><kbd>X</kbd></div><div class="ab"><i></i></div></div>
       <div class="ks"></div>
       <div class="hp"><div class="lbl"><span>ARMOR</span><b class="hpn">100</b></div><div class="segs">${'<i><u></u></i>'.repeat(10)}</div></div>
       <div class="ammo"><div class="wn"><svg class="wic" viewBox="0 0 60 28" fill="currentColor"></svg><span></span></div><div class="cnt"><b></b><span></span></div><div class="rk"></div></div>
@@ -238,7 +239,10 @@ export class HUD {
       const jet = p.kit === 'assault';
       const lbl = jet ? (p.jetOn ? 'JETPACK' : p.fuel < 0.999 ? 'JETPACK REFUELING' : input.touch ? 'JETPACK: HOLD JUMP' : 'JETPACK: HOLD SPACE') : p.shieldT > 0 ? `SHIELD ${Math.ceil(p.shieldT)}s` : g.repairV ? (input.touch ? 'HOLD CAR BUTTON: REPAIR' : 'HOLD F: REPAIR') : p.abilCd > 0 ? `${k.abil} ${Math.ceil(p.abilCd)}s` : k.abil;
       const an = $('.an', ab); if (an.textContent !== lbl) an.textContent = lbl;
-      $<HTMLElement>('.ab i', ab).style.width = (jet ? p.fuel : 1 - p.abilCd / k.cd) * 100 + '%'; ab.classList.toggle('ready', jet ? p.fuel > 0.45 : p.abilCd <= 0); }
+      const fr = Math.max(0, Math.min(1, jet ? p.fuel : 1 - p.abilCd / k.cd));
+      $<HTMLElement>('.ab i', ab).style.width = fr * 100 + '%'; ab.classList.toggle('ready', jet ? p.fuel > 0.45 : p.abilCd <= 0);
+      ($('.rf', ab) as unknown as SVGElement).style.strokeDashoffset = String(100 - fr * 100);
+      const ai = $('.ai', ab), short = k.abil.split(' ').pop()!; if (ai.textContent !== short) ai.textContent = short; }
     // kill streaks: earned rewards (Z) + progress to the next one; mech pilot info
     { const ks = $<HTMLElement>('.ks', r), st = g.streaks, m = st.mechOf(p.vehicle);
       let h = '';
@@ -248,7 +252,9 @@ export class HUD {
       else if (p.alive) {
         const nx = STREAKS.find((q) => q.kills > p.ks);
         const top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null;
-        h = (top ? `<div class="kr">${input.touch ? '' : '<kbd>Z</kbd>'}<b>${top.name}</b>${st.avail.length > 1 ? `<em>+${st.avail.length - 1}</em>` : ''}</div>` : '')
+        const prev = [...STREAKS].reverse().find((q) => q.kills <= p.ks)?.kills ?? 0, prog = top ? 100 : nx ? Math.round(((p.ks - prev) / Math.max(1, nx.kills - prev)) * 100) : 100;
+        h = `<div class="kbtn${top ? ' rdy' : ''}">${RING_HTML.replace('pathLength="100"/>', `pathLength="100" style="stroke-dashoffset:${100 - prog}"/>`)}<b>${top ? top.name.split(' ').pop() : nx ? nx.kills - p.ks : ''}</b><small>${top ? (st.avail.length > 1 ? '+' + (st.avail.length - 1) : 'READY') : 'KILLS'}</small>${input.touch ? '' : '<kbd>Z</kbd>'}</div>`
+          + (top ? `<div class="kr">${input.touch ? '' : '<kbd>Z</kbd>'}<b>${top.name}</b>${st.avail.length > 1 ? `<em>+${st.avail.length - 1}</em>` : ''}</div>` : '')
           + (nx ? `<div class="kn">${STREAKS.map((q) => `<i class="${p.ks >= q.kills ? 'on' : ''}">${q.kills}</i>`).join('')}<span>${nx.kills - p.ks} kill${nx.kills - p.ks > 1 ? 's' : ''} to ${nx.name}</span></div>` : '');
       }
       if (ks.innerHTML !== h) ks.innerHTML = h;

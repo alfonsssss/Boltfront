@@ -86,7 +86,7 @@ export class RobotPreview {
       m.kick = 0; m.stagger = 0; m.reload = -1; m.sprint = 0; m.footL = m.footR = 0; m.uni.uFlash.value = 0;
       animateRobot(m, 0, 0, close ? 0.05 : 0, this.t);
       (this.ring.material as THREE.MeshBasicMaterial).color.set(TEAM_COLORS[team]).multiplyScalar(2);
-      if (close) { this.cam.fov = 26; this.cam.position.set(0.3, 1.55, 4.4); this.cam.lookAt(0, 1.2, 0); }
+      if (close) { this.cam.fov = 30; this.cam.position.set(0.3, 1.4, 5.2); this.cam.lookAt(0, 1.0, 0); }
       else { this.cam.fov = 30; this.cam.position.set(0, 1.5, 6.6); this.cam.lookAt(0, 1.0, 0); }
       this.cam.aspect = this.W / this.H; this.cam.updateProjectionMatrix();
       this.renderer.render(this.scene, this.cam); this.scene.remove(m.root);
