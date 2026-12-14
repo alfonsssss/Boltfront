@@ -18,7 +18,7 @@ const port = process.argv[2] || 5230;
   await p.evaluate(() => { const g = window.__game(); g.tickets[1] = 0; g.update(1 / 60); });
   await p.waitForTimeout(4500);
   await p.screenshot({ path: 'shots/menu-after/victory.png' });
-  await p.click('.overfull .menu'); await p.waitForTimeout(1500);
+  await p.click('.overfull .tomenu'); await p.waitForTimeout(1500);
   r = await p.evaluate(() => { const g = window.__game(); return { start: !!document.querySelector('.mscreen.home'), kit: g.player.kit, prim: g.player.prim.id, over: g.over }; });
   log('victory -> MAIN MENU, new battle keeps loadout', r, r.start && !r.over && r.kit === 'heavy' && r.prim === 'smg');
   await p.click('.go'); await p.waitForTimeout(600);

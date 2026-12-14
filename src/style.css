@@ -263,7 +263,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .top{background:linear-gradient(180deg,rgba(14,16,22,.62),rgba(14,16,22,.38));padding:.3em .9em;border-radius:.6em}
 .tk .tn{font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .tk.t0 .tn{color:#8ff3fa}.tk.t1 .tn{color:#ffb27a}
-.compass{position:absolute;left:50%;top:calc(3.6em + var(--safe-area-inset-top,0px));transform:translateX(-50%);width:min(26em,60vw);height:2.1em;overflow:hidden;pointer-events:none;
+.compass{position:absolute;left:50%;top:calc(3.9em + var(--safe-area-inset-top,0px));transform:translateX(-50%);width:min(26em,60vw);height:2.1em;overflow:hidden;pointer-events:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);transition:opacity .3s}
 .compass.hide{opacity:0}
 .compass .cticks span,.compass .cpt{position:absolute;left:50%;top:0;width:2.6em;margin-left:-1.3em;text-align:center;will-change:transform}
@@ -365,7 +365,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);-webkit-use
 .abil.ready .an{color:#ffcf6a}
 .abil kbd{font-size:.85em;padding:0 .35em;border:1px solid rgba(255,255,255,.6);border-radius:.25em}
 .is-touch .abil kbd{display:none}
-.tb.abil{right:calc(212px + var(--safe-area-inset-right,0px));bottom:calc(92px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;border-color:#ffcf6a;color:#ffcf6a}
+.tb.abilb{right:calc(212px + var(--safe-area-inset-right,0px));bottom:calc(92px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;border-color:#ffcf6a;color:#ffcf6a}
 .tb.streak{right:calc(212px + var(--safe-area-inset-right,0px));bottom:calc(156px + var(--safe-area-inset-bottom,0px));width:56px;height:56px;color:#ffcf6a;align-items:center;justify-content:center}
 .is-touch .abil{bottom:auto;top:calc(58px + 4.2em + var(--safe-area-inset-top,0px))}
 /* ---- classes, locks, skins, next unlock (gameplay fas 2) ---- */
@@ -596,7 +596,7 @@ html,body{background:#1c2340}
 .tb{background:var(--snow);color:var(--ink);border:.18rem solid var(--ink);box-shadow:0 .25rem 0 var(--ink)}
 .tb.on{background:var(--orange2)}
 .tb.fire{background:var(--orange2)}
-.tb.abil{background:var(--sky);color:var(--ink);border-color:var(--ink)}
+.tb.abilb{background:var(--sky);color:var(--ink);border-color:var(--ink)}
 body.has-streak .tb.streak{background:var(--gold);border-color:var(--ink)}
 .stick{background:rgba(248,251,255,.35);border:.18rem solid var(--ink)}
 .stick .knob{background:var(--snow);border:.18rem solid var(--ink)}
@@ -730,3 +730,22 @@ body.has-streak .tb.streak{background:var(--gold);border-color:var(--ink)}
 .helpchip{position:absolute;left:50%;bottom:calc(max(12px,var(--safe-area-inset-bottom,0px)) + 9.5em);transform:translateX(-50%);background:var(--snow);color:var(--ink);border:var(--edge);box-shadow:var(--drop);border-radius:2em;padding:.35em 1em;font-weight:700;font-size:.9em;opacity:0;transition:opacity .4s;pointer-events:none}
 .helpchip.show{opacity:1}
 .helpchip kbd{display:inline-block;min-width:1.5em;padding:0 .3em;border:2px solid var(--ink);border-bottom-width:3px;border-radius:.3em;background:#fff;font:inherit}
+/* touch layout (no overlaps at 800x450 and up): ability meter left of the ammo box, kill-streak track on the left under the squad,
+   touch buttons hidden while a menu covers the battle */
+.is-touch .abil{top:calc(58px + var(--safe-area-inset-top,0px));right:calc(max(14px,var(--safe-area-inset-right,0px)) + 8.6em)}
+.is-touch .ks{top:calc(12px + 150px*max(.65,var(--u)) + 44px + 60px*max(.75,var(--u)) + 2.2em);right:auto;left:max(18px,var(--safe-area-inset-left,0px));align-items:flex-start;text-align:left;font-size:calc(12px*max(.8,var(--u,1)))}
+.is-touch .ks .kn,.is-touch .ks .mk{align-items:flex-start}
+.is-touch .ks .kbtn{display:none}
+.is-touch .sq{top:calc(12px + 150px*max(.65,var(--u)) + 10px + 60px*max(.75,var(--u)))}
+.in-menu .touch,.battle-over .touch,.in-menu .pausebtn{display:none}
+/* small phones (landscape height under 420 px): smaller touch buttons and stick, compact tutorial card and streak track */
+@media (max-height:420px){
+  .is-touch .tb{scale:.8;transform-origin:100% 100%}
+  .is-touch .stick{scale:.8;transform-origin:0 100%}
+  .is-touch .tut{font-size:.78em;width:min(20em,36vw);left:40%;top:auto;bottom:calc(10px + var(--safe-area-inset-bottom,0px))}
+  .is-touch .sq{display:none}
+  .is-touch .ks{top:calc(12px + 150px*max(.65,var(--u)) + 10px + 60px*max(.75,var(--u)))}
+  .is-touch .tb.use{bottom:calc(206px + var(--safe-area-inset-bottom,0px))}
+  .is-touch .ks .kn span{display:none}
+  .is-touch .top{scale:.88;transform-origin:50% 0}
+}

@@ -292,7 +292,7 @@ async function boot() {
           ${nextHtml(save.xp)}
         </div>
       </div>
-      <div class="dbtns"><button class="big go">NEXT BATTLE</button><button class="big menu quick">MAIN MENU</button></div>
+      <div class="dbtns"><button class="big go">NEXT BATTLE</button><button class="big tomenu quick">MAIN MENU</button></div>
     </div>`);
     countUp(overlay); document.body.classList.add('battle-over');
     setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
@@ -301,7 +301,7 @@ async function boot() {
       await Platform.midgame();
       newGame(); startPlay();
     });
-    overlay.querySelector('.menu')!.addEventListener('click', async () => {
+    overlay.querySelector('.tomenu')!.addEventListener('click', async () => {
       hide();
       await Platform.midgame();
       newGame(); showStart();
