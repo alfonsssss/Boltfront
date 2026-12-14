@@ -26,7 +26,10 @@ const audit = () => {
     if (el.tagName === 'BUTTON' && r.height < minTap - 0.5) bad.tiny.push(`${el.className || el.textContent.trim().slice(0, 16)} ${Math.round(r.height)}px`);
     const oy = cs.overflowY;
     if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2) bad.scroll.push(el.className);
-    if (own && (cs.overflow === 'hidden' || cs.textOverflow === 'ellipsis') && el.scrollWidth > el.clientWidth + 1) bad.clip.push(`${el.className} "${el.textContent.trim().slice(0, 24)}"`);
+    if (own && (cs.overflow === 'hidden' || cs.overflowX === 'hidden' || cs.textOverflow === 'ellipsis')) {
+      const rg = document.createRange(); rg.selectNodeContents(el); const tw = rg.getBoundingClientRect().width;
+      if (el.scrollWidth > el.clientWidth + 1 || tw > el.clientWidth + 1) bad.clip.push(`${el.className} "${el.textContent.trim().slice(0, 24)}"`);
+    }
   }
   return { screen: scr?.dataset.screen, ...bad };
 };

@@ -1,7 +1,7 @@
 # Ljud + meny: beslut och status
 
 Uppdraget: A) realistiskt ljud (skott, explosioner och allt annat), B) en ren huvudmeny uppdelad i separata skärmar.
-Gameplay, vapenvärden, AI, progression och sparformat är orörda; sparfilen har bara fått nya fält (`vol`, se nedan).
+Gameplay, vapenvärden, AI, progression och sparformat är orörda; sparfilen har bara fått ett nytt fält (`vol`, se A4).
 
 **Startpunkt.** `git commit -am "före ljud+meny"` gav "nothing to commit" (arbetsträdet var rent efter förra PR:en), så
 startpunkten är i stället git-taggen `fore-ljud-meny` på commit `f407b89`. `git diff fore-ljud-meny` visar allt som ändrats.
@@ -226,10 +226,57 @@ stridsinställningar fanns redan i sparfilen).
   dator), Spel (skadesiffror, minska rörelse), Standardväder.
 - **Paus:** samma kortstil: RESUME, SETTINGS (samma modal), CHANGE LOADOUT (räknas som död), RESTART, MAIN MENU.
 
-<!-- menu:results -->
+### Skärmdumpar och kontroller
+
+`node tools/menushots.cjs [port]` tar alla skärmar vid 1280×720 och 800×450 (DPR 1) till `shots/menu-after/`
+(mappen `shots/` är git-ignorerad sedan tidigare, så bilderna ligger lokalt och bifogas i tråden; kör skriptet igen för
+att få dem på din dator). För varje skärm kontrollerar skriptet att inget element sticker ut ur bilden (utom inuti en
+egen skrollruta), att ingen text är under 13 px, att ingen text klipps med "…", att knappar är minst 36 px (44 px på
+touch) och att hemskärmen inte har något som skrollar. Det trycker också Backspace (stänger inställningar, går från
+loadout till hem), klickar PLAY en gång (striden startar direkt) och öppnar pausmenyn + inställningar.
+
+Bilder: `home-new` (ny profil), `home`, `mode`, `map`, `map-advanced`, `loadout-class`, `loadout-primary`,
+`loadout-pistol`, `loadout-gadget`, `skins`, `workshop`, `challenges`, `settings`, `pause`, `pause-settings`, i båda
+storlekarna. Egna skrollrutor finns bara där listan är lång: vapenrutnätet (14 vapen), skins (21), tillbehören i
+Workshop och Avancerat på kartskärmen vid 800×450.
+
+`tools/mainmenu.cjs` (uppdaterad för nya menyn): paus → MAIN MENU visar hem, seger → MAIN MENU visar hem och nästa strid
+behåller utrustningen, dödsskärmen har kvar LOADOUT/WORKSHOP/SKINS. Alla OK. De gamla testskripten som klickar `.go`
+fungerar fortfarande (PLAY och RESUME har kvar klassen `go`).
 
 ---
 
 ## Verifiering
 
-(fylls i sist)
+Körd 2026-12-14 mot dev-servern (headless Chromium med mjukvaru-GPU, alltså långsammare än en riktig dator).
+
+1. **Build och typer.** `npm run build` (tsc --noEmit + vite build + zip) går igenom utan fel. Konsolen: inga fel från
+   spelet; det enda felet är att CrazyGames-SDK:t inte kan laddas i testmiljön (nätverket blockerar
+   sdk.crazygames.com, `ERR_TUNNEL_CONNECTION_FAILED`), vilket inte händer på CrazyGames.
+2. **Menyskärmdumpar.** 30 bilder i `shots/menu-after/` (15 skärmar × 2 storlekar), alla tittade på.
+   `tools/menushots.cjs`: ALLA OK vid både 1280×720 och 800×450: hemskärmen skrollar inte, inget sticker ut, ingen text
+   under 13 px, ingen text klipps, ett klick på PLAY startar striden, Backspace backar och stänger inställningar.
+3. **Ljudtest, 60 s stor strid** (`node tools/audiotest.cjs 5230 60`, 22 mot 22 soldater + 40 extra skyttar 5–260 m
+   bort, ~56 skott/s, granater och fotsteg):
+
+   | Mått | Resultat |
+   |---|---|
+   | `__voicesMax` (mest röster samtidigt) | 32 av taket 32 (1 224 avlägsna ljud fick vänta/släpptes och 1 326 stals av viktigare ljud, som avsett) |
+   | `__audioLevel` topp (RMS efter limitern) | 0,166 (fönstertopp 0,386) |
+   | Utgångstopp (mätar-worklet) | 0,792 = −2,0 dBFS |
+   | Klippta samplingar | 0 |
+   | Ljudtråden mot klockan | 1,001 i snitt, sämsta 2 s 0,974 (ingen hörbar dropout; utan ljud alls är samma maskin 0,992) |
+   | Ljudbanken | 210 av 210 filer laddade, 0 saknas |
+
+   Manifestet: 113 platser, 210 filer som alla finns i `public/sfx/`, `missing` är tom. Alla platser spelar
+   renderingar tills inspelningar läggs i `~/Boltfront/sfx-source/` (listan ovan). `veh_boat`, `amb_snow` och
+   `amb_lava` skeppas medvetet inte.
+4. **Buildstorlek** (`dist/` efter `npm run build`):
+
+   | Del | Storlek |
+   |---|---|
+   | `sfx/` (210 MP3 à 96 kbps + manifest) | 2,54 MB (2,42 MiB), under budgeten 4 MB |
+   | `models/` (vapnen från Blender) | 1,42 MB (1,36 MiB) |
+   | `assets/` (JS 1,07 MB / gzip 313 kB, CSS 81 kB, typsnitt) | 1,27 MB (1,21 MiB) |
+   | **Totalt `dist/`** | **5,23 MB (4,99 MiB)** |
+   | `boltfront-crazygames.zip` | 3,53 MB (3,37 MiB) |
