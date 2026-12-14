@@ -113,7 +113,7 @@
 .mapside{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:.55em;padding:0 .25em .3em 0;scrollbar-width:thin;scrollbar-color:var(--ink) transparent}
 .mapside.adv .mmodeg{display:none}
 .mapcol .mdeploy{flex:none;align-self:flex-end}
-.mgroup{flex:none;background:var(--snow);border:var(--edge);border-radius:.8em;box-shadow:var(--drop);padding:.5em .75em .65em}
+.mgroup{flex:none;background:var(--snow);border:var(--edge);border-radius:.8em;box-shadow:var(--drop);padding:.45em .75em .55em}
 .mlabel{font-size:max(13px,.85em);font-weight:900;color:#b6461a;margin-bottom:.35em}
 .mmline b{display:block;font-size:1.25em;font-weight:900}
 .mmline span{display:block;font-size:max(13px,.92em);font-weight:700;color:var(--mut)}
@@ -125,7 +125,7 @@
 .madv{padding:0;overflow:hidden}
 .madvt{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:var(--tap);padding:0 .9em;font-size:max(13px,.95em);font-weight:900;background:transparent;border:0;transition:background-color .12s}
 .madvt i{font-style:normal;font-size:1.4em;line-height:1}
-.madvb{display:none;padding:.35em .75em .7em;grid-template-columns:1fr 1fr;gap:.35em .8em}
+.madvb{display:none;padding:.3em .75em .55em;grid-template-columns:1fr 1fr;gap:.35em .8em}
 .madv.open .madvb{display:grid}
 .madvb .mnote{grid-column:1/-1}
 .madvb .mrow{flex-direction:column;align-items:stretch;gap:.1em;min-height:0}
@@ -149,7 +149,7 @@
 .lgrid.kits{grid-template-columns:repeat(3,minmax(0,1fr))}
 .mc{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;min-width:0;min-height:var(--tap);padding:.3em .55em .45em;text-align:left;background:#fff;border:.16rem solid var(--ink);border-radius:.65em;box-shadow:0 .2rem 0 var(--ink);transition:transform .08s,background-color .12s,box-shadow .08s}
 .mc canvas{display:block;width:100%;height:3.4em;object-fit:contain}
-.mc b{display:block;font-size:max(13px,.95em);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc b{display:block;font-size:max(13px,.95em);font-weight:900;line-height:1.1;overflow-wrap:break-word}
 .mc em{display:block;font-style:normal;font-size:max(13px,.82em);font-weight:900;color:#127d86}
 .mc.kit{min-height:6.2em;justify-content:flex-start;padding:.5em .7em .6em}
 .mc.kit b{font-size:1.2em}

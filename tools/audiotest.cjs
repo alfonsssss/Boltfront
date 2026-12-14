@@ -2,7 +2,7 @@
 // Big-battle audio test: 22 v 22 soldiers fighting around the player for 60 s with the sample engine running. Headless
 // software rendering slows the game simulation down, so 40 extra "soldiers" (emitters 5-260 m away) also fire bursts at
 // real rates (~10 rounds/s, 3-8 round bursts), with grenades and footsteps, to load the mixer like a real big fight.
-// Logs the most voices at once (cap 32), the output peak after the limiter, clipped samples, how fast the audio thread
+// Logs the most voices at once (cap 32, __voicesMax), the __audioLevel top (RMS of a 2048-sample window after the limiter), the output peak after the limiter, clipped samples, how fast the audio thread
 // renders compared with the wall clock (a render that falls behind = dropouts), and checks the sound bank: every slot in
 // the manifest loads, nothing is missing except the documented fallbacks.
 const { chromium } = require('playwright');
@@ -41,7 +41,7 @@ const port = process.argv[2] || 5230, secs = +(process.argv[3] || 60), BASE = pr
   }, BASE);
   console.log('setup', JSON.stringify(setup));
   const series = [];
-  let peak = 0, clips = 0, maxV = 0, q0 = null, t0 = null, shots0 = 0;
+  let peak = 0, clips = 0, maxV = 0, q0 = null, t0 = null, shots0 = 0, lvlMax = 0, lpkMax = 0;
   const tEnd = Date.now() + secs * 1000;
   while (Date.now() < tEnd) {
     await p.waitForTimeout(500);
@@ -50,9 +50,9 @@ const port = process.argv[2] || 5230, secs = +(process.argv[3] || 60), BASE = pr
       // keep the fight around the player
       if (Math.random() < 0.1) for (const q of g.units) if (q.alive && !q.vehicle && !q.isPlayer && Math.hypot(q.pos.x, q.pos.z) > 90) { const a = Math.random() * 6.28, r = 15 + Math.random() * 50; q.pos.set(Math.cos(a) * r, 0, Math.sin(a) * r); q.pos.y = window.__height(q.pos.x, q.pos.z); }
       const m = await window.__audioRead(); const vs = window.__voiceStats();
-      return { m, v: vs.now, vmax: vs.peak, dropped: vs.dropped, stolen: vs.stolen, shots: window.__shots, wall: performance.now() / 1000, alive: g.units.filter((u) => u.alive).length };
+      return { m, lvl: window.__audioLevel(), lpk: window.__audioPeakLast, v: vs.now, vmax: vs.peak, dropped: vs.dropped, stolen: vs.stolen, shots: window.__shots, wall: performance.now() / 1000, alive: g.units.filter((u) => u.alive).length };
     });
-    peak = Math.max(peak, r.m.peak); clips += r.m.clips; maxV = Math.max(maxV, r.vmax);
+    peak = Math.max(peak, r.m.peak); clips += r.m.clips; maxV = Math.max(maxV, r.vmax); lvlMax = Math.max(lvlMax, r.lvl); lpkMax = Math.max(lpkMax, r.lpk ?? 0);
     if (q0 === null) { q0 = r.m.quanta; t0 = r.wall; shots0 = r.shots; continue; }
     series.push(r);
   }
@@ -61,7 +61,7 @@ const port = process.argv[2] || 5230, secs = +(process.argv[3] || 60), BASE = pr
   let minRate = 9; for (let i = 4; i < series.length; i += 4) { const a = series[i - 4], c = series[i]; minRate = Math.min(minRate, ((c.m.quanta - a.m.quanta) * 128 / setup.sr) / (c.wall - a.wall)); }
   const totalRate = ((last.m.quanta - q0) * 128 / setup.sr) / wall;
   const res = { seconds: +wall.toFixed(1), shotsPerSec: +((last.shots - shots0) / wall).toFixed(1), voicesMax: maxV, voiceCap: 32, dropped: last.dropped, stolen: last.stolen,
-    peak: +peak.toFixed(3), peakDb: +(20 * Math.log10(peak || 1e-9)).toFixed(2), clippedSamples: clips, renderRealtime: +totalRate.toFixed(3), renderWorst2s: +minRate.toFixed(3), soldiers: last.alive };
+    peak: +peak.toFixed(3), peakDb: +(20 * Math.log10(peak || 1e-9)).toFixed(2), clippedSamples: clips, audioLevelMax: +lvlMax.toFixed(3), audioLevelPeakMax: +lpkMax.toFixed(3), renderRealtime: +totalRate.toFixed(3), renderWorst2s: +minRate.toFixed(3), soldiers: last.alive };
   console.log(JSON.stringify(res));
   const bank = await p.evaluate(() => window.__bank());
   const ok = { voicesCapped: maxV <= 32, noClipping: clips === 0 && peak < 1, keepsUp: totalRate > 0.97, bankComplete: bank.loaded >= bank.requested && bank.missing.length === 0, noErrors: errs.length === 0 };
