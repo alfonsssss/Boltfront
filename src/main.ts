@@ -33,6 +33,8 @@ const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (
 async function boot() {
   mark('boot'); Platform.loadingStart();
   await Platform.init(); mark('sdk');
+  // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
+  if (new URLSearchParams(location.search).has('fresh')) { Platform.setItem(SAVE_KEY, ''); try { localStorage.removeItem(SAVE_KEY); } catch {} const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.toString()); }
   save = loadSave();
   if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
@@ -434,7 +436,11 @@ async function boot() {
   // the menu (and the battle behind it, with its soldiers, guns and vehicles) is built first so every one of its shaders is in the scene
   showStart(); mark('menu');
   mark('pre-compile');
+  // compile for the composer's offscreen target (linear colour space): that is where the scene is really drawn,
+  // compiling for the canvas would build a second, unused set of every program
+  renderer.setRenderTarget(post!.composer.readBuffer);
   try { await renderer.compileAsync(scene, camera); } catch {}
+  renderer.setRenderTarget(null);
   mark('compiled');
   requestAnimationFrame(loop);
 }
