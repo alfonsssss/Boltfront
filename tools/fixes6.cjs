@@ -41,7 +41,7 @@ const port = process.argv[2] || 5230;
   // change loadout from the pause menu
   const t0 = await p.evaluate(() => ({ t: window.__game().tickets[0], k: window.__game().stats.kills, d: window.__game().stats.deaths }));
   await p.keyboard.press('KeyP'); await p.waitForTimeout(300);
-  await p.click('.pause .reload'); await p.waitForTimeout(600);
+  await p.click('.pload'); await p.waitForTimeout(600);
   const h = await p.evaluate(() => document.querySelector('.panel.death h2')?.textContent);
   await p.screenshot({ path: 'shots/gameplay/redeploy.png' });
   const t1 = await p.evaluate(() => ({ t: window.__game().tickets[0], k: window.__game().stats.kills, d: window.__game().stats.deaths, alive: window.__game().player.alive }));

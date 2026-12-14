@@ -68,8 +68,8 @@ export const ICON = {
   clock: s('<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 7v5.5l3.5 2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
   check: s('<path d="M4.5 12.5l5 5 10-11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'),
 };
-export const BOLT_SVG = '<svg class="bolt" viewBox="0 0 20 24" aria-hidden="true"><path d="M12 0L1 14h7l-2 10 13-15h-7z" fill="#ffc534" stroke="#1c2340" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-export const LOGO = `<div class="mlogo">BOLT${BOLT_SVG}<i>FRONT</i></div>`;
+export const BOLT_SVG = '<svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L12 18l-6.5 3.4 1.3-7.2L1.5 9.1l7.3-1z" fill="#ffc534" stroke="#1c2340" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+export const LOGO = `<div class="mlogo">SQUAD${BOLT_SVG}<i>ASSAULT</i></div>`;
 
 // mode card illustrations (flat, same ink outline as the rest of the UI)
 const ink = '#1c2340', t0 = '#19c9d6', t1 = '#ff7a1f';

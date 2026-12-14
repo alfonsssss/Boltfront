@@ -1,11 +1,11 @@
-// Packs dist/ into boltfront-crazygames.zip (files at zip root, relative paths) and prints size/file count.
+// Packs dist/ into squad-assault-crazygames.zip (files at zip root, relative paths) and prints size/file count.
 // Dependency-free ZIP writer (deflate via node:zlib).
 import { readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 
 const root = 'dist';
-const out = 'boltfront-crazygames.zip';
+const out = 'squad-assault-crazygames.zip';
 const files = [];
 const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); } };
 walk(root);

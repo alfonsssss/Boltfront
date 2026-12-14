@@ -1,5 +1,7 @@
 # Ljud + meny: beslut och status
 
+> 2026-12-14: only part B (menu) was merged into main, at the user's request. Part A (sample-based sound engine) stays on branch claude/project-thread-214x5g; main keeps the procedural audio (src/audio.ts), now with master/effects/music volume (setVolumes).
+
 Uppdraget: A) realistiskt ljud (skott, explosioner och allt annat), B) en ren huvudmeny uppdelad i separata skärmar.
 Gameplay, vapenvärden, AI, progression och sparformat är orörda; sparfilen har bara fått ett nytt fält (`vol`, se A4).
 
