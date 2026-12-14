@@ -500,7 +500,7 @@ async function boot() {
       if (cd) cd.textContent = left > 0.01 ? `(${Math.ceil(left)})` : '';
       overlay.querySelector('.go')?.classList.toggle('wait', left > 0.01);
       deployT -= dt;
-      if (left <= 0.01 && (quickWanted || deployT < -6)) deploy(); // quick spawn queued, or auto deploy if idle
+      if (left <= 0.01 && (quickWanted || (game.autopilot && deployT < -6))) deploy(); // quick spawn queued; idle auto deploy only for autopilot tests (player chooses when to deploy)
       // squad mates move and get into fights: refresh the spawn buttons a few times a second
       spotRefresh -= dt;
       if (spotRefresh <= 0) { spotRefresh = 0.3; const box = overlay.querySelector('.spots'); if (box) { box.innerHTML = spotsHtml(); bindSpots(); } }
