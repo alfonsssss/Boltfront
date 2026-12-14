@@ -30,7 +30,7 @@ const LOOKS: Record<VariantId, Look> = {
   storm: {
     sunEl: 0.62, sunSkyEl: 0.25, sun: '#b4c8ff', sunI: 2.1, hemiS: '#7f92c8', hemiG: '#4a4270', hemiI: 1.35, fill: '#8ea4e0', fillI: 0.6,
     top: '#0c1430', mid: '#1e2a48', low: '#3a4a6a', haze: '#34425e', cloudA: '#26304a', cloudB: '#4c5a78', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
-    fogNear: 90, fogFar: 420, env: ['#2e3a60', '#4a5878', '#2a2838'], envI: 0.85, exposure: 1.5, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
+    fogNear: 90, fogFar: 420, env: ['#2e3a60', '#4a5878', '#2a2838'], envI: 0.85, exposure: 1.32, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
   },
 };
 

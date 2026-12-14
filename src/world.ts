@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { height, POINTS, MAP, Obstacle } from './terrain';
 import { shared } from './gfx';
 import type { FX } from './fx';
+import { rimMaterial, addOutline, rbox } from './style3d';
 
 // The island's landmarks, themed cover, destructible props and ambient life (birds, dust devils, distant battles,
 // lighthouse). Collision footprints are point-symmetric like the terrain (A<->E, B<->D, C<->C) so neither team gets
@@ -22,11 +23,11 @@ function col(g: THREE.BufferGeometry, c: string, k = 1) {
   for (let i = 0; i < a.length; i += 3) { a[i] = cc.r; a[i + 1] = cc.g; a[i + 2] = cc.b; }
   n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n;
 }
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, ry = 0, rx = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); return col(g, c); };
+const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, ry = 0, rx = 0, rz = 0) => { const g = rbox(w, h, d, Math.min(0.16, Math.min(w, h, d) * 0.22)); /* soft corners */ if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); return col(g, c); };
 const cyl = (r: number, h: number, x: number, y: number, z: number, c: string, seg = 12, r2 = r) => col(new THREE.CylinderGeometry(r2, r, h, seg).translate(x, y, z), c);
-const litMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0.25, roughness: 0.75, envMapIntensity: 0.6 });
+const litMat = rimMaterial(0.32, { key: 'world' });
 const glowM = (c: string, k = 2.2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
-function mesh(parts: THREE.BufferGeometry[], mat: THREE.Material = litMat) { const m = new THREE.Mesh(mergeGeometries(parts)!, mat); m.castShadow = true; m.receiveShadow = true; return m; }
+function mesh(parts: THREE.BufferGeometry[], mat: THREE.Material = litMat) { const m = new THREE.Mesh(mergeGeometries(parts)!, mat); m.castShadow = true; m.receiveShadow = true; if (mat === litMat) addOutline(m, 0.03, 0, 70); return m; }
 
 /** Cover piece visual for a theme; footprint is always the same 3.2 x 1.3 x 0.8 m barrier (collision is added by the caller). */
 export function coverVisual(theme: Theme): THREE.Object3D {
@@ -158,17 +159,17 @@ export class World {
   }
 
   private buildDestructibles() {
-    const crateG = mergeGeometries([box(0.9, 0.9, 0.9, 0, 0.45, 0, '#9a7a4e'), box(0.92, 0.1, 0.92, 0, 0.1, 0, '#6e5434'), box(0.92, 0.1, 0.92, 0, 0.8, 0, '#6e5434'), box(0.1, 0.92, 0.92, 0, 0.45, 0, '#6e5434', 0, 0, 0.8)])!;
-    const barrelG = mergeGeometries([cyl(0.32, 0.95, 0, 0.475, 0, '#b8352a', 12), cyl(0.33, 0.05, 0, 0.3, 0, '#7a2018', 12), cyl(0.33, 0.05, 0, 0.66, 0, '#7a2018', 12), box(0.28, 0.2, 0.02, 0, 0.5, 0.325, '#e8d040')])!;
+    const crateG = mergeGeometries([box(0.9, 0.9, 0.9, 0, 0.45, 0, '#d0904e'), box(0.94, 0.12, 0.94, 0, 0.1, 0, '#8a5430'), box(0.94, 0.12, 0.94, 0, 0.8, 0, '#8a5430'), box(0.1, 0.94, 0.94, 0, 0.45, 0, '#8a5430', 0, 0, 0.8)])!;
+    const barrelG = mergeGeometries([cyl(0.32, 0.95, 0, 0.475, 0, '#e2533a', 16), cyl(0.345, 0.07, 0, 0.3, 0, '#f4e6c8', 16), cyl(0.345, 0.07, 0, 0.66, 0, '#f4e6c8', 16), box(0.28, 0.2, 0.04, 0, 0.5, 0.33, '#ffd23a')])!;
     const fenceG = mergeGeometries([box(0.1, 1.1, 0.1, -1.1, 0.55, 0, '#6b5a44'), box(0.1, 1.1, 0.1, 1.1, 0.55, 0, '#6b5a44'), box(2.3, 0.12, 0.05, 0, 0.4, 0, '#8a7658'), box(2.3, 0.12, 0.05, 0, 0.85, 0, '#8a7658')])!;
     const glassG = mergeGeometries([box(1.6, 0.1, 0.12, 0, 0.05, 0, '#4a4e54'), box(0.1, 1.8, 0.12, -0.8, 0.9, 0, '#4a4e54'), box(0.1, 1.8, 0.12, 0.8, 0.9, 0, '#4a4e54'), box(1.6, 0.1, 0.12, 0, 1.8, 0, '#4a4e54')])!;
     const pane = new THREE.BoxGeometry(1.5, 1.7, 0.03).translate(0, 0.9, 0);
     const defs: { t: DType; geo: THREE.BufferGeometry; mat: THREE.Material; r: number }[] = [
-      { t: 'crate', geo: crateG, mat: litMat, r: 0.6 }, { t: 'barrel', geo: barrelG, mat: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.45 }), r: 0.45 },
+      { t: 'crate', geo: crateG, mat: litMat, r: 0.6 }, { t: 'barrel', geo: barrelG, mat: litMat, r: 0.45 },
       { t: 'fence', geo: fenceG, mat: litMat, r: 0.8 }, { t: 'glass', geo: glassG, mat: litMat, r: 0.8 },
     ];
     const ims: Record<string, THREE.InstancedMesh> = {};
-    for (const d of defs) { const im = new THREE.InstancedMesh(d.geo, d.mat, 64); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); ims[d.t] = im; }
+    for (const d of defs) { const im = new THREE.InstancedMesh(d.geo, d.mat, 64); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); ims[d.t] = im; addOutline(im, 0.025, 0, 60); }
     const glassIm = new THREE.InstancedMesh(pane, new THREE.MeshStandardMaterial({ color: '#a8d8ea', transparent: true, opacity: 0.32, metalness: 0.2, roughness: 0.05 }), 64); glassIm.count = 0; glassIm.frustumCulled = false; this.root.add(glassIm); (ims as any).pane = glassIm; (this as any).ims = ims;
     let seed = 99; const rr = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
     const add = (t: DType, x: number, z: number, ry: number) => {

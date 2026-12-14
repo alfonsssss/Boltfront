@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
 import { buildDecor } from './decor';
 import { World, coverVisual, themeAt } from './world';
+import { stylePatch, styleLambert, addOutline } from './style3d';
 
 // Deterministic value noise so the map is the same every match.
 function hash(x: number, y: number) {
@@ -209,8 +210,10 @@ const GLSL_NOISE = `
 `;
 
 function terrainMaterial() {
-  const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  m.onBeforeCompile = (sh) => {
+  const m = styleLambert(new THREE.MeshLambertMaterial({ color: '#ffffff' }), 0.0, 'terrain');
+  const style = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    style.call(m, sh, r);
     sh.uniforms.uTime = shared.uTime; sh.uniforms.uLow = shared.uLow; sh.uniforms.uWet = terrainWet;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vN1;\n' + GLSL_NOISE)
@@ -222,13 +225,13 @@ function terrainMaterial() {
         float ny = abs(fn.y), h = vWP.y;
         vec2 xz = vWP.xz;
         float n = vN1, n2 = tfbm(xz * 0.3), n3 = tn2(xz * 2.3), n4 = tn2(xz * 9.0);
-        // palette: warm sand, dry cracked earth, olive/yellow grassland, grey rock (no pink)
-        vec3 sand = vec3(0.84, 0.72, 0.53), wet = vec3(0.47, 0.40, 0.31), dry = vec3(0.66, 0.53, 0.38);
-        vec3 grass = vec3(0.50, 0.52, 0.25), grass2 = vec3(0.66, 0.60, 0.31), rock = vec3(0.53, 0.51, 0.48), rock2 = vec3(0.37, 0.36, 0.35);
-        float gm = smoothstep(0.42, 0.56, n + (h < 11.0 ? 0.05 : -0.16));
+        // palette (Avalanche style): sun-warm sand, warm earth, soft saturated grass, lilac-grey rock
+        vec3 sand = vec3(0.86, 0.71, 0.48), wet = vec3(0.56, 0.45, 0.34), dry = vec3(0.76, 0.58, 0.40);
+        vec3 grass = vec3(0.36, 0.56, 0.25), grass2 = vec3(0.56, 0.68, 0.30), rock = vec3(0.66, 0.63, 0.70), rock2 = vec3(0.50, 0.48, 0.58);
+        float gm = smoothstep(0.36, 0.56, n + (h < 11.0 ? 0.08 : -0.12));
         // cracked dry earth: dark voronoi edges
         // (only in irregular patches, warped so it never reads as a tiled floor)
-        float crm = smoothstep(0.55, 0.72, tn2(xz * 0.06 + 3.1)) * (1.0 - gm);
+        float crm = 0.0; // (no cracked-earth lines: soft patches only)
         crm *= 1.0 - smoothstep(50.0, 70.0, distance(vWP, cameraPosition));
         float cr = crm > 0.01 ? voroEdge(xz * 0.7 + vec2(n3, n4) * 0.6) : 1.0;
         vec3 dryC = dry * (1.0 - (1.0 - smoothstep(0.0, 0.035, cr)) * 0.28 * crm);
@@ -241,10 +244,12 @@ function terrainMaterial() {
         col = mix(col, wet, 1.0 - smoothstep(0.4, 1.4, h));
         // rock face on steep slopes, with horizontal strata
         float rk = 1.0 - smoothstep(0.62, 0.8, ny + (n2 - 0.5) * 0.08);
-        float strata = 0.85 + 0.15 * sin(h * 3.1 + n3 * 2.0);
+        float strata = 0.95 + 0.05 * sin(h * 1.6 + n3 * 2.0);
         col = mix(col, mix(rock2, rock, n2) * strata, rk);
         // micro detail (breaks up big flat areas)
-        col *= 0.9 + 0.12 * n2 + 0.08 * n3 + 0.05 * n4;
+        // big soft light/dark patches + fine grain (like the Avalanche snow)
+        col *= 0.88 + 0.2 * smoothstep(0.25, 0.75, n) + 0.06 * n2 + 0.03 * n4;
+        col += (th21(floor(xz * 18.0)) - 0.5) * 0.025 * (1.0 - smoothstep(20.0, 45.0, distance(vWP, cameraPosition)));
         col = mix(col, col * vec3(0.62, 0.66, 0.72), uWet * 0.5);
         // animated foam line where the island meets the sea
         if (h < 0.7) {
@@ -287,7 +292,7 @@ function waterMaterial() {
         float depth = clamp(-th, 0.0, 30.0);
         vec3 N = normalize(vN + vec3(tn2(vWP.xz * 0.8 + uTime * 0.3) - 0.5, 0.0, tn2(vWP.zx * 0.8 - uTime * 0.25) - 0.5) * 0.25);
         vec3 V = normalize(cameraPosition - vWP);
-        vec3 shallow = vec3(0.30, 0.78, 0.72), mid = vec3(0.12, 0.45, 0.55), deep = vec3(0.10, 0.24, 0.42);
+        vec3 shallow = vec3(0.38, 0.86, 0.80), mid = vec3(0.16, 0.58, 0.68), deep = vec3(0.12, 0.32, 0.56);
         vec3 col = mix(shallow, mid, smoothstep(0.0, 3.5, depth));
         col = mix(col, deep, smoothstep(4.0, 22.0, depth));
         float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
@@ -297,7 +302,10 @@ function waterMaterial() {
         float glit = step(0.72, tn2(vWP.xz * 3.0 + uTime * 1.5));
         col += vec3(3.0, 2.2, 1.4) * sp * (0.4 + glit);
         col += vec3(0.9, 0.55, 0.35) * pow(max(dot(R, normalize(vec3(uSun.x, 0.18, uSun.z))), 0.0), 12.0) * 0.18;
-        float shore = 1.0 - smoothstep(0.0, 0.7, depth);
+        // stylised soft wave lines rolling toward the beach
+        float wl = smoothstep(0.86, 0.97, sin(depth * 2.4 - uTime * 1.3 + tn2(vWP.xz * 0.15) * 4.0)) * (1.0 - smoothstep(1.2, 4.5, depth));
+        col = mix(col, vec3(0.96, 0.98, 0.95), wl * 0.7);
+        float shore = 1.0 - smoothstep(0.0, 0.9, depth);
         col = mix(col, vec3(0.95, 0.95, 0.9), shore * (0.5 + 0.5 * tn2(vWP.xz * 1.4 + uTime)));
         float a = mix(0.62, 0.94, smoothstep(0.0, 4.0, depth));
         gl_FragColor = vec4(col, a);
@@ -339,20 +347,21 @@ export function buildTerrain(scene: THREE.Scene) {
 }
 
 function rockMaterial(color: string) {
-  const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+  const m = new THREE.MeshLambertMaterial({ color });
   m.onBeforeCompile = (sh) => {
+    stylePatch(sh, 0.3);
     sh.uniforms.uSun = { value: SUN_LIGHT_DIR };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWN; varying float vLY; varying vec3 vWP2;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWN = normalize(mat3(modelMatrix) * objectNormal); vLY = position.y; vWP2 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec4 wp4 = vec4(transformed, 1.0); vec3 on4 = objectNormal;\n#ifdef USE_INSTANCING\nwp4 = instanceMatrix * wp4; on4 = mat3(instanceMatrix) * on4;\n#endif\nvWN = normalize(mat3(modelMatrix) * on4); vLY = position.y; vWP2 = (modelMatrix * wp4).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWN; varying float vLY; varying vec3 vWP2; uniform vec3 uSun;\n' + GLSL_NOISE)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
-        vec3 wn = normalize(cross(dFdx(vWP2), dFdy(vWP2)));
+        vec3 wn = normalize(vWN);
         vec3 c = diffuse;
-        c *= 1.0 + 0.18 * max(dot(wn, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-        c = mix(c, vec3(0.74, 0.66, 0.5), smoothstep(0.55, 0.85, wn.y + (tn2(vWP2.xz * 2.0) - 0.5) * 0.2) * 0.45);
-        c *= mix(0.55, 1.0, smoothstep(-0.9, 0.3, vLY));
+        // light, warm top (sun-bleached) and a darker foot
+        c = mix(c, vec3(0.93, 0.88, 0.80), smoothstep(0.35, 0.8, wn.y + (tn2(vWP2.xz * 1.2) - 0.5) * 0.25) * 0.6);
+        c *= mix(0.7, 1.0, smoothstep(-0.9, 0.3, vLY));
         vec4 diffuseColor = vec4(c, opacity);`);
   };
   return m;
@@ -362,19 +371,21 @@ function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; 
 
 function buildProps(scene: THREE.Scene) {
   const r = rng(1234);
-  const rockMat = rockMaterial('#8a857c');
-  const rockMat2 = rockMaterial('#a39b8c');
-  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  const rockMat = rockMaterial('#9a90a8');
+  const rockMat2 = rockMaterial('#b4a894');
+  rockMat.customProgramCacheKey = () => 'rock'; rockMat2.customProgramCacheKey = () => 'rock';
+  // rounded boulder: a smooth lumpy ball (same ~1 m radius as the old dodecahedron, so the obstacle still matches)
+  const rockGeo = new THREE.IcosahedronGeometry(1, 3);
+  { const pa = rockGeo.attributes.position as THREE.BufferAttribute; const v = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).normalize(); const k = 0.93 + 0.07 * Math.sin(v.x * 3.1 + 1.3) * Math.sin(v.y * 2.7 + 0.4) * Math.sin(v.z * 3.3 + 2.1) + 0.04 * Math.sin(v.x * 7 + v.z * 5); pa.setXYZ(i, v.x * k, v.y * k, v.z * k); }
+    rockGeo.computeVertexNormals(); }
+  const rocks: [THREE.Matrix4, THREE.Material][] = [];
   const tooClose = (x: number, z: number, d: number) =>
     POINTS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + d) || BASES.some((b) => Math.hypot(b.x - x, b.z - z) < 18 + d);
   // boulders
   const place = (x: number, z: number, sc: number, sy: number, rx: number, ry: number, mat: THREE.Material) => {
     const h = height(x, z);
-    const m = new THREE.Mesh(rockGeo, mat);
-    m.scale.set(sc, sc * sy, sc); m.rotation.set(rx, ry, 0);
-    m.position.set(x, h + sc * 0.25, z);
-    m.castShadow = true; m.receiveShadow = true;
-    scene.add(m);
+    rocks.push([new THREE.Matrix4().compose(new THREE.Vector3(x, h + sc * 0.25, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)), new THREE.Vector3(sc, sc * sy, sc)), mat]);
     obstacles.push({ x, z, r: sc * 0.92, top: h + sc * 0.25 + sc * sy * 0.92 }); // matches the visible rock (shots and sight stop at the same place)
   };
   for (let i = 0; i < 70; i++) {
@@ -383,6 +394,11 @@ function buildProps(scene: THREE.Scene) {
     if (height(x, z) < 2.5 || tooClose(x, z, 2) || height(-x, -z) < 2.5) continue;
     place(x, z, sc, sy, rx, ry, mat);
     place(-x, -z, sc, sy, rx + 1, ry + 2, mat);
+  }
+  for (const rm of [rockMat, rockMat2]) { // one instanced draw (+ its outline) per rock colour
+    const list = rocks.filter((r) => r[1] === rm); if (!list.length) continue;
+    const im = new THREE.InstancedMesh(rockGeo, rm, list.length); list.forEach((r, i) => im.setMatrixAt(i, r[0]));
+    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); addOutline(im, 0.03, 0, 80);
   }
   // spiky desert shrubs (decor only)
   // (this loop's random draws are kept exactly so the cover walls below stay where they were)

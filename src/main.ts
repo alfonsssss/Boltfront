@@ -513,7 +513,7 @@ async function boot() {
     }
     prevNow = now;
     game.fx.setViewport(renderer.domElement.height, camera.fov);
-    shared.uTime.value += dt;
+    shared.uTime.value += dt; style3d.STYLE_TIME.value = shared.uTime.value;
     world.update(dt, game.fx, camera.position, shared.uTime.value);
     updateVariant(dt);
     setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);

@@ -85,7 +85,7 @@ export function outlineMat(w = 0.028, sway = 0, far = OUTLINE_FAR) {
 export function addOutline(mesh: THREE.Mesh, w = 0.028, sway = 0, far = OUTLINE_FAR) {
   let o: THREE.Mesh;
   if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) { const s = new THREE.SkinnedMesh(mesh.geometry, outlineMat(w)); s.bind((mesh as THREE.SkinnedMesh).skeleton, (mesh as THREE.SkinnedMesh).bindMatrix); o = s; }
-  else if ((mesh as THREE.InstancedMesh).isInstancedMesh) { const im = mesh as THREE.InstancedMesh, s = new THREE.InstancedMesh(mesh.geometry, outlineMat(w, sway, far), im.count); s.instanceMatrix = im.instanceMatrix; s.count = im.count; s.boundingSphere = im.boundingSphere; s.position.set(0, 0, 0); o = s; }
+  else if ((mesh as THREE.InstancedMesh).isInstancedMesh) { const im = mesh as THREE.InstancedMesh, s = new THREE.InstancedMesh(mesh.geometry, outlineMat(w, sway, far), im.count); s.instanceMatrix = im.instanceMatrix; Object.defineProperty(s, 'count', { get: () => im.count, set: () => {} }); s.boundingSphere = im.boundingSphere; s.position.set(0, 0, 0); o = s; }
   else o = new THREE.Mesh(mesh.geometry, outlineMat(w, 0, far));
   o.name = 'outline'; o.frustumCulled = mesh.frustumCulled; mesh.add(o); return o;
 }

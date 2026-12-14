@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { FX } from './fx';
 import { height, POINTS, obstacles, WATER, type Obstacle } from './terrain';
 import { sfx } from './audio';
+import { rimMaterial, addOutline, rbox } from './style3d';
 
 const S = 3; // block size
 const HP = 260;
@@ -21,10 +22,16 @@ function blockGeo(kind: 'wall' | 'win' | 'roof') {
   if (geoCache[kind]) return geoCache[kind];
   const parts: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, c: string) => { const n = g.attributes.position.count, col = new Float32Array(n * 3), cc = new THREE.Color(c); for (let i = 0; i < n; i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g.toNonIndexed()); };
-  add(new THREE.BoxGeometry(S, S, S), kind === 'roof' ? '#a9a296' : '#c8c0b0');
-  add(new THREE.BoxGeometry(S + 0.06, 0.25, S + 0.06).translate(0, -S / 2 + 0.12, 0), '#8f897e');
-  if (kind === 'win') for (const [x, z, ry] of [[0, S / 2, 0], [0, -S / 2, 0], [S / 2, 0, Math.PI / 2], [-S / 2, 0, Math.PI / 2]] as const) add(new THREE.BoxGeometry(1.1, 0.9, 0.08).rotateY(ry).translate(x, 0.25, z), '#2c3238');
-  if (kind === 'roof') add(new THREE.BoxGeometry(S + 0.2, 0.3, S + 0.2).translate(0, S / 2 - 0.1, 0), '#6d6a62');
+  // warm cream plaster blocks with soft corners, a stone plinth, framed windows with a warm glow, terracotta roof slab
+  add(rbox(S, S, S, 0.22), kind === 'roof' ? '#f0dcb8' : '#ead3ac');
+  add(rbox(S + 0.08, 0.32, S + 0.08, 0.12).translate(0, -S / 2 + 0.16, 0), '#b9967a');
+  if (kind === 'win') for (const [x, z, ry] of [[0, S / 2, 0], [0, -S / 2, 0], [S / 2, 0, Math.PI / 2], [-S / 2, 0, Math.PI / 2]] as const) {
+    add(rbox(1.36, 1.16, 0.12, 0.05).rotateY(ry).translate(x, 0.25, z), '#7a4a2c');            // wooden frame
+    add(rbox(1.1, 0.9, 0.14, 0.04).rotateY(ry).translate(x, 0.25, z), '#ffd98a');              // warm lit window
+    add(rbox(0.08, 0.9, 0.16, 0.03).rotateY(ry).translate(x, 0.25, z), '#7a4a2c');             // mullion
+    add(rbox(1.5, 0.12, 0.28, 0.05).rotateY(ry).translate(x, -0.33, z), '#f4e6c8');            // sill
+  }
+  if (kind === 'roof') { add(rbox(S + 0.3, 0.36, S + 0.3, 0.14).translate(0, S / 2 - 0.08, 0), '#d0663f'); add(rbox(S + 0.36, 0.1, S + 0.36, 0.04).translate(0, S / 2 - 0.3, 0), '#f4e6c8'); }
   const g = mergeAll(parts); geoCache[kind] = g; return g;
 }
 function mergeAll(gs: THREE.BufferGeometry[]) {
@@ -33,8 +40,8 @@ function mergeAll(gs: THREE.BufferGeometry[]) {
   for (const g of gs) { pos.set(g.attributes.position.array as Float32Array, o * 3); nor.set(g.attributes.normal.array as Float32Array, o * 3); col.set(g.attributes.color.array as Float32Array, o * 3); o += g.attributes.position.count; }
   const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.BufferAttribute(pos, 3)); r.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); r.setAttribute('color', new THREE.BufferAttribute(col, 3)); return r;
 }
-const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true });
-const rubbleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true, color: '#9a948a' });
+const mat = rimMaterial(0.32, { key: 'bld' });
+const rubbleMat = rimMaterial(0.25, { color: '#c8b8a0', key: 'rubble' });
 
 export class Buildings {
   list: Bld[] = []; blocks: Block[] = []; falling = 0;
@@ -58,7 +65,7 @@ export class Buildings {
     const cy = Math.cos(ry), sy = Math.sin(ry);
     // 2 x 2 footprint, 2 storeys (ground floor has windows, upper floor = roof blocks); one ground block is a gap (doorway corner)
     for (let gyI = 0; gyI < 2; gyI++) for (let gxI = 0; gxI < 2; gxI++) for (let gzI = 0; gzI < 2; gzI++) {
-      const m = new THREE.Mesh(blockGeo(gyI === 1 ? 'roof' : 'win'), mat); m.castShadow = m.receiveShadow = true;
+      const m = new THREE.Mesh(blockGeo(gyI === 1 ? 'roof' : 'win'), mat); m.castShadow = m.receiveShadow = true; addOutline(m, 0.03, 0, 70);
       const lx = (gxI - 0.5) * S, lz = (gzI - 0.5) * S;
       m.position.set(lx, gy + S / 2 + gyI * S - 0.15, lz); root.add(m);
       const wx = x + lx * cy + lz * sy, wz = z - lx * sy + lz * cy;

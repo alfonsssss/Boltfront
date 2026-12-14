@@ -50,13 +50,15 @@ export function buildSky() {
         vec2 q = d.xz / max(d.y + 0.12, 0.05);
         float cl = 0.0;
         if (h > 0.02 && h < 0.75) {
-          cl += smoothstep(0.55, 0.85, fbm(q * vec2(0.6, 2.4) + vec2(uTime * 0.004, 0.0))) * 0.7;
-          cl += smoothstep(0.58, 0.9, fbm(q * vec2(1.1, 4.0) + vec2(-uTime * 0.007, 3.1))) * 0.5;
-          cl += smoothstep(0.6, 0.92, fbm(q * vec2(2.0, 6.0) + vec2(uTime * 0.011, 7.7))) * 0.35;
+          // soft round puffs (cartoon cumulus) instead of long streaks
+          cl += smoothstep(0.52, 0.66, fbm(q * vec2(0.7, 1.3) + vec2(uTime * 0.004, 0.0))) * 0.85;
+          cl += smoothstep(0.56, 0.7, fbm(q * vec2(1.2, 2.2) + vec2(-uTime * 0.007, 3.1))) * 0.5;
+          cl += smoothstep(0.6, 0.8, fbm(q * vec2(2.0, 3.6) + vec2(uTime * 0.011, 7.7))) * 0.25;
           cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
           cl = clamp(cl * uCloud + (uCloud - 1.0) * 0.35 * smoothstep(0.02, 0.2, h), 0.0, 1.0);
         }
         vec3 cloudCol = mix(cloudA, cloudB, pow(sd, 3.0) * 0.8 + 0.2) + vec3(0.9, 0.95, 1.1) * uFlash;
+        cloudCol = mix(cloudCol, cloudB * 1.15 + vec3(0.08), smoothstep(0.55, 1.0, cl) * 0.45); // lit puffy tops
         c = mix(c, cloudCol, clamp(cl, 0.0, 0.92)) + vec3(0.25, 0.28, 0.35) * uFlash;
         // sun disc + glow (HDR so it blooms)
         c += (sunCol * pow(sd, 6.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(sd, 60.0) * 0.8) * uSunDisc;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rimMaterial, addOutline } from './style3d';
 import { height, POINTS } from './terrain';
 import { shared } from './gfx';
 import { TEAM_COLORS } from './robot';
@@ -87,8 +88,8 @@ function flagMaterial() {
 
 export function buildPointVisuals(parent: THREE.Object3D): PointVis[] {
   const out: PointVis[] = [];
-  const mastMat = new THREE.MeshLambertMaterial({ color: '#d8d2c4', flatShading: true });
-  const baseMat = new THREE.MeshLambertMaterial({ color: '#5a6070', flatShading: true });
+  const mastMat = rimMaterial(0.35, { vertexColors: false, color: '#f4e6c8', key: 'mast' });
+  const baseMat = rimMaterial(0.35, { vertexColors: false, color: '#7a6a8a', key: 'pbase' });
   for (const p of POINTS) {
     const root = new THREE.Group(); parent.add(root);
     const h = height(p.x, p.z);
@@ -111,8 +112,8 @@ export function buildPointVisuals(parent: THREE.Object3D): PointVis[] {
     const rm = ringMaterial(); const ring = new THREE.Mesh(g, rm.m); ring.renderOrder = 1; root.add(ring);
     // mast + base
     const pole = new THREE.Group(); pole.position.copy(pos); root.add(pole);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 7.4, 6), mastMat); mast.position.y = 3.7; mast.castShadow = true; pole.add(mast);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.4, 0.5, 8), baseMat); base.position.y = 0.25; base.receiveShadow = true; pole.add(base);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 7.4, 12), mastMat); addOutline(mast, 0.025); mast.position.y = 3.7; mast.castShadow = true; pole.add(mast);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.4, 0.5, 20), baseMat); addOutline(base, 0.025); base.position.y = 0.25; base.receiveShadow = true; pole.add(base);
     const fm = flagMaterial();
     const fg = new THREE.PlaneGeometry(2.4, 1.4, 16, 6); fg.translate(1.2, 0, 0);
     const flag = new THREE.Mesh(fg, fm.m); flag.position.set(0.08, 6.2, 0); pole.add(flag);

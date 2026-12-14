@@ -36,3 +36,14 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Palett: skifferblå kropp, krämfärgade pipor, guldband (rings), lagfärgade paneler; rim-ljus + bred mjuk glans på blanka delar och svart outline (0.022 i världen, 0.011 i första person).
 - Siktena ligger kvar på samma höjd: tools/sights.cjs (rifle/lmg/rail, 18 bilder) utan fel, punkten mitt i siktet.
 - Före/efter: shots/style-before/guns och shots/style-after/guns (tools/guncloseup.cjs, nu med MAP=sunset för rättvis jämförelse).
+
+## Fas 4 – värld (klar)
+- Terräng: toon-rampen + varmare palett (solvarm sand, varm jord, mjukt mättat gräs, lila-grå sten), inga sprickmönster, mjukare skiktning, stora mjuka ljus/mörk-fläckar + fint korn nära kameran. Mer gräsmark.
+- Stenblock: rundade "klumpiga bollar" (icosa nivå 3, samma ~1 m radie som förut så hinder/skott stämmer), ljus solblekt ovansida, mörkare fot, rim-ljus, outline. Ritas nu som 2 instanced draws (+2 outline) i stället för 140 meshar.
+- Träd: Avalanche-granar (staplade, lätt vridna koner, mörk/ljus växelvis, ljusa toppar), runda lövträd och buskar som klot-kluster, cypresser som staplade klot, varmare palmer och blommor. Samma storlekar → träffvolymerna (VOL) är oförändrade. Alla med vindgung + instanced outline som gungar med (ny `addOutline(im, w, sway, far)`).
+- Byggnader (buildings.ts): krämputs-block med mjuka hörn, stensockel, träramar med varmt upplysta fönster, fönsterbräda, terrakotta-tak; rim-material + outline. Rasering/fysik orörd.
+- Landmärken/skydd (world.ts): alla lådor rundade (rbox), rim-material + outline; lådor/tunnor i varmare färger (röd tunna med krämband, gul skylt).
+- Flaggstänger/baser: rim-material + outline.
+- Himmel: mjuka runda moln (cumulus) med ljusa ovansidor; gradient, soldisk, fåglar och stjärnor fanns redan.
+- Vatten: mjukare turkos, stiliserade vita våglinjer mot stranden + skumkant.
+- Storm: exponering 1.32 (1.5 blev för ljust med den nya paletten).
