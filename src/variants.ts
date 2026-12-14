@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SUN_AZ, SUN_LIGHT_DIR, SUN_SKY_DIR, buildEnv, Post } from './gfx';
 import { terrainWet, world, setWaterLook } from './terrain';
 import { sfx } from './audio';
+import { STYLE } from './style3d';
 
 // Three looks for the same island, picked at random per battle (override with ?map=sunset|fog|storm).
 // Only light, sky, fog and weather change: the map, cover and balance are identical in all three.
@@ -17,19 +18,19 @@ interface Look {
 }
 const LOOKS: Record<VariantId, Look> = {
   sunset: {
-    sunEl: 0.55, sunSkyEl: 0.1, sun: '#ffbf78', sunI: 3.2, hemiS: '#93a9d6', hemiG: '#6a5a4a', hemiI: 1.15, fill: '#a8b8f0', fillI: 1.05,
+    sunEl: 0.55, sunSkyEl: 0.1, sun: '#ffc888', sunI: 3.0, hemiS: '#9cb4f0', hemiG: '#7a68a8', hemiI: 1.35, fill: '#a8b4ff', fillI: 0.7,
     top: '#263a6a', mid: '#b88470', low: '#f2a868', haze: '#f0b88e', cloudA: '#7a6a6c', cloudB: '#ffb070', sunCol: '#ff9a50', stars: 1, cloud: 1, disc: 1,
     fogNear: 160, fogFar: 520, env: ['#4a5a8a', '#f0b07a', '#5a4a3c'], envI: 1.05, exposure: 0.95, warm: 1, bloom: 0.42, water: '#8a86a8', wet: 0, rain: false,
   },
   fog: {
-    sunEl: 0.72, sunSkyEl: 0.32, sun: '#fff0d6', sunI: 2.5, hemiS: '#b9c8da', hemiG: '#7a7262', hemiI: 1.15, fill: '#a8bcd8', fillI: 0.5,
+    sunEl: 0.72, sunSkyEl: 0.32, sun: '#fff0d6', sunI: 2.6, hemiS: '#b4c6ee', hemiG: '#8478a8', hemiI: 1.3, fill: '#a8bcf0', fillI: 0.45,
     top: '#7a98bc', mid: '#b4c4d2', low: '#e0dfd6', haze: '#d4d8d4', cloudA: '#c8ccd2', cloudB: '#fff4e0', sunCol: '#fff0d0', stars: 0, cloud: 0.6, disc: 0.6,
     fogNear: 45, fogFar: 340, env: ['#8fa8c8', '#e4e2d8', '#6a6458'], envI: 0.9, exposure: 1.0, warm: 0.4, bloom: 0.35, water: '#9aa8b0', wet: 0.25, rain: false,
   },
   storm: {
-    sunEl: 0.62, sunSkyEl: 0.25, sun: '#9fb6e6', sunI: 1.25, hemiS: '#5c6c8e', hemiG: '#2e2a2a', hemiI: 0.75, fill: '#7d90c0', fillI: 0.45,
-    top: '#070b16', mid: '#151d2e', low: '#2a3446', haze: '#263040', cloudA: '#1c2232', cloudB: '#3c465a', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
-    fogNear: 90, fogFar: 420, env: ['#1e2840', '#3a465c', '#1c1a1a'], envI: 0.7, exposure: 1.15, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
+    sunEl: 0.62, sunSkyEl: 0.25, sun: '#b4c8ff', sunI: 2.1, hemiS: '#7f92c8', hemiG: '#4a4270', hemiI: 1.35, fill: '#8ea4e0', fillI: 0.6,
+    top: '#0c1430', mid: '#1e2a48', low: '#3a4a6a', haze: '#34425e', cloudA: '#26304a', cloudB: '#4c5a78', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
+    fogNear: 90, fogFar: 420, env: ['#2e3a60', '#4a5878', '#2a2838'], envI: 0.85, exposure: 1.5, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
   },
 };
 
@@ -60,6 +61,7 @@ export function applyVariant(id: VariantId, c: VariantCtx) {
   const fog = c.scene.fog as THREE.Fog; fog.color.set(L.haze); fog.near = L.fogNear; fog.far = L.fogFar; (c.scene.background as THREE.Color).set(L.haze);
   const old = c.scene.environment; c.scene.environment = buildEnv(c.renderer, ...L.env); old?.dispose(); (c.scene as any).environmentIntensity = L.envI;
   const p = c.post(); if (p) refreshPostLook(p);
+  STYLE.uSun.value.set(L.sun);
   terrainWet.value = L.wet; setWaterLook(L.water, L.haze);
   if (L.rain) world.buildRain(); world.rainOn = L.rain;
   nextBolt = 5 + Math.random() * 6; flashT = 0;

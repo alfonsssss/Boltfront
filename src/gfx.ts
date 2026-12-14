@@ -134,7 +134,8 @@ const GradeShader = {
       // pull pink/magenta out of the mid tones (sunset stays warm gold instead of candy pink)
       float mag = clamp((c.r + c.b) * 0.5 - c.g, 0.0, 1.0);
       c = mix(c, vec3(l) * vec3(1.06, 1.0, 0.92), mag * 0.45);
-      c = mix(vec3(l), c, 1.05);
+      c = mix(vec3(l), c, 1.16); // saturated like Avalanche, but not neon
+      c = c / (1.0 + max(c - 0.86, 0.0) * 1.4); // soft shoulder: no blown-out surfaces
       // split tone: gold highlights, cool blue shadows
       c += vec3(0.05, 0.025, -0.03) * uWarm * smoothstep(0.45, 0.95, l) + vec3(-0.025, 0.0, 0.035) * (1.0 - smoothstep(0.03, 0.35, l));
       c *= 1.0 - uVig * smoothstep(0.25, 0.85, r2 * 2.2);
