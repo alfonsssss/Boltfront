@@ -3,6 +3,7 @@ import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
 import { buildDecor } from './decor';
 import { World, coverVisual, themeAt } from './world';
 import { stylePatch, styleLambert, addOutline } from './style3d';
+import { CUR, MapDef } from './maps';
 
 // Deterministic value noise so the map is the same every match.
 function hash(x: number, y: number) {
@@ -36,6 +37,12 @@ export const POINTS: CapturePoint[] = [
   { name: 'D', x: -70, z: 52, r: 10 },
   { name: 'E', x: 78, z: 40, r: 10 },
 ];
+/** Use a map's flag layout (POINTS keeps its identity: every module holds the same array). Call before anything reads height(). */
+export function applyMap(m: MapDef) {
+  const set = (i: number, x: number, z: number) => { POINTS[i].x = x; POINTS[i].z = z; };
+  set(0, m.A.x, m.A.z); set(1, m.B.x, m.B.z); set(2, 0, 0); set(3, -m.B.x, -m.B.z); set(4, -m.A.x, -m.A.z);
+  grid = null;
+}
 export const BASES = [
   { x: 0, z: -128 }, // team 0 (Tide, player)
   { x: 0, z: 128 },  // team 1 (Ember)
@@ -58,10 +65,7 @@ function rawHalf(x: number, z: number) {
   const d = Math.max(Math.abs(x), Math.abs(z)) / MAP;
   const r = Math.hypot(x, z) / MAP;
   const edge = Math.max(d, r * 0.86);
-  let h = fbm(x * 0.012 + 11, z * 0.012 + 7) * 22 - 4;
-  // mesas: terrace the upper heights for a canyon look
-  const m = fbm(x * 0.02 + 40, z * 0.02 - 13);
-  if (m > 0.6) { const t = Math.min(1, (m - 0.6) * 5); h += t * t * (3 - 2 * t) * 8; } // soft mesas
+  let h = CUR.shape(x, z, fbm);
   // island falloff into the sea
   const fall = Math.max(0, edge - 0.78) / 0.22;
   h = h * (1 - fall) - fall * fall * 14 + 3;
@@ -215,19 +219,20 @@ function terrainMaterial() {
   m.onBeforeCompile = (sh, r) => {
     style.call(m, sh, r);
     sh.uniforms.uTime = shared.uTime; sh.uniforms.uLow = shared.uLow; sh.uniforms.uWet = terrainWet;
+    const P = CUR.pal, v3 = (c: number[]) => ({ value: new THREE.Vector3(c[0], c[1], c[2]) });
+    Object.assign(sh.uniforms, { pSand: v3(P.sand), pWet: v3(P.wet), pDry: v3(P.dry), pGrass: v3(P.grass), pGrass2: v3(P.grass2), pRock: v3(P.rock), pRock2: v3(P.rock2), uLava: { value: P.lava ?? 0 } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vN1;\n' + GLSL_NOISE)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vN1 = tfbm(vWP.xz * 0.04);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vN1;\nuniform float uTime, uLow, uWet;\n' + GLSL_NOISE + VORO)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vN1;\nuniform float uTime, uLow, uWet, uLava; uniform vec3 pSand, pWet, pDry, pGrass, pGrass2, pRock, pRock2;\n' + GLSL_NOISE + VORO)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
         vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
         float ny = abs(fn.y), h = vWP.y;
         vec2 xz = vWP.xz;
         float n = vN1, n2 = tfbm(xz * 0.3), n3 = tn2(xz * 2.3), n4 = tn2(xz * 9.0);
         // palette (Avalanche style): sun-warm sand, warm earth, soft saturated grass, lilac-grey rock
-        vec3 sand = vec3(0.86, 0.71, 0.48), wet = vec3(0.56, 0.45, 0.34), dry = vec3(0.76, 0.58, 0.40);
-        vec3 grass = vec3(0.36, 0.56, 0.25), grass2 = vec3(0.56, 0.68, 0.30), rock = vec3(0.66, 0.63, 0.70), rock2 = vec3(0.50, 0.48, 0.58);
+        vec3 sand = pSand, wet = pWet, dry = pDry, grass = pGrass, grass2 = pGrass2, rock = pRock, rock2 = pRock2; // per map (maps.ts)
         float gm = smoothstep(0.36, 0.56, n + (h < 11.0 ? 0.08 : -0.12));
         // cracked dry earth: dark voronoi edges
         // (only in irregular patches, warped so it never reads as a tiled floor)
@@ -258,7 +263,17 @@ function terrainMaterial() {
           foam *= 0.55 + 0.45 * tn2(xz * 1.6 + uTime * 0.6);
           col = mix(col, vec3(1.0, 0.97, 0.92), clamp(foam, 0.0, 1.0) * 0.85);
         }
-        vec4 diffuseColor = vec4(col, opacity);`);
+        // volcano: glowing lava cracks on the ash slopes (emissive, so they glow at night too)
+        vec3 lavaE = vec3(0.0);
+        if (uLava > 0.5 && h > 4.0) {
+          float lc = 1.0 - smoothstep(0.01, 0.07, voroEdge(xz * 0.05 + vec2(n2, n3) * 0.5));
+          float rr = length(xz);
+          lc *= smoothstep(0.45, 0.62, tn2(xz * 0.02 + 3.0)) * smoothstep(12.0, 16.0, h) * smoothstep(22.0, 30.0, rr) * (1.0 - smoothstep(70.0, 85.0, rr));
+          col = mix(col, vec3(0.12, 0.02, 0.0), lc);
+          lavaE = vec3(2.0, 0.28, 0.03) * lc * (0.85 + 0.15 * sin(uTime * 1.7 + xz.x * 0.1));
+        }
+        vec4 diffuseColor = vec4(col, opacity);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += lavaE;');
   };
   return m;
 }

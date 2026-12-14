@@ -55,7 +55,7 @@ function dijkstra(si: number, sj: number) {
   };
   const s = sj * N + si; dist[s] = 0; push(0, s);
   while (hc.length) {
-    const [c, k] = pop(); if (c > dist[k]) continue;
+    const [c, k] = pop(); if (c > dist[k] + 1e-3) continue; // dist is Float32: an exact compare dropped nodes whose cost rounded down
     const i = k % N, j = (k / N) | 0;
     for (const [dx, dz] of DIRS) {
       const ni = i + dx, nj = j + dz; if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;

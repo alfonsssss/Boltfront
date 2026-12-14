@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { stylePatch, styleLambert, addOutline } from './style3d';
 import { height, normalAt, POINTS, BASES, MAP, addFoliage } from './terrain';
 import { shared } from './gfx';
+import { CUR } from './maps';
 
 // Pure decoration: none of this blocks movement, shots or line of sight.
 
@@ -120,6 +121,7 @@ function stoneGeo() { const g = new THREE.IcosahedronGeometry(1, 1); g.scale(1, 
 
 function scatter(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, list: { x: number; z: number; s: number; ry: number; tilt?: number }[], opts: { shadow?: boolean; detail?: string; color?: (i: number) => THREE.Color; outline?: number; sway?: number }) {
   // split into ~85 m tiles so the camera and the shadow camera can frustum-cull whole tiles
+  if (!list.length) return null;
   const CELL = 85; const cells = new Map<string, number[]>();
   list.forEach((p, i) => { const k = Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL); let a = cells.get(k); if (!a) cells.set(k, (a = [])); a.push(i); });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -158,20 +160,24 @@ export function buildDecor(scene: THREE.Scene, bushSpots: { x: number; z: number
 
   // three bush variants on the old shrub spots (the low cover look players already know)
   const bv: any[][] = [[], [], []];
-  bushSpots.forEach((b, i) => bv[i % 3].push({ x: b.x, z: b.z, s: b.s * (i % 3 === 1 ? 0.8 : 0.95), ry: b.ry }));
+  const D = CUR.decor;
+  bushSpots.forEach((b, i) => { const k = i % 3; if (((i * 0.6180339) % 1) < D.bushes[k]) bv[k].push({ x: b.x, z: b.z, s: b.s * (k === 1 ? 0.8 : 0.95), ry: b.ry }); });
   scatter(scene, bushGeo(), bushMat, bv[0], { shadow: true, outline: 0.022, sway: 0.03 });
   scatter(scene, dryBushGeo(), bushMat, bv[1], { shadow: true });
   scatter(scene, flowerBushGeo(), bushMat, bv[2], { shadow: true, outline: 0.022, sway: 0.03 });
 
   // four tree variants inland + dry palms along the beach
   const tv: any[][] = [[], [], [], []], palms: any[] = [];
-  for (let i = 0; i < 5000 && (tv.flat().length < 260 || palms.length < 110); i++) {
+  const wsum = D.trees.reduce((a, b) => a + b, 0), palmMax = Math.round(110 * D.palms);
+  for (let i = 0; i < 8000 && (tv.flat().length < D.count || palms.length < palmMax); i++) {
     const x = (r() * 2 - 1) * MAP * 0.95, z = (r() * 2 - 1) * MAP * 0.95;
     const h = height(x, z), ny = normalAt(x, z).y;
     if (ny < 0.86 || nearPoint(x, z, 12) || nearBase(x, z, 6)) continue;
-    if (h > 1.8 && h < 4.5) { if (palms.length < 110) palms.push({ x, z, s: 0.6 + r() * 0.35, ry: r() * 6.28, tilt: (r() - 0.5) * 0.3 }); }
-    else if (h > 5 && h < 18 && tv.flat().length < 260 && r() < 0.6) {
-      const k = h > 13 ? (r() < 0.6 ? 0 : 3) : h < 8 ? (r() < 0.6 ? 1 : 2) : Math.floor(r() * 4);
+    if (h > 1.8 && h < 4.5 && palmMax) { if (palms.length < palmMax) palms.push({ x, z, s: 0.6 + r() * 0.35, ry: r() * 6.28, tilt: (r() - 0.5) * 0.3 }); }
+    else if (h > D.band[0] && h < D.band[1] && tv.flat().length < D.count && r() < 0.6) {
+      let k: number;
+      if (CUR.id === 'island') k = h > 13 ? (r() < 0.6 ? 0 : 3) : h < 8 ? (r() < 0.6 ? 1 : 2) : Math.floor(r() * 4); // the original island mix by height
+      else { let q = r() * wsum; k = 0; while (k < 3 && q >= D.trees[k]) { q -= D.trees[k]; k++; } }
       tv[k].push({ x, z, s: 0.8 + r() * 0.6, ry: r() * 6.28 });
     }
   }
@@ -183,11 +189,11 @@ export function buildDecor(scene: THREE.Scene, bushSpots: { x: number; z: number
     addFoliage({ x: p.x, z: p.z, r: tr * p.s, bot: -1e9, top: h + tt * p.s });
     if (cr) addFoliage({ x: p.x, z: p.z, r: cr * p.s, bot: h + cb * p.s, top: h + ct * p.s }); } });
   for (const p of palms) addFoliage({ x: p.x, z: p.z, r: 0.2 * p.s, bot: -1e9, top: height(p.x, p.z) + 5 * p.s });
-  scatter(scene, palmGeo(), treeMat, palms, { shadow: true, outline: 0.03, sway: 0.012 });
+  if (palms.length) scatter(scene, palmGeo(), treeMat, palms, { shadow: true, outline: 0.03, sway: 0.012 });
 
   // dense grass clumps: rings around the capture points, meadows and a general sprinkle on gentle grassland
   const grass: any[] = [];
-  const addG = (x: number, z: number, s: number) => { const h = height(x, z); if (h < 2.6 || h > 16 || normalAt(x, z).y < 0.82) return; grass.push({ x, z, s, ry: r() * 6.28 }); };
+  const addG = (x: number, z: number, s: number) => { if (D.grass < 1 && r() > D.grass) return; const h = height(x, z); if (h < D.grassBand[0] || h > D.grassBand[1] || normalAt(x, z).y < 0.82) return; grass.push({ x, z, s, ry: r() * 6.28 }); };
   for (const p of POINTS) for (let i = 0; i < 900; i++) { const a = r() * 6.28, d = p.r * 0.5 + Math.pow(r(), 0.7) * 26; addG(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0.7 + r() * 0.8); }
   for (let k = 0; k < 70; k++) {
     const cx = (r() * 2 - 1) * MAP * 0.85, cz = (r() * 2 - 1) * MAP * 0.85;
@@ -195,7 +201,7 @@ export function buildDecor(scene: THREE.Scene, bushSpots: { x: number; z: number
     for (let i = 0; i < 120; i++) addG(cx + (r() - 0.5) * 20, cz + (r() - 0.5) * 20, 0.6 + r() * 0.8);
   }
   for (let i = 0; i < 6000; i++) addG((r() * 2 - 1) * MAP * 0.9, (r() * 2 - 1) * MAP * 0.9, 0.6 + r() * 0.6);
-  scatter(scene, grassGeo(), grassMat, grass, {});
+  if (grass.length) scatter(scene, grassGeo(), grassMat, grass, D.grassTint ? { color: () => new THREE.Color(...D.grassTint!) } : {});
 
   // a few grey stones in small groups (replaces the coloured scrap dots)
   const stones: any[] = [];

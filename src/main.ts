@@ -7,10 +7,11 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import '@fontsource/barlow-condensed/latin-900.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
+import { buildTerrain, applyMap, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
 import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
-import { buildNav } from './nav';
+import { buildNav, walkableTo } from './nav';
+import { MAPS, CUR, pickMap, mapFromUrl } from './maps';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
@@ -24,7 +25,7 @@ import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { isUnlocked, unlockOf, nextUnlock, unlocksAt, SKIN_NAMES } from './progress';
 
-interface Save { weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
+interface Save { map?: string; weather?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean; xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean; prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[]; waveBest?: number; daily?: DailySave; opts: BattleOpts }
 const SAVE_KEY = 'boltfront_v1';
 function loadSave(): Save {
   const d: Save = { xp: 0, battles: 0, wins: 0, kills: 0, sens: 1, sound: true, prim: 'rifle', gad: 'rocket', kit: 'assault', skin: 'standard', owned: undefined as any, opts: { ...DEFAULT_OPTS } };
@@ -68,6 +69,7 @@ async function boot() {
   scene.add(sky);
   const { sun, hemi, fill } = buildLights(scene, quality);
 
+  applyMap(pickMap(mapFromUrl() ?? save.map));
   mark('renderer'); buildTerrain(scene); mark('terrain');
   buildNav(); mark('nav');
   const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200);
@@ -110,6 +112,13 @@ async function boot() {
   const settingsHtml = () => `<div class="setg"><div class="lt">BATTLE SETTINGS</div><div class="opts">${gfxHtml()}<div class="seg wx"><span>Weather</span><div>${WEATHER.map(([v, t]) => `<button data-wx="${v}" class="${(save.weather ?? 'random') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>${SETS.map((s) => `<div class="seg"><span>${s.label}</span><div>${s.vals.map((o) => `<button data-k="${s.key}" data-v="${o.v}" class="${save.opts[s.key] === o.v ? 'sel' : ''}">${o.t}</button>`).join('')}</div></div>`).join('')}</div></div>`;
   const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm'], ['night', 'Night']];
   const bindSettings = () => {
+    overlay.querySelectorAll<HTMLElement>('.maps button').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click(); if (b.dataset.mapid === CUR.id) return;
+      // the world (terrain, nav, props) is built once at boot: a new map loads fresh
+      save.map = b.dataset.mapid; persist();
+      b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b)); b.innerHTML = '<b>LOADING...</b>';
+      const u = new URL(location.href); u.searchParams.delete('mapid'); setTimeout(() => location.replace(u.toString()), 60);
+    }));
     overlay.querySelectorAll<HTMLElement>('.wx button').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click(); save.weather = b.dataset.wx; persist();
       b.parentElement!.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
@@ -204,7 +213,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame();
 
@@ -268,7 +277,7 @@ async function boot() {
     Platform.gameplayStart();
   };
   const MODES: [GameMode, string, string][] = [['conquest', 'CONQUEST', 'Hold more flags, drain tickets'], ['frontline', 'FRONTLINE', 'One point at a time, push the line'], ['waves', 'WAVES', 'Defend the core against waves']];
-  const modesHtml = () => `<div class="lt">GAME MODE</div><div class="modes">${MODES.map(([m, n, d]) => `<button data-m="${m}" class="${(save.opts.mode ?? 'conquest') === m ? 'sel' : ''}"><b>${n}</b><span>${m === 'waves' && save.waveBest ? `Best: wave ${save.waveBest}` : d}</span></button>`).join('')}</div>`;
+  const modesHtml = () => `<div class="lt">MAP</div><div class="modes maps">${MAPS.map((m) => `<button data-mapid="${m.id}" class="${CUR.id === m.id ? 'sel' : ''}"><b>${m.name}</b><span>${m.desc}</span></button>`).join('')}</div><div class="lt">GAME MODE</div><div class="modes">${MODES.map(([m, n, d]) => `<button data-m="${m}" class="${(save.opts.mode ?? 'conquest') === m ? 'sel' : ''}"><b>${n}</b><span>${m === 'waves' && save.waveBest ? `Best: wave ${save.waveBest}` : d}</span></button>`).join('')}</div>`;
   const showStart = () => {
     state = 'start'; document.body.classList.add('in-menu');
     show(`<div class="panel start garage">
@@ -283,9 +292,9 @@ async function boot() {
       <button class="big go">${touch ? 'TAP TO DEPLOY' : 'CLICK TO DEPLOY'}</button>
     </div>`);
     bindLoadout(); bindSettings(); bindGfx();
-    overlay.querySelectorAll<HTMLElement>('.modes button').forEach((b) => b.addEventListener('click', (e) => {
+    overlay.querySelectorAll<HTMLElement>('.modes:not(.maps) button').forEach((b) => b.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click(); save.opts.mode = b.dataset.m as GameMode; persist(); newGame();
-      overlay.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('sel', x === b));
+      overlay.querySelectorAll('.modes:not(.maps) button').forEach((x) => x.classList.toggle('sel', x === b));
     }));
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
   };

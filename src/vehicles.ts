@@ -8,7 +8,9 @@ let glassMat: THREE.Material | null = null;
 /** tinted glass for canopies (the soldier inside stays visible) */
 const glassM = () => (glassMat ??= new THREE.MeshPhongMaterial({ color: '#bfeaff', transparent: true, opacity: 0.28, shininess: 120, specular: new THREE.Color('#ffffff'), depthWrite: false }));
 
-export type VKind = 'buggy' | 'tank' | 'mech' | 'heli';
+export type VKind = 'buggy' | 'tank' | 'mech' | 'heli' | 'jet' | 'boat';
+/** flying vehicles: no ground driving, can't capture points, crash when shot down */
+export const isAir = (v: { spec: { kind: VKind } }) => v.spec.kind === 'heli' || v.spec.kind === 'jet';
 export interface VSpec {
   kind: VKind; name: string; hp: number; maxSpeed: number; accel: number; turn: number; reverse: number;
   // weapon
@@ -20,6 +22,8 @@ export const VSPECS: Record<VKind, VSpec> = {
   buggy: { kind: 'buggy', name: 'SCOUT BUGGY', hp: 420, maxSpeed: 24, accel: 16, turn: 1.9, reverse: 8, rate: 10, dmg: 15, shell: false, mag: 60, reload: 2.2, spread: 0.02, half: [1.1, 0.8, 1.9], seatY: 1.1, camBack: 8, camUp: 2.6, respawn: 25 },
   mech: { kind: 'mech', name: 'TITAN MECH', hp: 1500, maxSpeed: 6.5, accel: 5, turn: 1.2, reverse: 4, rate: 7, dmg: 38, shell: false, mag: 90, reload: 2.4, spread: 0.014, half: [1.7, 3.3, 1.5], seatY: 4.6, camBack: 15, camUp: 6.5, respawn: 1e9 },
   heli: { kind: 'heli', name: 'HORNET GUNSHIP', hp: 900, maxSpeed: 26, accel: 10, turn: 1.6, reverse: 8, rate: 12, dmg: 16, shell: false, mag: 120, reload: 2.5, spread: 0.022, half: [1.4, 1.3, 3.6], seatY: 1.6, camBack: 13, camUp: 4.5, respawn: 50 },
+  jet: { kind: 'jet', name: 'ARROW JET', hp: 650, maxSpeed: 64, accel: 15, turn: 1.25, reverse: 0, rate: 14, dmg: 18, shell: false, mag: 160, reload: 2.2, spread: 0.012, half: [3.4, 1.0, 4.4], seatY: 1.7, camBack: 19, camUp: 5.5, respawn: 45 },
+  boat: { kind: 'boat', name: 'SEA RAIDER', hp: 700, maxSpeed: 21, accel: 9, turn: 1.15, reverse: 6, rate: 10, dmg: 15, shell: false, mag: 80, reload: 2.2, spread: 0.02, half: [1.3, 0.9, 3.3], seatY: 1.3, camBack: 10, camUp: 3.4, respawn: 35 },
   tank: { kind: 'tank', name: 'HAMMER TANK', hp: 1400, maxSpeed: 11, accel: 6, turn: 0.9, reverse: 5, rate: 0.4, dmg: 260, shell: true, mag: 1, reload: 2.6, spread: 0.004, half: [1.7, 1.1, 2.6], seatY: 1.6, camBack: 11, camUp: 3.6, respawn: 45 },
 };
 
@@ -32,6 +36,7 @@ export interface Vehicle {
   exhaust: THREE.Object3D; track: { value: number }; trackD?: number;
   ants: THREE.Object3D[]; driverFig: THREE.Object3D; barrelZ: number; recoil: number; bsmoke: number; burnT: number; dustT: number; waitT?: number;
   legs?: THREE.Object3D[]; pods?: THREE.Object3D[]; rotors?: THREE.Object3D[];
+  /** jet: nose pitch, bomb cooldown, roll (visual), airborne */ jp?: number; bombT?: number; roll?: number; air?: boolean; bob?: number;
   /** helicopter: vertical speed, strafe speed, crash state (spin) */ hvy?: number; hstr?: number; crash?: number; hrocketT?: number; hpodI?: number;
 }
 
@@ -165,7 +170,7 @@ export function buildVehicle(kind: VKind, team: number) {
     barrel.position.set(0, 0.15, 0.1); turret.add(barrel);
     box(0.16, 0.16, 1.2, acc, barrel, 0, 0, 0.55, 0.04);
     muzzle.position.set(0, 0, 1.2); barrel.add(muzzle);
-  } else {
+  } else if (kind === 'tank') {
     box(3.0, 0.9, 4.8, body, root, 0, 0.95, 0, 0.2);
     box(2.6, 0.3, 4.2, acc, root, 0, 1.5, 0, 0.1);
     box(2.2, 0.35, 0.6, acc2, root, 0, 1.2, 2.35, 0.1);             // front glacis
@@ -195,6 +200,43 @@ export function buildVehicle(kind: VKind, team: number) {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 2.8, 16), dark); addOutline(b, 0.03); b.rotation.x = Math.PI / 2; b.position.z = 1.4; b.castShadow = true; barrel.add(b); parts.push(b);
     const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.42, 16), acc2); brake.rotation.x = Math.PI / 2; brake.position.z = 2.7; barrel.add(brake); parts.push(brake);
     muzzle.position.set(0, 0, 2.95); barrel.add(muzzle);
+  }
+  if (kind === 'jet') {
+    // fighter: long fuselage, swept wings, twin fins, bubble canopy, glowing afterburner; guns in the nose (turret = fixed pivot)
+    box(1.3, 1.1, 7.2, body, root, 0, 1.6, 0, 0.4);                                         // fuselage
+    { const nose = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.2, 12).rotateX(Math.PI / 2), acc); nose.position.set(0, 1.6, 4.65); nose.castShadow = true; root.add(nose); parts.push(nose); }
+    { const gl = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 12), glassM()); gl.position.set(0, 2.25, 1.9); gl.scale.set(0.9, 0.75, 2.0); root.add(gl); }
+    for (const sx of [-1, 1]) {
+      const w = box(3.6, 0.16, 2.4, body, root, sx * 2.3, 1.45, -0.6, 0.06); w.rotation.y = sx * 0.42;       // swept main wing
+      box(0.5, 0.18, 1.1, acc2, root, sx * 3.9, 1.45, -1.2, 0.05);                                           // wing tip stripe
+      const t = box(1.5, 0.12, 1.1, body, root, sx * 1.1, 1.6, -3.3, 0.04); t.rotation.y = sx * 0.5;       // tailplane
+      const f = box(0.12, 1.5, 1.4, acc, root, sx * 0.45, 2.55, -3.1, 0.04); f.rotation.z = sx * 0.25;      // canted fins
+      box(0.5, 0.5, 1.4, dark, root, sx * 0.75, 1.25, 0.9, 0.12);                                            // intakes
+    }
+    { const ab = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 12).rotateX(Math.PI / 2), glow); ab.position.set(0, 1.6, -3.75); root.add(ab); }
+    box(0.4, 0.9, 0.4, dark, root, 0, 0.6, 2.6, 0.05); for (const sx of [-1, 1]) box(0.3, 0.9, 0.3, dark, root, sx * 1.3, 0.6, -0.8, 0.05); // landing gear
+    exhaust.position.set(0, 1.6, -4.1); root.add(exhaust);
+    turret.position.set(0, 1.4, 5.0); root.add(turret); barrel.position.set(0, 0, 0); turret.add(barrel);
+    muzzle.position.set(0, 0, 0.6); barrel.add(muzzle);
+    driverFig.position.set(0, 2.0, 1.8); driverFig.scale.setScalar(0.8); root.add(driverFig);
+    const bomb = new THREE.Object3D(); bomb.position.set(0, 0.9, 0); root.add(bomb); pods.push(bomb);
+  }
+  if (kind === 'boat') {
+    // patrol boat: pointed hull, cabin, bow machine gun on a ring mount
+    box(2.6, 0.9, 5.2, body, root, 0, 0.45, -0.4, 0.3);                                       // hull
+    { const bow = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.0, 4).rotateX(Math.PI / 2).rotateZ(Math.PI / 4), body); bow.scale.set(1, 0.48, 1); bow.position.set(0, 0.48, 3.0); bow.castShadow = true; root.add(bow); parts.push(bow); }
+    box(2.7, 0.18, 5.3, acc, root, 0, 0.95, -0.4, 0.06);                                      // gunwale stripe
+    box(1.7, 1.1, 1.6, acc, root, 0, 1.5, -0.9, 0.2);                                         // cabin
+    { const gl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 0.06), glassM()); gl.position.set(0, 1.75, -0.08); root.add(gl); }
+    box(0.9, 0.7, 0.6, dark, root, 0, 0.9, -3.0, 0.1);                                        // outboard motor
+    box(0.12, 1.0, 0.12, dark, root, 0.6, 2.4, -1.2, 0.03);                                   // mast
+    exhaust.position.set(0, 1.1, -3.2); root.add(exhaust);
+    turret.position.set(0, 1.25, 1.7); root.add(turret);
+    box(0.6, 0.5, 0.6, dark, turret, 0, 0.15, 0, 0.1); box(0.9, 0.5, 0.08, acc2, turret, 0, 0.35, 0.35, 0.03);
+    barrel.position.set(0, 0.3, 0.2); turret.add(barrel);
+    const gb = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.2, 6).rotateX(Math.PI / 2), dark); gb.position.z = 0.6; barrel.add(gb); parts.push(gb);
+    muzzle.position.set(0, 0, 1.25); barrel.add(muzzle);
+    driverFig.position.set(0, 1.0, -1.7); root.add(driverFig);
   }
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh && kind === 'mech') o.castShadow = true; });
   return { root, turret, barrel, muzzle, wheels, parts, exhaust, track, ants, driverFig, barrelZ: barrel.position.z, recoil: 0, bsmoke: 0, burnT: 0, dustT: 0, legs, pods, rotors };
@@ -266,11 +308,11 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
 
 /** Aim the turret at world yaw/pitch (smoothly, limited turn rate). */
 export function aimTurret(v: Vehicle, yaw: number, pitch: number, dt: number) {
-  const rate = v.spec.kind === 'tank' ? 1.6 : v.spec.kind === 'mech' ? 2.4 : v.spec.kind === 'heli' ? 4 : 6;
+  const rate = v.spec.kind === 'tank' ? 1.6 : v.spec.kind === 'mech' ? 2.4 : v.spec.kind === 'heli' ? 4 : v.spec.kind === 'jet' ? 9 : 6;
   let d = yaw - v.tYaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
   v.tYaw += Math.max(-rate * dt, Math.min(rate * dt, d));
   v.tPitch += Math.max(-rate * dt, Math.min(rate * dt, pitch - v.tPitch));
-  v.tPitch = Math.max(v.spec.kind === 'heli' ? -1.1 : -0.25, Math.min(0.5, v.tPitch));
+  v.tPitch = Math.max(isAir(v) ? -1.3 : -0.25, Math.min(v.spec.kind === 'jet' ? 1.3 : 0.5, v.tPitch));
   // local turret yaw relative to hull
   let ly = v.tYaw - v.yaw; while (ly > Math.PI) ly -= Math.PI * 2; while (ly < -Math.PI) ly += Math.PI * 2;
   v.turret.rotation.y = ly;

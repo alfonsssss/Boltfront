@@ -47,7 +47,7 @@ export class Helis {
   g: Game;
   constructor(g: Game) { this.g = g; }
 
-  rotorSpin(v: Vehicle, dt: number, k: number) { if (!v.rotors) return; v.rotors[0].rotation.y += dt * 28 * k; v.rotors[1].rotation.x += dt * 40 * k; }
+  rotorSpin(v: Vehicle, dt: number, k: number) { if (!v.rotors || v.rotors.length < 2) return; v.rotors[0].rotation.y += dt * 28 * k; v.rotors[1].rotation.x += dt * 40 * k; }
 
   /** player flying */
   player(u: Unit, v: Vehicle, dt: number, aimP: THREE.Vector3) {

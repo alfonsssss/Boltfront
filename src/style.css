@@ -417,6 +417,7 @@ body.has-streak .tb.streak{display:flex;background:rgba(255,207,106,.35);border-
 .pt.lock::after{content:'';position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;background:#141018 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffcf6a' d='M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/9px no-repeat;border-radius:50%}
 .pt.off{display:none}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4em;margin-bottom:.5em}
+.modes.maps{grid-template-columns:repeat(4,minmax(0,1fr))}
 .modes button{padding:.45em .55em;text-align:left;color:#fff;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.16);border-radius:.45em;font-size:.8em;line-height:1.2}
 .modes button b{display:block;letter-spacing:.08em}
 .modes button span{display:block;font-size:.78em;opacity:.7;font-weight:600;margin-top:.15em}

@@ -3,6 +3,7 @@ import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
 import { STREAKS, streakById } from './streaks';
 import { POINTS, MAP, height, WATER } from './terrain';
+import { CUR } from './maps';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
 
@@ -17,6 +18,8 @@ const GOALS: Record<string, string> = {
 export const ICON: Record<string, string> = {
   streak: '<path d="M30 2l6 9 11 2-8 8 2 11-11-5-11 5 2-11-8-8 11-2z"/>',
   heli: '<path d="M4 6h52v2H4zM28 8h4v4h-4zM14 12h22l6 4h14v3H42l-6 4H18l-6-5z"/>',
+  jet: '<path d="M2 15l10-2 8-8h5l-4 8h17l6-6h4l-2 8 2 8h-4l-6-6H21l4 8h-5l-8-8-10-2z"/>',
+  boat: '<path d="M4 16h52l-6 8H12zM20 8h14v8H20zM36 11h12v2H36z"/>',
   mech: '<path d="M22 2h16v8h6v8h-6v4l4 6h-6l-4-6h-4l-4 6h-6l4-6v-4h-6v-8h6z"/>',
   rifle: '<path d="M4 14h40l4-3h10v4H48l-2 2H30l-3 6h-6l2-6H4z"/>',
   smg: '<path d="M14 13h26l3-2h6v4h-7l-2 2h-8l-2 7h-5l1-7h-6l-1 3h-4z"/>',
@@ -136,7 +139,7 @@ export class HUD {
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive); up.classList.toggle('warn', dEmpty);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on));
     if (veh) {
-      $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.kind === 'heli' ? 'CHIN GUN' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'heli' ? 'heli' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
+      $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'AUTOCANNON' : veh.spec.kind === 'heli' ? 'CHIN GUN' : veh.spec.kind === 'jet' ? 'NOSE GUNS' : veh.spec.kind === 'boat' ? 'BOW GUN' : veh.spec.shell ? 'MAIN CANNON' : 'TURRET GUN'; this.setIcon(veh.spec.kind === 'mech' ? 'mech' : veh.spec.kind === 'heli' ? 'heli' : veh.spec.kind === 'jet' ? 'jet' : veh.spec.kind === 'boat' ? 'boat' : veh.spec.kind === 'tank' ? 'tank' : 'buggy');
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '--' : veh.spec.shell ? 'READY' : String(veh.mag);
       $('.ammo .cnt span', r).textContent = veh.spec.shell ? '' : ` / ${veh.spec.mag}`;
       $('.ammo .rk', r).innerHTML = '';
@@ -250,6 +253,8 @@ export class HUD {
       if (m) h = `<div class="mk"><b>TITAN MECH ${Math.ceil(m.t)}s</b><span class="${m.salvoCd > 0 ? '' : 'rdy'}">${input.touch ? 'ABILITY' : '<kbd>X</kbd>'} ROCKETS ${m.salvoCd > 0 ? Math.ceil(m.salvoCd) + 's' : ''}</span><span class="${m.stompCd > 0 ? '' : 'rdy'}">${input.touch ? 'JUMP' : '<kbd>Space</kbd>'} STOMP ${m.stompCd > 0 ? Math.ceil(m.stompCd) + 's' : ''}</span></div>`;
       else if (p.vehicle?.spec.kind === 'heli') { const v = p.vehicle, rc = v.hrocketT ?? 0;
         h = `<div class="mk"><b>HORNET GUNSHIP</b><span class="${rc > 0 ? '' : 'rdy'}">${input.touch ? 'ABILITY' : '<kbd>X</kbd>'} ROCKETS</span><span>${input.touch ? 'JUMP / CROUCH' : '<kbd>W</kbd><kbd>S</kbd>'} ALTITUDE</span><span>${input.touch ? 'STICK' : '<kbd>A</kbd><kbd>D</kbd>'} STRAFE</span></div>`; }
+      else if (p.vehicle?.spec.kind === 'jet') { const v = p.vehicle, bc = v.bombT ?? 0;
+        h = `<div class="mk"><b>ARROW JET${v.air ? '' : ' · W TO TAKE OFF'}</b><span class="${bc > 0 || !v.air ? '' : 'rdy'}">${input.touch ? 'ABILITY' : '<kbd>X</kbd>'} BOMB</span><span>${input.touch ? 'STICK' : '<kbd>W</kbd><kbd>S</kbd>'} THROTTLE</span><span>${input.touch ? 'DRAG' : 'MOUSE'} STEER</span></div>`; }
       else if (p.alive) {
         const nx = STREAKS.find((q) => q.kills > p.ks);
         const top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null;
@@ -319,7 +324,7 @@ export class HUD {
       const h = height(x, z); let col: number[];
       if (h < WATER - 3) col = [34, 74, 104]; else if (h < WATER) col = [52, 128, 140];
       else if (h < WATER + 1.2) col = [236, 214, 170];
-      else { const k = Math.min(1, (h - 1) / 18); col = [200 - k * 40, 150 - k * 40 + (h < 11 ? 14 : 0), 96 - k * 30]; }
+      else { const k = Math.min(1, (h - 1) / 22), [lo, hi] = CUR.mini; col = [lo[0] + (hi[0] - lo[0]) * k, lo[1] + (hi[1] - lo[1]) * k + (h < 11 && CUR.id === 'island' ? 14 : 0), lo[2] + (hi[2] - lo[2]) * k]; }
       // hill shading from the slope
       const dh = height(x - 2, z - 2) - h; const sh = Math.max(-30, Math.min(30, dh * 9));
       const o = (j * N + i) * 4; img.data[o] = col[0] + sh; img.data[o + 1] = col[1] + sh; img.data[o + 2] = col[2] + sh; img.data[o + 3] = 255;

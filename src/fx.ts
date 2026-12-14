@@ -424,6 +424,11 @@ export class FX {
     if (Math.random() > this.partMul) return;
     this.soft.emit(p, vx, vy, vz, 0.9 + Math.random() * 0.6, 0.25 * s, 1.3 * s, this.tc.set('#b9a383'), this.tc2.set('#d8c8ae'), 0.32, -0.15, 1.2, 0, 0.1);
   }
+  /** White water spray (boat wake). */
+  spray(p: THREE.Vector3, vx: number, vy: number, vz: number, s = 1) {
+    if (Math.random() > this.partMul) return;
+    this.soft.emit(p, vx, vy, vz, 0.7 + Math.random() * 0.4, 0.2 * s, 1.0 * s, this.tc.set('#ffffff'), this.tc2.set('#d6eef2'), 0.55, 4, 1.2, 0, 0.1);
+  }
   /** Big slow smoke plume far away on the horizon (ambient battle). */
   distantSmoke(p: THREE.Vector3) {
     this.soft.emit(p, (Math.random() - 0.5) * 1.5, 3 + Math.random() * 2, (Math.random() - 0.5) * 1.5, 9 + Math.random() * 4, 5, 22, this.tc.set('#6a6672'), this.tc2.set('#aeaab4'), 0.4, -0.05, 0.1, 0, 0.15);

@@ -72,7 +72,7 @@ const { chromium } = require('playwright');
     let rep = 0; const v = g.vehicles.filter((q) => q.alive); for (let i = 0; i < 60 * 120; i++) { if (i % 600 === 0) for (const q of v) if (q.alive && !q.driver) q.hp = Math.min(q.hp, q.spec.hp * 0.5); g.update(1 / 60); for (const u of g.units) if (!u.isPlayer && u.repairing > 0.15) rep++; }
     // deterministic: an engineer bot next to a damaged parked vehicle welds it
     const en = g.units.find((u) => !u.isPlayer && u.alive && !u.vehicle && u.kit === 'engineer'); const pv = en && g.vehicles.find((q) => q.alive && q.team === en.team); if (pv && pv.driver) g.exitVehicle(pv.driver);
-    let weld = -1; if (en && pv) { pv.hp = pv.spec.hp * 0.3; const h0 = pv.hp; en.pos.set(pv.pos.x + 8, en.pos.y, pv.pos.z); en.target = null; en.protectT = 99; for (let i = 0; i < 240; i++) { en.target = null; g.update(1 / 60); } weld = Math.round(pv.hp - h0); }
+    let weld = -1; if (en && pv) { pv.hp = pv.spec.hp * 0.3; const h0 = pv.hp; en.pos.set(pv.pos.x + 8, en.pos.y, pv.pos.z); en.target = null; en.protectT = 99; const hold = { alive: true, claim: pv, vehicle: null }; for (let i = 0; i < 240; i++) { en.target = null; pv.claimedBy = hold; g.update(1 / 60); } pv.claimedBy = null; weld = Math.round(pv.hp - h0); }
     g.kits.use = orig; const kits = {}; for (const u of g.units) kits[u.kit] = (kits[u.kit] || 0) + 1; return { uses: n, botRepairFrames: rep, botWeldHp: weld, kits }; });
   log('bots use all abilities', bots, Object.values(bots.uses).every((x) => x > 0) && bots.botWeldHp > 20);
   await p.screenshot({ path: `${out}/bots-abilities.png` });

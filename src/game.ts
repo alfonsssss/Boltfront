@@ -17,9 +17,11 @@ import { Chaos } from './chaos';
 import { Tactics } from './tactics';
 import { Fpv } from './fpv';
 import { Helis } from './heli';
+import { Jets } from './jets';
+import { Boats, driveBoat, seaSpotNear } from './boats';
 /** FRONTLINE: points are fought over one at a time in this order (team 0's side first) */
 export const FL_CHAIN = [1, 0, 2, 4, 3];
-import { Vehicle, VSPECS, VKind, buildVehicle, driveVehicle, aimTurret, rayVehicle } from './vehicles';
+import { Vehicle, VSPECS, VKind, buildVehicle, driveVehicle, aimTurret, rayVehicle , isAir } from './vehicles';
 
 export type GameMode = 'conquest' | 'frontline' | 'waves';
 export interface BattleOpts { teamSize: number; tickets: number; difficulty: 0 | 1 | 2; vehicles: boolean; long: boolean; mode?: GameMode }
@@ -146,7 +148,7 @@ export class Game {
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
+  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; jets!: Jets; boats!: Boats; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -186,7 +188,7 @@ export class Game {
     if (this.mode === 'waves') opts = { ...opts, teamSize: 8, vehicles: false };
     this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
-    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.fpv = new Fpv(this);
+    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.jets = new Jets(this); this.boats = new Boats(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.fpv = new Fpv(this);
     scene.add(this.worldRoot);
     this.buildPoints();
     this.viewGun = new THREE.Group(); this.viewGun.visible = false;
@@ -209,6 +211,13 @@ export class Game {
       const s = team === 0 ? 1 : -1;
       const x = BASES[team].x + dx * s, z = BASES[team].z + dz * s;
       this.vehicles.push(this.makeVehicle(vid++, kind, team, x, z, team === 0 ? 0 : Math.PI));
+    }
+    // a fighter jet parked at each HQ facing the island, and a patrol boat moored off its beach
+    if (opts.vehicles) for (let team = 0; team < 2; team++) {
+      const s = team === 0 ? 1 : -1;
+      this.vehicles.push(this.makeVehicle(vid++, 'jet', team, BASES[team].x + 21 * s, BASES[team].z - 4 * s, team === 0 ? 0 : Math.PI));
+      const sp = seaSpotNear(BASES[team].x + 34 * s, BASES[team].z - 10 * s, 3);
+      this.vehicles.push(this.makeVehicle(vid++, 'boat', team, sp.x, sp.z, sp.yaw + Math.PI / 2));
     }
     // roles: ~65 % primary front, ~25 % secondary, ~10 % defend; groups of 4 consecutive bots share a role and move together
     for (let team = 0; team < 2; team++) {
@@ -238,7 +247,7 @@ export class Game {
     const b = buildVehicle(kind, team);
     const v: Vehicle = {
       id, spec: VSPECS[kind], team, home: { x, z, yaw }, ...b,
-      pos: new THREE.Vector3(x, height(x, z), z), yaw, speed: 0, vy: 0, tYaw: yaw, tPitch: 0,
+      pos: new THREE.Vector3(x, kind === 'boat' ? WATER : height(x, z), z), yaw, speed: 0, vy: 0, tYaw: yaw, tPitch: 0,
       hp: VSPECS[kind].hp, alive: true, respawnT: 0, driver: null, claimedBy: null,
       fireT: 0, mag: VSPECS[kind].mag, reloadT: 0, smokeT: 0, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), idleT: 0,
     } as Vehicle;
@@ -251,7 +260,7 @@ export class Game {
     this.scene.remove(v.root);
     const b = buildVehicle(v.spec.kind, v.team);
     Object.assign(v, b);
-    v.pos.set(v.home.x, height(v.home.x, v.home.z), v.home.z); v.yaw = v.home.yaw; v.tYaw = v.yaw; v.tPitch = 0; v.speed = 0; v.vy = 0;
+    v.pos.set(v.home.x, v.spec.kind === 'boat' ? WATER : height(v.home.x, v.home.z), v.home.z); v.yaw = v.home.yaw; v.air = false; v.jp = 0; v.roll = 0; (v as any).jst = undefined; v.tYaw = v.yaw; v.tPitch = 0; v.speed = 0; v.vy = 0;
     v.hp = v.spec.hp; v.alive = true; v.driver = null; v.claimedBy = null; v.mag = v.spec.mag; v.reloadT = 0; v.fireT = 0; v.idleT = 0; v.crash = undefined; v.hvy = 0; v.hstr = 0;
     v.quat.setFromEuler(new THREE.Euler(0, v.yaw, 0));
     v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
@@ -271,6 +280,11 @@ export class Game {
     const sx = -Math.cos(v.yaw), sz = Math.sin(v.yaw), off = v.spec.half[0] + 1.2;
     let x = v.pos.x + sx * off, z = v.pos.z + sz * off;
     if (height(x, z) < WATER + 0.8) { x = v.pos.x - sx * off; z = v.pos.z - sz * off; }
+    if (height(x, z) < WATER + 0.8) { // boat at sea / jet over water: nearest dry land
+      let best: [number, number] | null = null;
+      for (let r = 4; r <= 90 && !best; r += 3) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, px = v.pos.x + Math.sin(a) * r, pz = v.pos.z + Math.cos(a) * r; if (height(px, pz) > WATER + 0.9) { best = [px, pz]; break; } }
+      if (best) { x = best[0]; z = best[1]; }
+    }
     u.pos.set(x, height(x, z), z); u.vy = 0;
     u.model.root.visible = true; u.model.root.position.copy(u.pos);
     if (u.isPlayer) sfx.click();
@@ -278,7 +292,7 @@ export class Game {
 
   damageVehicle(v: Vehicle, dmg: number, attacker: Unit, explosive: boolean) {
     if (!v.alive || v.team === attacker.team) return;
-    const mul = explosive ? 1 : v.spec.kind === 'tank' ? 0.05 : v.spec.kind === 'mech' ? 0.12 : v.spec.kind === 'heli' ? 0.18 : 0.35;
+    const mul = explosive ? 1 : v.spec.kind === 'tank' ? 0.05 : v.spec.kind === 'mech' ? 0.12 : v.spec.kind === 'heli' ? 0.18 : v.spec.kind === 'jet' ? 0.2 : v.spec.kind === 'boat' ? 0.3 : 0.35;
     v.hp -= dmg * mul;
     const d = v.driver as Unit | null;
     if (d) {
@@ -290,7 +304,7 @@ export class Game {
   }
 
   destroyVehicle(v: Vehicle, attacker: Unit) {
-    if (v.spec.kind === 'heli' && v.crash === undefined && v.pos.y - Math.max(height(v.pos.x, v.pos.z), WATER) > 2) {
+    if (isAir(v) && v.crash === undefined && v.pos.y - Math.max(height(v.pos.x, v.pos.z), WATER) > 2) {
       // shot down in the air: spin down, explode on impact (Helis.crash -> finishHeli)
       v.alive = false; v.hp = 0; v.respawnT = v.spec.respawn + 8; v.crash = 0; (v as any).crashBy = attacker; v.hvy = Math.min(0, v.hvy ?? 0);
       const d = v.driver as Unit | null; if (d) { this.exitVehicle(d); this.kill(d, attacker, true, undefined, true); }
@@ -962,8 +976,10 @@ export class Game {
 
   updateBotVehicle(u: Unit, dt: number) {
     const v = u.vehicle!;
-    if ((v.empT ?? 0) > this.time && v.spec.kind !== 'heli') { v.speed *= Math.max(0, 1 - dt * 2); driveVehicle(v, 0, 0, dt); return; } // EMP: dead engine
+    if ((v.empT ?? 0) > this.time && !isAir(v)) { v.speed *= Math.max(0, 1 - dt * 2); if (v.spec.kind === 'boat') driveBoat(v, 0, 0, dt); else driveVehicle(v, 0, 0, dt); return; } // EMP: dead engine
     if (v.spec.kind === 'heli') { this.helis.bot(u, v, dt); return; }
+    if (v.spec.kind === 'jet') { this.jets.bot(u, v, dt); return; }
+    if (v.spec.kind === 'boat') { this.boats.bot(u, v, dt); return; }
     u.thinkT -= dt;
     if (u.thinkT <= 0) {
       u.thinkT = 0.35 + Math.random() * 0.2;
@@ -1227,7 +1243,7 @@ export class Game {
     this.camYaw -= input.lookX * sens; this.camPitch -= input.lookY * sens;
     this.swayX += input.lookX * sens * 0.6; this.swayY += input.lookY * sens * 0.6;
     input.lookX = 0; input.lookY = 0;
-    this.camPitch = Math.max(-0.6, Math.min(0.6, this.camPitch));
+    const lim = v.spec.kind === 'jet' ? 1.1 : 0.6; this.camPitch = Math.max(-lim, Math.min(lim, this.camPitch));
     const k = input.keys;
     let th = input.moveY, st = input.moveX;
     if (k.has('KeyW') || k.has('ArrowUp')) th += 1;
@@ -1236,7 +1252,8 @@ export class Game {
     if (k.has('KeyD') || k.has('ArrowRight')) st += 1;
     th = Math.max(-1, Math.min(1, th)); st = Math.max(-1, Math.min(1, st));
     const empd = (v.empT ?? 0) > this.time; if (empd) { th = 0; st = 0; }
-    if (v.spec.kind !== 'heli') driveVehicle(v, th, st, dt);
+    if (v.spec.kind === 'boat') driveBoat(v, th, st, dt);
+    else if (!isAir(v)) driveVehicle(v, th, st, dt);
     u.pos.copy(v.pos); u.yaw = this.camYaw;
     // turret follows where the camera looks: aim at the point under the crosshair
     const o = this.camera.position, cd = new THREE.Vector3(); this.camera.getWorldDirection(cd);
@@ -1257,6 +1274,7 @@ export class Game {
       if (v.spec.shell) v.fireT = v.spec.reload;
     }
     if (v.spec.kind === 'heli') { v.hrocketT = Math.max(0, (v.hrocketT ?? 0) - dt); this.helis.player(u, v, dt, aimP); u.pos.copy(v.pos); }
+    if (v.spec.kind === 'jet') { this.jets.player(u, v, dt, aimP); if (u.vehicle) u.pos.copy(v.pos); }
     const mech = this.streaks.mechOf(v);
     if (mech) {
       if (input.abilPressed) { input.abilPressed = false; if (!this.streaks.salvo(mech, aimP)) sfx.dry(); }
@@ -1280,7 +1298,7 @@ export class Game {
     for (const v of this.vehicles) {
       if (!v.alive || v.team !== u.team || (v.driver && (v.driver as Unit).isPlayer)) continue;
       const d = Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) - v.spec.half[2];
-      if (d < 2.5 && d < nd) { nd = d; this.nearVehicle = v; }
+      if (d < (v.spec.kind === 'boat' ? 8 : 2.5) && d < nd) { nd = d; this.nearVehicle = v; } // boats sit in the water: board from the beach
     }
     // engineers: hold F next to a damaged own vehicle to weld it, tap F to get in
     this.repairV = this.kits.repairTarget(u);
@@ -1423,7 +1441,7 @@ export class Game {
     for (let i = 0; i < POINTS.length; i++) {
       const p = POINTS[i], s = this.points[i];
       const n: [number, number] = [0, 0];
-      for (const u of this.units) if (u.alive && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) < p.r && u.vehicle?.spec.kind !== 'heli') n[u.team]++; // gunships can't capture or contest
+      for (const u of this.units) if (u.alive && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) < p.r && !(u.vehicle && (isAir(u.vehicle) || u.vehicle.spec.kind === 'boat'))) n[u.team]++; // gunships can't capture or contest
       s.present = n;
       s.contested = n[0] > 0 && n[1] > 0;
       const prevOwner = s.owner;
@@ -1515,7 +1533,7 @@ export class Game {
     // vehicles
     for (const v of this.vehicles) {
       if (!v.alive) {
-        if (v.spec.kind === 'heli' && this.helis.crash(v, dt)) continue;
+        if (isAir(v) && this.helis.crash(v, dt)) continue;
         v.respawnT -= dt; v.smokeT -= dt;
         if (v.smokeT <= 0) { v.smokeT = 0.14; this.fx.wreckSmoke(tmpV.copy(v.pos).setY(v.pos.y + v.spec.half[1] * 1.6)); }
         // burning wreck: flames for the first seconds, then only smoke
@@ -1530,12 +1548,14 @@ export class Game {
         v.waitT = (v.waitT ?? 0) + dt;
         if (v.waitT > 1.2) {
           let best: Unit | null = null, bd = 70 * 70;
-          for (const u of this.units) if (u.alive && u.team === v.team && !u.isPlayer && !u.squad && !u.vehicle && !u.claim && !u.target) { const d = u.pos.distanceToSquared(v.pos); if (d < bd) { bd = d; best = u; } }
-          if (!best && v.waitT > 3) { best = this.units.find((u) => !u.alive && u.team === v.team && !u.isPlayer && !u.squad) ?? null; if (best) { this.spawn(best); best.pos.set(v.pos.x + 4, height(v.pos.x + 4, v.pos.z), v.pos.z); if (v.spec.kind === 'heli') { this.enterVehicle(best, v); best = null; v.waitT = 0; } } }
+          if (v.spec.kind !== 'boat') for (const u of this.units) if (u.alive && u.team === v.team && !u.isPlayer && !u.squad && !u.vehicle && !u.claim && !u.target) { const d = u.pos.distanceToSquared(v.pos); if (d < bd) { bd = d; best = u; } }
+          if (!best && v.waitT > 3) { best = this.units.find((u) => !u.alive && u.team === v.team && !u.isPlayer && !u.squad) ?? null; if (best) { this.spawn(best); best.pos.set(v.pos.x + 4, height(v.pos.x + 4, v.pos.z), v.pos.z); if (isAir(v) || v.spec.kind === 'boat') { this.enterVehicle(best, v); best = null; v.waitT = 0; } } }
           if (best) { v.claimedBy = best; best.claim = v; best.claimT = 0; v.waitT = 0; }
         }
       } else v.waitT = 0;
-      if (!v.driver && v.spec.kind === 'heli') {
+      if (!v.driver && v.spec.kind === 'boat') { this.boats.idle(v, dt); if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 30) { this.scene.remove(v.root); this.resetVehicle(v); } } }
+      else if (!v.driver && v.spec.kind === 'jet') { this.jets.idle(v, dt); if (!v.alive) continue; if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy && !v.air) { v.idleT += dt; if (v.idleT > 20) { this.scene.remove(v.root); this.resetVehicle(v); } } }
+      else if (!v.driver && v.spec.kind === 'heli') {
         this.helis.idle(v, dt);
         // an abandoned gunship away from the pad is flown back (reset) after 15 s so it never sits unused
         if (Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) > 20 && !v.claimedBy) { v.idleT += dt; if (v.idleT > 15) { this.scene.remove(v.root); this.resetVehicle(v); } }
@@ -1550,13 +1570,14 @@ export class Game {
       if (v.bsmoke > 0) { v.bsmoke -= dt; if (Math.random() < dt * 10) { v.muzzle.getWorldPosition(tmpV); this.fx.smoke(tmpV, 0.35); } }
       // dust kicked up behind moving vehicles (only near the camera)
       v.dustT -= dt;
-      if (v.spec.kind !== 'heli' && Math.abs(v.speed) > 4 && v.dustT <= 0 && v.pos.distanceToSquared(this.camera.position) < 90 * 90 && v.pos.y > WATER + 1.5) {
+      if (v.spec.kind === 'boat') this.boats.wake(v);
+      if (!isAir(v) && v.spec.kind !== 'boat' && Math.abs(v.speed) > 4 && v.dustT <= 0 && v.pos.distanceToSquared(this.camera.position) < 90 * 90 && v.pos.y > WATER + 1.5) {
         v.dustT = 0.07; const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), k = Math.random() < 0.5 ? -1 : 1, hz = v.spec.half[2], hx = v.spec.half[0];
         tmpV.set(v.pos.x + cy * hx * k - sy * hz, v.pos.y + 0.3, v.pos.z - sy * hx * k - cy * hz);
         this.fx.dust(tmpV, -sy * v.speed * 0.15 + (Math.random() - 0.5), 0.8 + Math.random(), -cy * v.speed * 0.15 + (Math.random() - 0.5), v.spec.kind === 'tank' ? 1.6 : 1.1);
       }
       // vehicles flatten crates, fences and glass they drive into (barrels go off)
-      if (v.spec.kind !== 'heli' && Math.abs(v.speed) > 2) for (const it of world.inRadius(v.pos, v.spec.half[0] + 0.3)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, v.driver ?? this.player); }
+      if (!isAir(v) && v.spec.kind !== 'boat' && Math.abs(v.speed) > 2) for (const it of world.inRadius(v.pos, v.spec.half[0] + 0.3)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, v.driver ?? this.player); }
       // damaged vehicles smoke
       v.smokeT -= dt;
       if (v.smokeT <= 0) {
@@ -1566,7 +1587,7 @@ export class Game {
       }
       // run over enemies
       const drv = v.driver as Unit | null;
-      if (drv && v.spec.kind !== 'heli' && Math.abs(v.speed) > 6) {
+      if (drv && !isAir(v) && v.spec.kind !== 'boat' && Math.abs(v.speed) > 6) {
         const r = v.spec.half[2] + 0.4;
         for (const e of this.units) {
           if (!e.alive || e.vehicle || e.team === drv.team) continue;
