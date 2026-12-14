@@ -47,3 +47,11 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Himmel: mjuka runda moln (cumulus) med ljusa ovansidor; gradient, soldisk, fåglar och stjärnor fanns redan.
 - Vatten: mjukare turkos, stiliserade vita våglinjer mot stranden + skumkant.
 - Storm: exponering 1.32 (1.5 blev för ljust med den nya paletten).
+
+## Fas 5 – effekter (klar)
+- Explosion: kluster av 4–6 klumpiga eldbollar (toon-band gul kärna → orange → röd kant) som poppar upp snabbt, svalnar till runda grå ovanbelysta rökpuffar, stiger och krymper. Kort ljusblixt (fanns), runda flamklickar, ljusa rökpuffar i stället för svart pelare, ljus dammring på marken, studsande rundade bitar (rim-material).
+- Inga metallflagor från explosioner; färre gnistor. Vrak- och fjärrök är mjukt grå i stället för svart.
+- Träffar: damm på mark, gnistor på metall/fordon, tygtussar på soldater (från fas 2).
+- Spårljus: kortare (max 3.2 m), mjuka rundade ändar, lagfärg något mindre neon.
+- Alla partiklar är mjuka (smoothstep-skivor, fanns redan).
+- Bilder: shots/style-before/fx och shots/style-after/fx (tools/fxshots.cjs), ingen vitklippning (0 % vita pixlar).
