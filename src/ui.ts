@@ -155,7 +155,8 @@ export class HUD {
     const st = g.sightType, ads = onFoot ? g.aimZoom : 0;
     const scoped = onFoot && (st === 'scope' || st === 'scope2') && ads > 0.8;
     const sc = $('.scope', r); sc.classList.toggle('show', scoped); sc.classList.toggle('dmr', st === 'scope2');
-    const ret = $('.reticle', r); ret.className = 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
+    const ret = $('.reticle', r); const gadAim = p.alive && !veh && p.weapon === 1 && g.aimZoom > 0.6; // rocket / grenade: own aiming reticle
+    ret.className = gadAim ? 'reticle show ' + (p.gad.id === 'rocket' ? 'launcher' : 'lob') : 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
     // capture progress if standing in a point
     let inPt = -1;
     POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
@@ -185,7 +186,7 @@ export class HUD {
     const ph = innerHeight / 2 / Math.tan((g.camera.fov * Math.PI) / 360);
     const spread = Math.max(3, g.spreadNow() * ph * 1.15 + g.viewKick * 3);
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
-    $('.cross', r).style.display = p.alive && ads < 0.6 ? '' : 'none';
+    $('.cross', r).style.display = p.alive && ads < 0.6 && !gadAim ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);
     $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * (this.reduceMotion ? 0.35 : 0.8) + (p.alive && p.hp < 35 ? 0.35 : 0));
     const hd = $<HTMLElement>('.hdir', r); hd.style.opacity = String(g.hurtFlash); hd.style.transform = `translate(-50%,-50%) rotate(${-g.hurtDir}rad)`;

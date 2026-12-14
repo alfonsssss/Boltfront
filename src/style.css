@@ -706,3 +706,9 @@ body.has-streak .tb.streak{background:var(--gold);border-color:var(--ink)}
 @media (max-height:520px){.garage .gcol{overflow-y:auto;overflow-x:hidden}.garage .bay{flex:none;height:11em;min-height:11em}.garage .gcol .logo{font-size:2.4em}}
 .sq{bottom:calc(max(18px,var(--safe-area-inset-bottom,0px)) + 5.6em)}
 .radio{bottom:12.4em}
+/* gadget aiming: rocket launcher ring with drop ticks, grenade throw marker */
+.reticle.launcher i{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink)}
+.reticle.launcher i::before{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px var(--ink)}
+.reticle.launcher i::after{content:"";position:absolute;left:50%;top:calc(100% + 6px);width:3px;height:22px;margin-left:-1.5px;background:repeating-linear-gradient(#fff 0 4px,transparent 4px 9px);filter:drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink))}
+.reticle.lob i{width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px var(--ink)}
+.reticle.lob i::after{content:"";position:absolute;left:50%;bottom:calc(100% + 4px);width:40px;height:16px;margin-left:-20px;border:3px solid #fff;border-bottom:0;border-radius:40px 40px 0 0;filter:drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink))}

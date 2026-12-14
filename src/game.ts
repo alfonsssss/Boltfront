@@ -1703,11 +1703,11 @@ export class Game {
       const bobY = Math.abs(Math.sin(u.walk * bobF)) * bobA * -1.2, bobX = Math.sin(u.walk * bobF) * bobA;
       const idle = Math.sin(this.time * 1.6) * 0.003;
       // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
-      const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none';
+      const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none', launcher = this.sightType === 'launcher';
       const pis = this.viewPistol && !gad;
       const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.04, hy = (pis ? -0.15 : -0.19) + bobY + idle - rl * 0.035 - sp * 0.05 - this.swayY * 0.4, hz = (pis ? -0.36 : -0.3) + k;
-      const eye = pis ? 0.4 : this.sightType === 'iron' ? 0.24 : scoped ? 0.16 : 0.22;
-      const ax = noSight ? 0.14 : bobX * 0.15, ay = noSight ? -0.16 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : -eye + this.sightZ + k * 0.6;
+      const eye = pis ? 0.4 : this.sightType === 'iron' ? 0.31 : scoped ? 0.16 : 0.3; // chunky toy guns sit a bit further from the eye so they don't fill the screen
+      const ax = noSight ? 0.14 : launcher ? 0.17 + bobX * 0.15 : bobX * 0.15, ay = noSight ? -0.16 : launcher ? -0.24 + bobY * 0.2 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : launcher ? -0.42 + k * 0.6 : -eye + this.sightZ + k * 0.6;
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
       // pitch: recoil + reload tilt + sprint lowered; yaw/roll: sway and sprint cant
       this.viewGun.rotation.set(

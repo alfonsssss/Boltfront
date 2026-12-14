@@ -525,8 +525,9 @@ async function boot() {
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
     sky.position.copy(camera.position);
     hud.update(dt);
-    if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
-    if (overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }
+    // the small 3D previews in the menu start after the loading screen is gone (their own shaders compile then)
+    if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-gun]')) { preview ??= new GunPreview(); preview.frame(overlay, dt); }
+    if (drawn >= 2 && overlay.classList.contains('show') && overlay.querySelector('canvas[data-robot]')) { garage ??= new RobotPreview(); garage.frame(overlay, dt, save.prim); }
     post!.composer.render(dt);
     if (drawn < 3 && ++drawn === 2) { mark('first-frame'); hideBoot(); }
   };
@@ -535,11 +536,11 @@ async function boot() {
   const hideBoot = () => { const bootEl = document.getElementById('boot'); if (bootEl) { bootEl.style.opacity = '0'; setTimeout(() => bootEl.remove(), 450); } Platform.loadingStop(); };
   // compile every shader while the loading screen is still up (parallel compile where the GPU driver supports it),
   // so the first frames don't freeze; then draw one frame behind the loading screen
+  // the menu (and the battle behind it, with its soldiers, guns and vehicles) is built first so every one of its shaders is in the scene
+  showStart(); mark('menu');
   mark('pre-compile');
   try { await renderer.compileAsync(scene, camera); } catch {}
   mark('compiled');
   requestAnimationFrame(loop);
-
-  showStart(); mark('menu');
 }
 boot();

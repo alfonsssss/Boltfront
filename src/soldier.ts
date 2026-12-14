@@ -574,7 +574,7 @@ export function buildViewArms(team: number, skin = 'standard'): { right: THREE.M
   }
   const m1 = rimMaterial(0.42, { key: 'fparm' });
   const right = new THREE.Mesh(g, m1), left = new THREE.Mesh(g, m1);
-  for (const a of [right, left]) { addOutline(a, 0.008); a.renderOrder = 5; a.traverse((o) => { (o as THREE.Mesh).renderOrder = 5; }); }
+  for (const a of [right, left]) { addOutline(a, 0.005); a.renderOrder = 5; a.traverse((o) => { (o as THREE.Mesh).renderOrder = 5; }); }
   return { right, left };
 }
 

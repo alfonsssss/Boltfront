@@ -81,3 +81,9 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Matchlängd tools/sim.cjs: före 360 s, efter 330 s (en körning var, inom slumpen).
 - Prestanda: första mätningen i stor strid (30 mot 30) var tyngre än före (3,4 M trianglar mot 1,1 M). Åtgärder: soldat 15,4k → 7,3k trianglar (färre segment, rundade lådor med 1 fas), vapen i händerna 6k → 2,7k (LOWG), soldaternas konturer släcks bortom 28 m (då är de under en pixel), träd-bollar < 0,7 m och stenar en detaljnivå lägre. Direkt renderingstid i SwiftShader nu ~450 ms mot ~410 ms före; i hela bildrutan fortfarande ~30 % tyngre i mjukvarurenderaren. Riktig GPU ej mätt här.
 - Jämförelsebilder: shots/style-compare/ (16 st, FÖRE vänster, EFTER höger).
+
+## Efter användartest (2026-12-14 kväll)
+- Konturer på vapen tunnare: i världen 0.022 → 0.013, första person 0.011 → 0.0045, FP-armar 0.008 → 0.005.
+- Siktning (tools/aimall.cjs, alla 21 vapen + raket/granat, höft + sikte): raketgeväret siktas nu från axeln bredvid röret (siktetyp 'launcher') med ett eget ringsikte med fallmarkeringar; granaten får en kastmarkering. Siktande vapen sitter ~7 cm längre från ögat så de tjocka leksaksvapnen inte täcker halva skärmen.
+- Laddning: vapenkorten i menyn ritades om varje bildruta (20+ renderingar + kopiering); nu ritas bara valt kort varje bildruta, övriga en gång (max 3 nya per bildruta). Menyförhandsvisningarna startar först när laddningsskärmen är borta. Menyn byggs före shader-förkompileringen.
+- Ljud: hårdare röstbudget (max 56 samtidiga, långt bort först), röster räknas 0,9 s i stället för 0,5 s, och varje röst kopplas loss 4,5 s efter start så avslutade noder inte ligger kvar på ljudtråden.

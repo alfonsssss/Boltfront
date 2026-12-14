@@ -9,7 +9,7 @@ import { rimMaterial, addOutline } from './style3d';
 // the team accent colour is baked per team. Moving parts (coil, LEDs, barrel cluster, pump, magazine, lens glint,
 // rail arc) are small separate meshes animated by animateGun().
 
-export type SightType = 'dot' | 'holo' | 'iron' | 'scope' | 'scope2' | 'none';
+export type SightType = 'dot' | 'holo' | 'iron' | 'scope' | 'scope2' | 'none' | 'launcher';
 type Mat = 'gm' | 'st' | 'dk' | 'rb' | 'pt' | 'br' | 'ln' | 'wh' | 'wd' | 'pl' | 'bk';
 // Toy-like palette (Avalanche style): navy-slate bodies, warm cream "steel", gold details, team-coloured panels.
 // The second value marks shiny parts (soft highlight in the rim shader), the third is unused (kept for the old layout).
@@ -298,7 +298,7 @@ function def(id: string): GunDef {
       p(B(0.02, 0.04, 0.02, 0, 0.142, 0.55, 'dk', 0.004), ...rings(3, 0.079, -0.2, 0.6, 0.06, 'st', 0.012), cable([[0.06, -0.02, 0.0], [0.09, 0.02, 0.15], [0.07, 0.06, 0.3]]));
       anim.push({ name: 'warhead', parts: [C(0.05, 0.08, 0, 0.06, 0.72, 'st', 10, 0.05), (() => { const c = new THREE.ConeGeometry(0.05, 0.14, 10); c.rotateX(Math.PI / 2); c.translate(0, 0.06, 0.83); return finish(c, 'pt'); })()] });
       g(B(0.008, 0.008, 0.008, 0, 0.176, 0.55, 'wh', 0), C(0.06, 0.01, 0, 0.06, -0.31, 'wh', 12));
-      mz = 0.75; my = 0.06; sight = { y: 0.17, z: -0.05, type: 'iron' }; shell = 'none'; break;
+      mz = 0.75; my = 0.06; sight = { y: 0.17, z: -0.05, type: 'launcher' }; shell = 'none'; break; // aimed from the shoulder beside the tube
     }
     case 'grenade': { // Arc grenade: sphere with electric stripes
       const s = new THREE.IcosahedronGeometry(0.06, 1); s.translate(0, 0.05, 0.12); p(finish(s, 'gm'));
@@ -435,7 +435,7 @@ export interface GunAnimState { dt: number; fire: number; spin: number; leds: nu
 export function buildGun(id: string, glowColor: string, shadow = true, accent = '#3fa9b5') {
   const b = built(id, accent, shadow);
   const grp = new THREE.Group();
-  const body = new THREE.Mesh(b.body, gunMat); body.castShadow = shadow; grp.add(body); addOutline(body, shadow ? 0.022 : 0.011);
+  const body = new THREE.Mesh(b.body, gunMat); body.castShadow = shadow; grp.add(body); addOutline(body, shadow ? 0.013 : 0.0045);
   if (b.glow) grp.add(new THREE.Mesh(b.glow, glowMat(glowColor)));
   if (b.glass) grp.add(new THREE.Mesh(b.glass, glassMat));
   const parts: Record<string, THREE.Object3D> = {};

@@ -51,14 +51,17 @@ function chain(dist: number, pan: number, verb = 0.15, vol = 1): Ch | null {
   if (!ctx || !sfxBus || !verbIn) return null;
   if (!Number.isFinite(dist)) dist = 0; if (!Number.isFinite(pan)) pan = 0;
   const now = ctx.currentTime; while (live.length && live[0] < now) live.shift();
-  const n = live.length; if ((n > 60 && dist > 6) || (n > 40 && dist > 40) || (n > 25 && dist > 90) || n > 110) return null;
-  live.push(now + 0.5);
+  // tighter than before: on a laptop (Brave/Chrome on a MacBook Air) ~60+ voices at once made the audio thread drop out
+  const n = live.length; if ((n > 36 && dist > 6) || (n > 24 && dist > 35) || (n > 14 && dist > 80) || n > 56) return null;
+  live.push(now + 0.9);
   const t = ctx.currentTime + Math.min(0.35, dist / 343); // far shots arrive a little later
   const inp = ctx.createGain(); inp.gain.value = vol;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(900, 17000 * Math.pow(0.965, dist)); lp.Q.value = 0.4;
   const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-1, Math.min(1, pan));
   inp.connect(lp); lp.connect(pn); pn.connect(sfxBus);
   const send = ctx.createGain(); send.gain.value = Math.min(0.9, verb + dist / 160); pn.connect(send); send.connect(verbIn);
+  // unhook the voice once its sounds are over, so finished nodes don't keep running on the audio thread until GC
+  setTimeout(() => { try { pn.disconnect(); send.disconnect(); } catch { /* already gone */ } }, (t - now + 4.5) * 1000);
   return { inp, t };
 }
 function noiseTo(c: Ch, dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', when = 0, f1 = 0, attack = 0) {

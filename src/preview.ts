@@ -35,10 +35,16 @@ export class GunPreview {
   frame(root: HTMLElement, dt: number) {
     this.t += dt;
     const cvs = root.querySelectorAll<HTMLCanvasElement>('canvas[data-gun]');
+    // only the selected card turns; the rest are drawn once (a few new ones per frame so opening the menu never stalls)
+    let fresh = 0;
     cvs.forEach((cv, i) => {
-      const id = cv.dataset.gun!; const g = this.gun(id);
-      this.scene.add(g); g.rotation.set(0.12, -Math.PI / 2 + Math.sin(this.t * 0.6 + i) * 0.55 + this.t * 0.0, 0);
-      if (cv.closest('.sel')) g.rotation.y = -Math.PI / 2 + this.t * 0.9;
+      const id = cv.dataset.gun!, sel = !!cv.closest('.sel');
+      if (!sel && cv.dataset.drawn === id) return;
+      if (!sel && ++fresh > 3) return;
+      const g = this.gun(id);
+      this.scene.add(g); g.rotation.set(0.12, -Math.PI / 2 + Math.sin(i * 1.7) * 0.4, 0);
+      if (sel) g.rotation.y = -Math.PI / 2 + this.t * 0.9;
+      cv.dataset.drawn = sel ? '' : id;
       this.renderer.render(this.scene, this.cam); this.scene.remove(g);
       if (cv.width !== this.W * 2) { cv.width = this.W * 2; cv.height = this.H * 2; }
       const c = cv.getContext('2d')!; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(this.renderer.domElement, 0, 0, cv.width, cv.height);
