@@ -254,7 +254,7 @@ export class HUD {
         const nx = STREAKS.find((q) => q.kills > p.ks);
         const top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null;
         const prev = [...STREAKS].reverse().find((q) => q.kills <= p.ks)?.kills ?? 0, prog = top ? 100 : nx ? Math.round(((p.ks - prev) / Math.max(1, nx.kills - prev)) * 100) : 100;
-        h = `<div class="kbtn${top ? ' rdy' : ''}">${RING_HTML.replace('pathLength="100"/>', `pathLength="100" style="stroke-dashoffset:${100 - prog}"/>`)}<b>${top ? top.name.split(' ').pop() : nx ? nx.kills - p.ks : ''}</b><small>${top ? (st.avail.length > 1 ? '+' + (st.avail.length - 1) : 'READY') : 'KILLS'}</small>${input.touch ? '' : '<kbd>Z</kbd>'}</div>`
+        h = `<div class="kbtn${top && !(top.id === 'spy' && st.spyWait(p.team) > 0) ? ' rdy' : ''}">${RING_HTML.replace('pathLength="100"/>', `pathLength="100" style="stroke-dashoffset:${100 - prog}"/>`)}<b>${top ? top.name.split(' ').pop() : nx ? nx.kills - p.ks : ''}</b><small>${top ? (top.id === 'spy' && st.spyWait(p.team) > 0 ? Math.ceil(st.spyWait(p.team)) + 's' : st.avail.length > 1 ? '+' + (st.avail.length - 1) : 'READY') : 'KILLS'}</small>${input.touch ? '' : '<kbd>Z</kbd>'}</div>`
           + (top ? `<div class="kr">${input.touch ? '' : '<kbd>Z</kbd>'}<b>${top.name}</b>${st.avail.length > 1 ? `<em>+${st.avail.length - 1}</em>` : ''}</div>` : '')
           + (nx ? `<div class="kn">${STREAKS.map((q) => `<i class="${p.ks >= q.kills ? 'on' : ''}">${q.kills}</i>`).join('')}<span>${nx.kills - p.ks} kill${nx.kills - p.ks > 1 ? 's' : ''} to ${nx.name}</span></div>` : '');
       }

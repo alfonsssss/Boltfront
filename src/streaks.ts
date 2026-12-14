@@ -21,6 +21,7 @@ export const STREAKS: { id: StreakId; kills: number; name: string; desc: string 
 ];
 export const streakById = (id: StreakId) => STREAKS.find((s) => s.id === id)!;
 const SPY_T = 15, DRONE_T = 25, DRONE_HP = 220, DRONE_R = 40, MECH_T = 45, BOT_CD = 60;
+const SPY_CD = 120; // one spy drone per team every 2 minutes (user's rule)
 export const AIRBOMB: Gadget = { id: 'airbomb', name: 'AIRSTRIKE', desc: '', count: 0, speed: 0, grav: 0, radius: 10, dmg: 220, vMul: 2.4 };
 export const ARTY_SHELL: Gadget = { id: 'shell', name: 'ARTILLERY', desc: '', count: 0, speed: 0, grav: 0, radius: 7, dmg: 160, vMul: 2 };
 const EMP_R = 55, EMP_T = 6, LASER_T = 6, LASER_R = 4.5, LASER_DPS = 90;
@@ -70,6 +71,9 @@ export class Streaks {
   /** player's earned rewards, oldest first */
   avail: StreakId[] = [];
   spyT = [-99, -99];
+  /** spy drone is shared per team: once used, nobody on that team can launch another for SPY_CD seconds */
+  spyCd = [-99, -99];
+  spyWait(team: number) { return Math.max(0, this.spyCd[team] - this.g.time); }
   botCd = [20, 20];
   drones: ADrone[] = []; strikes: Strike[] = []; mechs: MechS[] = []; artys: Arty[] = []; lasers: Laser[] = []; emps: Emp[] = [];
   /** which picked streak the map picker is for */
@@ -119,7 +123,13 @@ export class Streaks {
 
   activate(u: Unit, id: StreakId, x?: number, z?: number): boolean {
     const g = this.g;
-    if (id === 'spy') { this.spyT[u.team] = g.time + SPY_T; }
+    if (id === 'spy') {
+      if (this.spyWait(u.team) > 0) { // team cooldown: the player keeps the reward for later
+        if (u.isPlayer) { const w = Math.ceil(this.spyWait(u.team)); g.events.push({ type: 'order', data: `SPY DRONE READY IN ${Math.floor(w / 60)}:${String(w % 60).padStart(2, '0')}` }); sfx.dry(); }
+        return false;
+      }
+      this.spyT[u.team] = g.time + SPY_T; this.spyCd[u.team] = g.time + SPY_CD;
+    }
     else if (id === 'drone') this.launchDrone(u);
     else if (PICKED.includes(id)) {
       if (x === undefined) { const c = this.botStrikeSpot(u); if (!c) return false; x = c.x; z = c.z; }
