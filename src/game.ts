@@ -499,9 +499,11 @@ export class Game {
     if (u.isPlayer) { this.initSlots(); this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; }
   }
 
-  equipPlayer() {
+  /** fresh = a new battle: the player starts with full health for the (possibly new) class */
+  equipPlayer(fresh = false) {
     const u = this.player; u.prim = this.playerPrim; u.gad = this.playerGad;
     if (!this.autopilot && u.kit !== this.playerKit) { u.kit = this.playerKit; attachKit(u); u.hp = Math.min(u.hp, maxHp(u)); u.abilCd = 0; }
+    if (fresh) u.hp = maxHp(u);
     u.rockets = u.gad.count; u.weapon = 0; u.reloadT = 0; this.initSlots();
     setGun(u.model, gk(u.prim)); this.setViewGun(gk(u.prim));
   }

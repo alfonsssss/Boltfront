@@ -1,0 +1,31 @@
+// node tools/mainmenu.cjs [port] -> MAIN MENU from pause and from the victory screen returns to the start menu; new battles keep the last loadout; death screen has the WORKSHOP tab
+const { chromium } = require('playwright');
+const port = process.argv[2] || 5230;
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(`http://localhost:${port}/?noauto`); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(3000);
+  await p.evaluate(() => { window.__save().xp = 1e7; window.__pick('k', 'heavy'); window.__pick('p', 'smg'); });
+  await p.click('.go'); await p.waitForTimeout(600);
+  const log = (n, v, ok) => console.log(n, JSON.stringify(v), ok ? 'OK' : 'FAIL');
+  let r = await p.evaluate(() => { const g = window.__game(); return { kit: g.player.kit, prim: g.player.prim.id }; });
+  log('first battle uses saved loadout', r, r.kit === 'heavy' && r.prim === 'smg');
+  await p.keyboard.press('KeyP'); await p.waitForTimeout(400);
+  await p.click('.sec.menu'); await p.waitForTimeout(800);
+  r = await p.evaluate(() => ({ start: !!document.querySelector('.panel.start'), tabs: document.querySelectorAll('.ltabs button').length }));
+  log('pause -> MAIN MENU shows the start menu', r, r.start && r.tabs === 3);
+  await p.click('.go'); await p.waitForTimeout(600);
+  await p.evaluate(() => { const g = window.__game(); g.tickets[1] = 0; g.update(1 / 60); });
+  await p.waitForTimeout(4500);
+  await p.screenshot({ path: 'shots/style-after/victory-menu.png' });
+  await p.click('.overfull .menu'); await p.waitForTimeout(1500);
+  r = await p.evaluate(() => { const g = window.__game(); return { start: !!document.querySelector('.panel.start'), kit: g.player.kit, prim: g.player.prim.id, over: g.over }; });
+  log('victory -> MAIN MENU, new battle keeps loadout', r, r.start && !r.over && r.kit === 'heavy' && r.prim === 'smg');
+  await p.click('.go'); await p.waitForTimeout(600);
+  await p.evaluate(() => { const g = window.__game(); const pl = g.player; pl.protectT = 0; g.damage(pl, 9999, g.units.find((u) => u.team === 1)); for (let i = 0; i < 120; i++) g.update(1 / 60); });
+  await p.waitForFunction(() => document.querySelectorAll('.ltabs button').length > 0, null, { timeout: 15000 }).catch(() => {});
+  r = await p.evaluate(() => [...document.querySelectorAll('.ltabs button')].map((x) => x.textContent));
+  log('death screen has LOADOUT / WORKSHOP / SKINS tabs', r, r.includes('WORKSHOP'));
+  console.log(errs.length ? 'ERR ' + errs.join(' | ') : 'no page errors');
+  await b.close();
+})();

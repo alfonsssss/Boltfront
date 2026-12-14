@@ -198,7 +198,7 @@ async function boot() {
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
-    applyLoadout();
+    applyLoadout(); game.equipPlayer(true); // start every battle with the last used class, guns and attachments
     hud.g = game; hud.baseXp = save.xp; setLastStand(0);
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
@@ -300,6 +300,7 @@ async function boot() {
       <button class="big go">RESUME</button>
       ${game.player.alive && !game.over ? `<button class="sec reload">CHANGE LOADOUT <span>counts as a death</span></button>` : ''}
       <button class="sec quit">RESTART BATTLE</button>
+      <button class="sec menu">MAIN MENU <span>loadout, workshop, skins, settings</span></button>
     </div>`);
     overlay.querySelector('.reload')?.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); hide(); state = 'play'; game.redeploy(); });
     overlay.querySelector('.snd')!.addEventListener('click', (e) => { e.preventDefault(); save.sound = !save.sound; persist(); applySound(); (e.target as HTMLElement).textContent = save.sound ? 'ON' : 'OFF'; });
@@ -307,6 +308,7 @@ async function boot() {
     bindGfx();
     overlay.querySelector('.go')!.addEventListener('click', () => startPlay());
     overlay.querySelector('.quit')!.addEventListener('click', () => { newGame(); startPlay(); });
+    overlay.querySelector('.menu')!.addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); newGame(); showStart(); });
   };
   let deployT = 0, deathPending: string | null = null, deathT = 0;
   let mapCache = '';
@@ -332,7 +334,7 @@ async function boot() {
       <div class="sp-title">CHOOSE DEPLOY POINT <span>FRONT: ${game.fronts[0].map((i) => POINTS[i].name).join(' + ')}</span></div>
       <div class="smap"><img alt="" src="${mapUrl()}"><div class="spots">${spotsHtml()}</div></div>
       <div class="dbtns"><button class="big go">DEPLOY <span class="cd"></span></button><button class="big quick">QUICK SPAWN${touch ? '' : ' <kbd>Space</kbd>'}</button></div>
-      ${loadoutHtml()}
+      ${loadoutHtml(true)}
     </div>`);
     bindLoadout(); bindSpots();
     overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
@@ -392,7 +394,7 @@ async function boot() {
           ${nextHtml(save.xp)}
         </div>
       </div>
-      <button class="big go">NEXT BATTLE</button>
+      <div class="dbtns"><button class="big go">NEXT BATTLE</button><button class="big menu quick">MAIN MENU</button></div>
     </div>`);
     countUp(overlay); document.body.classList.add('battle-over');
     setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
@@ -400,6 +402,11 @@ async function boot() {
       hide();
       await Platform.midgame();
       newGame(); startPlay();
+    });
+    overlay.querySelector('.menu')!.addEventListener('click', async () => {
+      hide();
+      await Platform.midgame();
+      newGame(); showStart();
     });
   };
 
