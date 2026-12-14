@@ -87,3 +87,17 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Siktning (tools/aimall.cjs, alla 21 vapen + raket/granat, höft + sikte): raketgeväret siktas nu från axeln bredvid röret (siktetyp 'launcher') med ett eget ringsikte med fallmarkeringar; granaten får en kastmarkering. Siktande vapen sitter ~7 cm längre från ögat så de tjocka leksaksvapnen inte täcker halva skärmen.
 - Laddning: vapenkorten i menyn ritades om varje bildruta (20+ renderingar + kopiering); nu ritas bara valt kort varje bildruta, övriga en gång (max 3 nya per bildruta). Menyförhandsvisningarna startar först när laddningsskärmen är borta. Menyn byggs före shader-förkompileringen.
 - Ljud: hårdare röstbudget (max 56 samtidiga, långt bort först), röster räknas 0,9 s i stället för 0,5 s, och varje röst kopplas loss 4,5 s efter start så avslutade noder inte ligger kvar på ljudtråden.
+
+## Fas 7 – verkligare vapen (Blender) och ljud (Pedalboard)
+- Vapnen byggs i Blender: `tools/blender/guns.py` (bpy) → `npm run models` → `public/models/guns.glb` (meshopt, laddas i boot av `loadGunModels`).
+  Profil-extruderingar med fasade kanter + booleska urtag: utkastarport, slidräfflor, M-LOK-spår, picatinnyskenor med tvärspår,
+  riktiga pistolgrepp (bakåtlutade, fingerspår), varbygelsöglor, avtryckare, mynningsbromsar/flamdämpare med hål, pipor med lopp.
+  Kurvade magasin (AK, MP5, STANAG), pumpstock med räfflor, fluted revolvertrumma. Bakad ambient occlusion per hörn (Cycles) i skrevor.
+- Samma palett, team-accent, rim-ljus och kontur (materialnamnen i Blender = palettnycklarna). Mynning, sikte, mount-punkter och
+  glow-delar ligger kvar i guns.ts; sikten kontrollerade med tools/sights.cjs. Låg-LOD (`_lo`) för vapen i soldaternas händer.
+  Utan filen används de gamla kodmodellerna. Kontaktark: `tools/gunsheet.cjs` (`Q=code=1` för de gamla).
+- Ljud: `tools/audio/sfx.py` renderar 81 ljud med Spotify Pedalboard (saturation, kompressor, EQ, reverb, limiter) till en
+  ljudsprite `public/audio/sfx.mp3` + `src/sfxmap.ts`. Skott i lager (överljudssmäll, mynningstryck, kropp, mekanism, mark-
+  och terrängreflexer, utomhussvans), 2–3 varianter per vapen, separata fjärrskott som tonas in med avståndet, explosioner med
+  skräp som regnar ned, magasin ur/i, mantel/slutstycke, pump, hylsor som studsar, fotsteg på grus, kulvisslingar, rikoschetter.
+  Spelas genom samma röstkedja (avståndsfilter, panorering, ljudhastighet, reverb); UI, musik och ambiens är kvar procedurella.

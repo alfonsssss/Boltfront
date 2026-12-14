@@ -14,11 +14,11 @@ import { buildNav } from './nav';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp, ICON, CONTROLS_HTML } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
-import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
+import { initAudio, preloadSamples, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic } from './audio';
 import { TEAM_COLORS, SKINS, setPlayerSkin } from './robot';
 import { KITS } from './kits';
 import { applyAtt, allowed, current, SLOTS, type Slot } from './attach';
-import type { Att } from './guns';
+import { loadGunModels, type Att } from './guns';
 import { STREAKS, streakById } from './streaks';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
@@ -37,7 +37,8 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
   mark('boot'); Platform.loadingStart();
-  await Platform.init(); mark('sdk');
+  preloadSamples();
+  await Promise.all([Platform.init(), loadGunModels()]); mark('sdk');
   save = loadSave();
   if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)

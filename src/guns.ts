@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { shared } from './gfx';
 import { rimMaterial, addOutline } from './style3d';
 
@@ -83,7 +85,46 @@ export function parseKey(key: string): [string, Att] { const [id, ...r] = key.sp
 /** default optic of each primary (what the factory gun comes with) */
 export const defaultOptic = (id: string): OpticId => def(id).mount?.optic ?? 'iron';
 
+// ---------- Blender models (tools/blender/guns.py -> public/models/guns.glb) ----------
+// The static body, magazine / pump / warhead of each gun come from Blender when the file is loaded: bevelled machined
+// parts, ejection ports, serrations, rails, real grips and trigger guards. Material names are palette keys, so the
+// colours, team accent, rim light and outline stay the game's own. Glow parts, sights and attachments stay below;
+// mount points, muzzle and sight line are unchanged. Without the file (or before it loads) the code models are used.
+const MODELS = new Map<string, Part[]>();
+export async function loadGunModels(url = './models/guns.glb') {
+  try {
+    const gl = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+    for (const node of gl.scene.children) {
+      const list: Part[] = [];
+      node.updateMatrixWorld(true);
+      node.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh) return;
+        let g = m.geometry.clone();
+        const col = g.getAttribute('color'); // baked ambient occlusion (Blender) -> 'ao'
+        if (col) { const ao = new Float32Array(col.count); for (let i = 0; i < col.count; i++) ao[i] = col.getX(i); g.setAttribute('ao', new THREE.BufferAttribute(ao, 1)); }
+        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'ao') g.deleteAttribute(k);
+        for (const k of ['position', 'normal']) { const a = g.getAttribute(k) as THREE.BufferAttribute; if (a.normalized || !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(f, 3)); } }
+        g.applyMatrix4(m.matrixWorld); // after the float copy: the meshopt file stores quantized ints + a node transform
+        g = g.index ? g.toNonIndexed() : g;
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material).name as Mat;
+        (g as Part).mat = mat in MAT ? mat : 'gm'; list.push(g as Part);
+      });
+      if (list.length) MODELS.set(node.name, list);
+    }
+    cache.clear();
+  } catch (e) { console.warn('gun models not loaded, using the built-in ones', e); }
+}
+const model = (name: string) => MODELS.get(name + (LOWG ? '_lo' : '')) ?? MODELS.get(name);
+
 function def(id: string): GunDef {
+  const d = defCode(id), body = model(id);
+  if (body) {
+    d.body = body.slice();
+    for (const a of d.anim) { const m = model(id + '_' + a.name); if (m) a.parts = m.slice(); }
+  }
+  return d;
+}
+function defCode(id: string): GunDef {
   const body: Part[] = [], glow: Part[] = [], glass: Part[] = [], anim: AnimPart[] = [];
   let mz = 0.8, my = 0.03; let sight: GunDef['sight'] = { y: 0.15, z: 0.1, type: 'iron' }; let eject: [number, number, number] = [0.06, 0.06, 0.1]; let shell: GunDef['shell'] = 'brass'; let mount: Mount | null = null;
   const p = (...a: Part[]) => body.push(...a), g = (...a: Part[]) => glow.push(...a);
@@ -383,8 +424,9 @@ function bake(parts: Part[], accent: THREE.Color): THREE.BufferGeometry {
   for (const p of parts) {
     const n = p.attributes.position.count, col = new Float32Array(n * 3), mr = new Float32Array(n * 2);
     const [hex, me, ro] = MAT[p.mat ?? 'gm']; if (p.mat === 'pt') c.copy(accent); else c.set(hex);
-    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; mr[i * 2] = me; mr[i * 2 + 1] = ro; }
-    const q = p.clone(); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); q.setAttribute('mr', new THREE.BufferAttribute(mr, 2)); out.push(q);
+    const ao = p.getAttribute('ao'); // Blender models: soft contact shadows in crevices (kept light: the toon ramp does the rest)
+    for (let i = 0; i < n; i++) { const k = ao ? 0.74 + 0.26 * Math.min(1, ao.getX(i) * 1.2) : 1; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; mr[i * 2] = me; mr[i * 2 + 1] = ro; }
+    const q = p.clone(); q.deleteAttribute('ao'); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); q.setAttribute('mr', new THREE.BufferAttribute(mr, 2)); out.push(q);
   }
   const m = mergeGeometries(out)!; m.computeBoundingSphere(); return m;
 }

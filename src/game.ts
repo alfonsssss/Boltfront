@@ -722,7 +722,7 @@ export class Game {
     if (u.mag <= 0) this.startReload(u);
   }
 
-  startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; if (u.isPlayer && !this.autopilot && this.reserve <= 0) { sfx.dry(); return; } u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
+  startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; if (u.isPlayer && !this.autopilot && this.reserve <= 0) { sfx.dry(); return; } u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(u.prim.reload, u.prim.id); }
 
   launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3, gad: Gadget = u.gad) {
     if (gad.id === 'grenade') u.model.throwT = 0.5; // throw motion

@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:5230/?noauto' + (process.env.MAP ? '&map=' + process.env.MAP : '')); await p.waitForTimeout(3000);
   await p.click('.go'); await p.waitForTimeout(600);
   await p.evaluate(() => { document.querySelector('#ui').style.visibility = 'hidden'; });
-  const ids = ['rifle', 'smg', 'carbine', 'lmg', 'scatter', 'dmr', 'rail', 'rocket', 'grenade'];
+  const ids = process.env.IDS ? process.env.IDS.split(',') : ['rifle', 'smg', 'carbine', 'lmg', 'scatter', 'dmr', 'rail', 'rocket', 'grenade'];
   for (const id of ids) {
     for (const mode of ['side', 'fp']) {
       await p.evaluate(([id, mode]) => {
