@@ -281,7 +281,8 @@ export class FX {
   }
 
   /** Bullet impact by surface: robot/metal = sparks + flakes, ground = dust puff, water = splash. */
-  impact(p: THREE.Vector3, kind: 'robot' | 'metal' | 'ground') {
+  impact(p: THREE.Vector3, kind: 'robot' | 'metal' | 'ground', col?: THREE.Color) {
+    if (kind === 'robot') { this.tuft(p, col ?? this.tc2.set('#c8c0b0')); return; } // soldier: cloth tuft + dust, no blood
     if (kind !== 'ground') {
       this.spark(p, 5, this.tc2.set('#fff2a8'), 5);
       for (let i = 0; i < this.n(2); i++) this.flake(p, 4);
@@ -396,6 +397,21 @@ export class FX {
   wreckSmoke(p: THREE.Vector3) {
     this.soft.emit(p, (Math.random() - 0.5) * 0.5, 1.6 + Math.random(), (Math.random() - 0.5) * 0.5, 2.2 + Math.random(), 0.6, 2.4, this.tc.set('#221c1a'), this.tc2.set('#5a504c'), 0.55, -0.2, 0.4, 0, 0.1);
     if (Math.random() < 0.3) this.add.emit(p, 0, 1.5, 0, 0.3, 0.5, 0.2, this.tc.setRGB(3, 1.4, 0.4), this.tc2.setRGB(1, 0.2, 0), 0.8);
+  }
+  /** Cartoon "poof" when a fallen soldier leaves: a ring of round white-grey puffs and little twinkling stars. */
+  poof(p: THREE.Vector3) {
+    const c0 = this.tc.set('#f4f0ea'), c1 = this.tc2.set('#b8b4c4');
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + Math.random() * 0.3, sp = 1.6 + Math.random() * 0.8;
+      this.soft.emit(this.tv.set(p.x + Math.cos(a) * 0.25, p.y + (Math.random() - 0.3) * 0.5, p.z + Math.sin(a) * 0.25), Math.cos(a) * sp, 0.6 + Math.random() * 0.9, Math.sin(a) * sp, 0.75 + Math.random() * 0.35, 0.55, 1.1, c0, c1, 0.95, -0.6, 3.2, 0, 0.04); }
+    for (let i = 0; i < 4; i++) this.soft.emit(this.tv.set(p.x + (Math.random() - 0.5) * 0.4, p.y + 0.2 + Math.random() * 0.3, p.z + (Math.random() - 0.5) * 0.4), 0, 0.8, 0, 0.9, 0.9, 1.4, c0, c1, 0.9, -0.4, 2, 0, 0.04);
+    const st = this.tc.setRGB(2.2, 1.8, 0.5);
+    for (let i = 0; i < 7; i++) { const a = Math.random() * 6.283; this.add.emit(this.tv.set(p.x, p.y + 0.5, p.z), Math.cos(a) * 2.2, 1.5 + Math.random() * 2, Math.sin(a) * 2.2, 0.6 + Math.random() * 0.3, 0.32, 0.12, st, st, 1, 3, 1.5, 1 + Math.random() * 2); }
+  }
+  /** Cloth tuft on a soldier hit: a couple of small fabric-coloured puffs and a little dust (no blood). */
+  tuft(p: THREE.Vector3, col: THREE.Color) {
+    const c0 = this.tc.copy(col).lerp(this.tc2.set('#f4e6c8'), 0.35), c1 = this.tc2.set('#d8ccb8');
+    for (let i = 0; i < this.n(3); i++) this.soft.emit(p, (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6, 0.45 + Math.random() * 0.25, 0.07, 0.04, c0, c0, 1, 6, 1.5);
+    for (let i = 0; i < this.n(2); i++) this.soft.emit(p, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8, 0.6, 0.15, 0.5, c1, c1, 0.4, -0.2, 1.5);
   }
   /** Tan dust puff (feet, landings, wheels, dust devils). */
   dust(p: THREE.Vector3, vx: number, vy: number, vz: number, s = 1) {

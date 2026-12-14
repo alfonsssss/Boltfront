@@ -11,3 +11,20 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Grade: saturation 1.05 -> 1.16 and a soft highlight shoulder so nothing blows out.
 - Storm Night: moonlight 1.25 -> 2.1, ambient 0.75 -> 1.35 (lilac), sky/haze lifted, exposure 1.15 -> 1.5, lightning kept as accent.
 - Test: `tools/style1.cjs` (box, ball, capsule per weather).
+
+## Fas 2 – soldater (klar)
+- `src/soldier.ts` ersätter robotarna; `robot.ts` re-exporterar bara (`export * from './soldier'`), så game/kits/streaks/preview/fpv/waves är oförändrade i logik.
+- **Beslut: en SkinnedMesh per soldat** (kropp + kit sammanslagna, vertexfärger, 11 ben: body, torso, head, armL/elbowL, armR/elbowR, legL/kneeL, legR/kneeR) + 1 skinnad outline + halsduk (2 små plan i torso) + vapnet → 4–5 draw calls per soldat (budget 6).
+- Samma led-positioner som robotriggen, så huvud (1.84–1.95) och torso (1.3) ligger på de oförändrade hitboxarna.
+- Klass syns i silhuetten (geometri per klass): rifleman, assault (jetpack bara för spelaren, låga i munstyckena), engineer (gul bygghjälm med lampa, verktygsbälte, svetsglasögon), recon (huva, kikare, lång antenn), heavy (×1.14 bredare, visir, axelskydd), medic (vit hjälm med GRÖNT plus, väska), pilot (pilotmössa med öronlappar, flygjacka med pälskrage).
+- Lag: Tide = teal jacka, vit hjälm med teal rand, navy byxor, guld; Ember = orange jacka, grafit hjälm med orange rand, brunt, gul. Spelaren: guldmärke + röd/kräm halsduk. Hudton slumpas (4 nyanser), glasögon uppfällda på 40 %. Tide ler, Ember har bestämda ögonbryn.
+- Skins = kläder (kamouflage via uPat på jacka/byxor, guld/krom-detaljer, halsdukar).
+- Animation: löpning med studs och squash & stretch, sprint-lutning, andning/titta runt/viktskifte i vila, vänster vante på handskyddet via 2-bens-IK (tonas ut vid sprint/omladdning/kast), omladdning, kast, luft/jetpack/glid-poser, träffreaktion åt rätt håll (`setHitFrom`), haltar under 50 % hp.
+- Skada < 50 %: sot/lera i shadern (`uDirt`) – inget lossnar (`setRobotDamaged` returnerar []).
+- Död (PEGI 12): välter (0.55 s), hjälmen flyger av och studsar, efter 1.5 s tecknad rökpuff med stjärnor (`fx.poof`), borta vid 1.62 s. `breakApart` används inte längre för soldater (finns kvar för fordon/mech).
+- Träffar på soldat: tygtuss + damm (`fx.tuft`), inga gnistor.
+- LOD > 60 m: en sammanslagen lågpoly-figur utan outline, samma material. Ingen animation utanför vyn (som förut).
+- Första person: vantar + ärmar i lagfärg med krämmudd och tunn outline.
+- Texter: "robot" → "soldier" i meny, inställningar, dagliga uppdrag, bootskärm; robotnamn → callsigns (Moose, Pepper, Ziggy, Biscuit …).
+- `thermalU` flyttad till style3d.ts (bröt en importcykel).
+- Tester: tools/soldiers.cjs (närbilder per lag/klass, löpning, skadad, 30 m, första person), tools/death.cjs (död → puff → borta → respawn återställer). fixes6, p2 (förmågor, minor, sköld, x-ray) och weapons OK efter bytet.

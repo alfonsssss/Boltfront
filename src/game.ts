@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, Obstacle } from './terrain';
 import { animateGun } from './guns';
-import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, setXray, RobotModel, TEAM_COLORS } from './robot';
+import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotDamaged, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
@@ -119,7 +119,7 @@ export interface PointState { owner: number; ctl: number; contested: boolean; pr
 export interface Rocket { m: THREE.Mesh; v: THREE.Vector3; team: number; owner: Unit; t: number; gad: Gadget }
 export interface FeedItem { killer: string; kTeam: number; victim: string; vTeam: number; rocket: boolean; t: number; w: string; me: boolean }
 
-const BOT_NAMES = ['Rivet', 'Sprocket', 'Volt', 'Gasket', 'Torque', 'Piston', 'Ratchet', 'Cog', 'Servo', 'Flux', 'Diode', 'Ferro', 'Static', 'Axle', 'Bolt', 'Coil', 'Dynamo', 'Gauge', 'Hex', 'Joule', 'Kilo', 'Lathe', 'Magneto', 'Nitro', 'Ohm', 'Quark', 'Rotor', 'Shunt', 'Tesla', 'Vector', 'Watt', 'Zinc'];
+const BOT_NAMES = ['Moose', 'Pepper', 'Ziggy', 'Biscuit', 'Maverick', 'Pickles', 'Ace', 'Noodle', 'Bear', 'Sunny', 'Dash', 'Mittens', 'Rocket', 'Waffles', 'Tank', 'Juniper', 'Fox', 'Pretzel', 'Blaze', 'Cookie', 'Hawk', 'Taco', 'Mango', 'Ranger', 'Scout', 'Pebble', 'Viking', 'Clover', 'Bandit', 'Nugget', 'Ghost', 'Sparky'];
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpN = new THREE.Vector3();
 
@@ -178,6 +178,7 @@ export class Game {
   firstPerson = true; // always first person on foot (vehicles use a chase camera)
   sightType = 'iron'; sightY = 0.15; sightZ = 0.1; viewPistol = false;
   viewGun: THREE.Group;
+  deathFx = { puff: (p: THREE.Vector3) => this.fx.poof(p), dust: (p: THREE.Vector3) => this.fx.dust(p, 0, 0.6, 0, 0.7) };
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
     this.scene = scene; this.camera = camera; this.mode = opts.mode ?? 'conquest';
@@ -490,6 +491,7 @@ export class Game {
       if (free.length && Math.random() < 0.7) { const v = free[Math.floor(Math.random() * free.length)]; v.claimedBy = u; u.claim = v; u.claimT = 0; }
     }
     if (!u.model.root.parent) this.scene.add(u.model.root); // same model is reused (debris are pooled copies)
+    resetSoldier(u.model); if (!u.model.root.parent) this.scene.add(u.model.root);
     u.model.uni.uFlash.value = 0; u.model.kick = 0; u.model.stagger = 0; setRobotDamaged(u.model, false);
     setGun(u.model, gk(u.prim));
     u.model.root.visible = !u.isPlayer || true;
@@ -521,7 +523,8 @@ export class Game {
     dmg = this.kits.absorb(victim, dmg, attacker, rocket); if (dmg <= 0) { victim.lastHurt = this.time; return; }
     victim.hp -= dmg; victim.lastHurt = this.time;
     victim.model.uni.uFlash.value = 1; victim.model.stagger = Math.min(1, victim.model.stagger + 0.25 + dmg / 60);
-    if (victim.hp < 50 && victim.hp > 0) { const lo = setRobotDamaged(victim.model, true); if (lo.length) this.fx.breakApart(lo, victim.vel, tmpV.set(Math.random() - 0.5, 2, Math.random() - 0.5)); }
+    setHitFrom(victim.model, victim.pos.x - attacker.pos.x, victim.pos.z - attacker.pos.z, victim.yaw);
+    if (victim.hp < 50 && victim.hp > 0) setRobotDamaged(victim.model, true); // soot + limp, nothing comes off
     if (victim.isPlayer) {
       this.hurtFlash = 1; sfx.hurt(); this.combat = Math.min(1, this.combat + 0.12);
       const dx = attacker.pos.x - victim.pos.x, dz = attacker.pos.z - victim.pos.z;
@@ -562,10 +565,11 @@ export class Game {
     if (this.mode !== 'waves') this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
     else this.waves!.onKill(victim, attacker);
     const pv = push ?? tmpV.set(victim.pos.x - attacker.pos.x, 0, victim.pos.z - attacker.pos.z).normalize().multiplyScalar(4);
-    if (!inVehicle) this.fx.breakApart(victim.model.damaged ? victim.model.parts : [...victim.model.parts, ...victim.model.loose], victim.vel, pv);
-    this.fx.spark(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 25, this.teamCol[victim.team], 9);
+    // PEGI 12: the soldier tumbles over, the helmet pops off, then a cartoon smoke puff and they're gone
+    if (!inVehicle && victim.model.root.parent) { victim.model.root.position.copy(victim.pos); victim.model.root.rotation.y = victim.yaw; startDeath(victim.model, pv, this.scene); }
+    else this.scene.remove(victim.model.root);
+    this.fx.impact(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 'robot', this.teamCol[victim.team]);
     sfx.clang(this.player.pos.distanceTo(victim.pos), victim.pos);
-    this.scene.remove(victim.model.root);
     const w = attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.real ? kindOf(attacker.prim) : attacker.prim.id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
@@ -603,7 +607,13 @@ export class Game {
     this.viewGun.add(g); this.viewGunId = id; this.viewGunGrp = g;
     const ej = new THREE.Object3D(); ej.position.copy(g.userData.eject).multiplyScalar(S).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); ej.name = 'eject'; this.viewGun.add(ej);
     const sg = g.userData.sight; this.sightType = sg.type; this.sightY = sg.y * S; this.sightZ = sg.z * S;
-    const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(S).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);
+    const m = new THREE.Object3D(); m.position.copy(g.userData.muzzle).multiplyScalar(S).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); m.name = 'muzzle'; this.viewGun.add(m);    // first-person mittens + sleeves in the team colour (right hand on the grip, left on the handguard)
+    const arms = buildViewArms(0, this.player?.model.skin), k = 1 / S;
+    arms.right.scale.setScalar(k * 0.5); arms.right.position.set(0.005, -0.035, -0.01); arms.right.rotation.set(-0.75, 0.55, 0);
+    const mt = g.userData.mount as { under: [number, number] } | null, mz = g.userData.muzzle.z;
+    if (sc) { arms.left.scale.setScalar(k * 0.5); arms.left.position.set(-0.035, -0.06, 0.0); arms.left.rotation.set(-0.6, -0.5, 0.2); }
+    else { arms.left.scale.setScalar(k * 0.5); arms.left.position.set(0.03, (mt ? mt.under[0] : -0.03) - 0.045, (mt ? mt.under[1] : mz * 0.5) - 0.02); arms.left.rotation.set(-1.0, -0.55, 0.4); }
+    g.add(arms.right, arms.left);
   }
 
   muzzlePos(u: Unit, out: THREE.Vector3) {
@@ -679,7 +689,7 @@ export class Game {
         end = o.clone().addScaledVector(d, hit.t);
         const fall = hit.t > w.falloff ? Math.max(0.3, 1 - (hit.t - w.falloff) / (w.falloff * 1.5)) : 1;
         dmgTo.set(hit.unit, (dmgTo.get(hit.unit) || 0) + w.dmg * (hit.head ? w.head : 1) * fall);
-        this.fx.impact(end, 'robot');
+        this.fx.impact(end, 'robot', this.teamCol[hit.unit.team]);
         anyHit = true; head = head || hit.head;
       } else {
         end = o.clone().addScaledVector(d, Math.min(wt, w.range));
@@ -712,6 +722,7 @@ export class Game {
   startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; if (u.isPlayer && !this.autopilot && this.reserve <= 0) { sfx.dry(); return; } u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
 
   launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3, gad: Gadget = u.gad) {
+    if (gad.id === 'grenade') u.model.throwT = 0.5; // throw motion
     let m = this.rocketPool.pop();
     if (!m) { m = new THREE.Mesh(this.rocketGeo, this.rocketMat); m.add(new THREE.Mesh(this.rocketFlameGeo, this.rocketFlameMat)); }
     m.scale.set(1, 1, 1);
@@ -789,7 +800,7 @@ export class Game {
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 150 && Math.random() < 0.6) sfx.shoot(pd, w.id, from);
     if (pd < 40) this.combat = Math.min(1, this.combat + 0.04);
-    if (hit) { this.damage(t, w.botDmg * (u.dmgMul ?? 1) * (t.isPlayer && !this.autopilot ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot'); }
+    if (hit) { this.damage(t, w.botDmg * (u.dmgMul ?? 1) * (t.isPlayer && !this.autopilot ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot', this.teamCol[t.team]); }
     u.mag--; if (u.mag <= 0) { u.reloadT = w.reload + 0.4; }
   }
 
@@ -940,7 +951,7 @@ export class Game {
       end = o.clone().addScaledVector(d, hit.t);
       this.damage(hit.unit, s.dmg * (hit.unit.isPlayer && !this.autopilot ? 0.6 : 1), u);
       if (u.isPlayer) { this.hitMarker = 1; sfx.hit(); }
-      this.fx.impact(end, 'robot');
+      this.fx.impact(end, 'robot', this.teamCol[hit.unit.team]);
     } else { end = o.clone().addScaledVector(d, Math.min(wt, 220)); if (wt < 220) this.fx.impact(end, 'ground'); }
     this.fx.tracer(from, end, u.team, 'rifle'); this.fx.flash(from, 'mg', d, u.isPlayer);
     const pd = this.player.pos.distanceTo(from); if (u.isPlayer || Math.random() < 0.5) sfx.shoot(pd, 'mg', from);
@@ -1449,7 +1460,7 @@ export class Game {
   viewFrustum = new THREE.Frustum(); private projM = new THREE.Matrix4();
   update(dt: number) {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
-    if (this.over) { this.fx.update(dt); return; }
+    if (this.over) { this.fx.update(dt); updateDying(dt, height, this.deathFx); return; }
     this.time += dt; this.combat = Math.max(0, this.combat - dt * 0.06);
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, b.gad); } }
     for (const u of this.units) {
@@ -1493,11 +1504,9 @@ export class Game {
         m.footR = u.onGround ? Math.max(-0.25, Math.min(0.25, height(u.pos.x + cy * 0.16, u.pos.z - sy * 0.16) - u.pos.y)) : 0;
         m.reload = u.reloadT > 0 ? 1 - u.reloadT / u.prim.reload : -1;
         m.sprint += ((u.isPlayer ? (this.sprinting ? 1 : 0) : u.moveAmt > 0.95 && !u.target ? 1 : 0) - m.sprint) * Math.min(1, dt * 6);
+        m.air += ((u.onGround ? 0 : 1) - m.air) * Math.min(1, dt * 8); m.jet = u.jetOn || u.jetT > 0; m.throwT = Math.max(0, m.throwT - dt);
+        m.slide = u.isPlayer ? Math.min(1, Math.max(0, this.slideT) * 3) : 0;
         animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time);
-        if (m.damaged && Math.random() < dt * 3) { // damaged: sparks and a little smoke out of the broken plates
-          tmpV.set(u.pos.x, u.pos.y + 1.3 + Math.random() * 0.4, u.pos.z);
-          if (Math.random() < 0.5) this.fx.spark(tmpV, 4, this.teamCol[u.team], 3); else this.fx.smoke(tmpV, 0.35);
-        }
       }
     }
     // vehicles
@@ -1603,7 +1612,7 @@ export class Game {
     this.hitMarker = Math.max(0, this.hitMarker - dt * 5);
     this.killMark = Math.max(0, this.killMark - dt * 2.5);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
-    this.fx.update(dt);
+    this.fx.update(dt); updateDying(dt, height, this.deathFx);
     if (this.mode !== 'waves' && (this.tickets[0] <= 0 || this.tickets[1] <= 0)) {
       this.over = true; this.winner = this.tickets[0] > 0 ? 0 : 1;
       this.events.push({ type: 'over', data: this.winner });

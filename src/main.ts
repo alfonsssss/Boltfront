@@ -1,4 +1,5 @@
 import * as style3d from './style3d';
+import * as soldierMod from './soldier';
 import * as THREE from 'three';
 import './style.css';
 import '@fontsource/chakra-petch/latin-600.css';
@@ -85,7 +86,7 @@ async function boot() {
     game.playerKit = save.kit as any;
   };
   const SETS: { key: keyof BattleOpts; label: string; vals: { v: any; t: string }[] }[] = [
-    { key: 'teamSize', label: 'Robots per team', vals: [{ v: 8, t: '8' }, { v: 16, t: '16' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
+    { key: 'teamSize', label: 'Soldiers per team', vals: [{ v: 8, t: '8' }, { v: 16, t: '16' }, { v: 22, t: '22' }, { v: 30, t: '30' }] },
     { key: 'difficulty', label: 'Difficulty', vals: [{ v: 0, t: 'Easy' }, { v: 1, t: 'Normal' }, { v: 2, t: 'Hard' }] },
     { key: 'tickets', label: 'Tickets', vals: [{ v: 150, t: '150' }, { v: 230, t: '230' }, { v: 350, t: '350' }] },
     { key: 'long', label: 'Match length', vals: [{ v: false, t: 'Short' }, { v: true, t: 'Long' }] },
@@ -201,7 +202,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
+  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame();
 
@@ -271,8 +272,8 @@ async function boot() {
     show(`<div class="panel start garage">
       <div class="gcol">
         <div class="logo">BOLT<span>FRONT</span></div>
-        <div class="sub">Two robot armies. Five flags. One island.</div>
-        <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR ROBOT · TIDE CORPS</div></div>
+        <div class="sub">Two armies. Five flags. One island.</div>
+        <div class="bay"><canvas data-robot="player" data-team="0" data-player="1"></canvas><div class="bayname">YOUR SOLDIER · TIDE CORPS</div></div>
         ${rankBlock()}
         ${dailyHtml()}
       </div>

@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Game, Unit, Gadget } from './game';
 import type { Vehicle } from './vehicles';
 import { height, POINTS, WATER } from './terrain';
-import { TEAM_COLORS } from './robot';
+import { TEAM_COLORS, setKitLook } from './robot';
+import { rimMaterial } from './style3d';
 import { sfx } from './audio';
 
 export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy' | 'medic' | 'pilot';
@@ -25,51 +26,14 @@ const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25, BEAC
 
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
 
-// ---------- class details on the robot (one merged mesh + one glow mesh per kit) ----------
-const bodyMat = new THREE.MeshStandardMaterial({ color: '#59616a', metalness: 0.75, roughness: 0.38, flatShading: true });
-const darkMat = new THREE.MeshStandardMaterial({ color: '#1a1d21', metalness: 0.4, roughness: 0.6, flatShading: true });
+// materials for the kit gadgets in the world (drones, mines, beacons): same soft rim-lit look as the soldiers
+const bodyMat = rimMaterial(0.42, { vertexColors: false, color: '#e8dcc4', key: 'kitb' });
+const darkMat = rimMaterial(0.3, { vertexColors: false, color: '#3a3f4a', key: 'kitd' });
 const glowMats = TEAM_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }));
-const weldMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd36a').multiplyScalar(2) });
-const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const cyl = (r: number, l: number, x: number, y: number, z: number, rx = 0) => { const g = new THREE.CylinderGeometry(r, r, l, 8); if (rx) g.rotateX(rx); return g.translate(x, y, z); };
-const kitGeo = new Map<string, [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]>();
-function kitParts(id: KitId) {
-  let r = kitGeo.get(id); if (r) return r;
-  let body: THREE.BufferGeometry[] = [], dark: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [];
-  if (id === 'assault') { // twin jet tanks with nozzles on the back pack
-    body = [cyl(0.11, 0.5, 0.17, 0.02, -0.5), cyl(0.11, 0.5, -0.17, 0.02, -0.5), box(0.5, 0.1, 0.12, 0, 0.18, -0.46)];
-    dark = [cyl(0.08, 0.12, 0.17, -0.28, -0.5), cyl(0.08, 0.12, -0.17, -0.28, -0.5)];
-    glow = [cyl(0.05, 0.03, 0.17, -0.35, -0.5), cyl(0.05, 0.03, -0.17, -0.35, -0.5)];
-  } else if (id === 'engineer') { // tool arm over the left shoulder + toolbox
-    body = [box(0.08, 0.36, 0.08, -0.3, 0.42, -0.25), box(0.08, 0.08, 0.34, -0.3, 0.6, -0.1), box(0.36, 0.2, 0.16, 0, -0.18, -0.48)];
-    dark = [box(0.12, 0.12, 0.12, -0.3, 0.26, -0.28), cyl(0.035, 0.14, -0.3, 0.6, 0.1, Math.PI / 2)];
-    glow = [box(0.05, 0.05, 0.05, -0.3, 0.6, 0.19)];
-  } else if (id === 'recon') { // sensor mast + dish
-    body = [cyl(0.02, 0.6, 0.12, 0.55, -0.38), box(0.26, 0.04, 0.2, 0.12, 0.86, -0.38)];
-    dark = [box(0.3, 0.06, 0.04, 0.12, 0.9, -0.3)];
-    glow = [box(0.22, 0.03, 0.02, 0.12, 0.9, -0.275), box(0.04, 0.04, 0.04, -0.15, 0.5, -0.42)];
-  } else if (id === 'medic') { // repair pack with a glowing plus sign and a tool arm
-    body = [box(0.44, 0.34, 0.18, 0, 0.02, -0.5), box(0.07, 0.3, 0.07, 0.3, 0.38, -0.25)];
-    dark = [box(0.46, 0.06, 0.2, 0, 0.2, -0.5), cyl(0.04, 0.12, 0.3, 0.55, -0.2, Math.PI / 2)];
-    glow = [box(0.2, 0.06, 0.02, 0, 0.0, -0.6), box(0.06, 0.2, 0.02, 0, 0.0, -0.6)];
-  } else if (id === 'pilot') { // drone rack on the back + antenna
-    body = [box(0.46, 0.3, 0.16, 0, 0.0, -0.48), box(0.5, 0.04, 0.5, 0, 0.22, -0.62), cyl(0.015, 0.55, -0.18, 0.5, -0.42)];
-    dark = [cyl(0.1, 0.02, 0.18, 0.25, -0.44), cyl(0.1, 0.02, -0.18, 0.25, -0.44), cyl(0.1, 0.02, 0.18, 0.25, -0.8), cyl(0.1, 0.02, -0.18, 0.25, -0.8)];
-    glow = [box(0.04, 0.04, 0.04, -0.18, 0.79, -0.42), box(0.1, 0.03, 0.02, 0, 0.0, -0.565)];
-  } else { // heavy: shield generator with a glowing ring
-    body = [box(0.56, 0.42, 0.2, 0, 0.02, -0.52)];
-    dark = [cyl(0.16, 0.08, 0, 0.02, -0.64, Math.PI / 2)];
-    glow = [new THREE.TorusGeometry(0.13, 0.025, 6, 16).translate(0, 0.02, -0.69)];
-  }
-  r = [mergeGeometries(body)!, mergeGeometries(dark)!, mergeGeometries(glow)!]; kitGeo.set(id, r); return r;
-}
+
 export function attachKit(u: Unit) {
-  const m = u.model as any; const key = u.kit + (u.isPlayer ? '' : '-bot'); if (m.kitId === key) return;
-  if (m.kitGrp) { m.torso.remove(m.kitGrp); m.kitGrp = null; }
-  m.kitId = key; if (u.kit === 'assault' && !u.isPlayer) return; // only the player has a jetpack
-  const [b, d, g] = kitParts(u.kit); const grp = new THREE.Group();
-  const mb = new THREE.Mesh(b, bodyMat), md = new THREE.Mesh(d, darkMat), mg = new THREE.Mesh(g, u.kit === 'engineer' ? weldMat : glowMats[u.team]);
-  mb.castShadow = md.castShadow = true; grp.add(mb, md, mg); m.torso.add(grp); m.kitGrp = grp;
+  // the class shows in the soldier's outfit (hard hat, hood, medic helmet...); only the player wears a jetpack
+  setKitLook(u.model, u.kit, u.isPlayer);
 }
 
 // ---------- shield (curved energy panel, cracks as it takes damage) ----------

@@ -435,7 +435,7 @@ export function buildGun(id: string, glowColor: string, shadow = true, accent = 
     (h as any).mat = mat;
   }
   grp.userData.muzzle = new THREE.Vector3(0, b.def.muzzleY, b.def.muzzleZ);
-  grp.userData.sight = b.def.sight;
+  grp.userData.sight = b.def.sight; grp.userData.mount = b.def.mount;
   grp.userData.eject = new THREE.Vector3(...b.def.eject);
   grp.userData.shell = b.def.shell;
   grp.userData.parts = parts; grp.userData.id = parseKey(id)[0]; grp.userData.key = id; grp.userData.glowColor = new THREE.Color(glowColor); grp.userData.spinA = 0;

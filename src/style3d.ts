@@ -123,3 +123,5 @@ export function solid(parts: Part[] | THREE.BufferGeometry, outline = true, mate
   return m;
 }
 export { propMat };
+/** FPV thermal camera switch, shared by the soldier shader and the grade pass (lives here to avoid an import cycle) */
+export const thermalU = { value: 0 };

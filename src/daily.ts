@@ -5,7 +5,7 @@ import { SKIN_NAMES, unlockOf, isUnlocked } from './progress';
 export type Metric = 'kills' | 'heads' | 'caps' | 'vkills' | 'streaks' | 'abil' | 'wave' | 'wins' | 'winFL' | 'rocketKills' | 'smgKills' | 'assists' | 'battles';
 export interface ChDef { id: string; text: string; metric: Metric; n: number; tier: 0 | 1 | 2 }
 export const CHALLENGES: ChDef[] = [
-  { id: 'k20', text: 'Destroy 20 enemy robots', metric: 'kills', n: 20, tier: 0 },
+  { id: 'k20', text: 'Take out 20 enemy soldiers', metric: 'kills', n: 20, tier: 0 },
   { id: 'c4', text: 'Capture 4 points', metric: 'caps', n: 4, tier: 0 },
   { id: 'a8', text: 'Use your class ability 8 times', metric: 'abil', n: 8, tier: 0 },
   { id: 'as6', text: 'Get 6 assists', metric: 'assists', n: 6, tier: 0 },
@@ -13,12 +13,12 @@ export const CHALLENGES: ChDef[] = [
   { id: 'h6', text: 'Score 6 headshots', metric: 'heads', n: 6, tier: 1 },
   { id: 'v2', text: 'Destroy 2 enemy vehicles', metric: 'vkills', n: 2, tier: 1 },
   { id: 's2', text: 'Call in 2 kill-streak rewards', metric: 'streaks', n: 2, tier: 1 },
-  { id: 'r5', text: 'Destroy 5 robots with rockets or grenades', metric: 'rocketKills', n: 5, tier: 1 },
-  { id: 'smg15', text: 'Destroy 15 robots with the Storm SMG', metric: 'smgKills', n: 15, tier: 1 },
+  { id: 'r5', text: 'Take out 5 soldiers with rockets or grenades', metric: 'rocketKills', n: 5, tier: 1 },
+  { id: 'smg15', text: 'Take out 15 soldiers with the Storm SMG', metric: 'smgKills', n: 15, tier: 1 },
   { id: 'w2', text: 'Win 2 battles', metric: 'wins', n: 2, tier: 2 },
   { id: 'fl1', text: 'Win a Frontline battle', metric: 'winFL', n: 1, tier: 2 },
   { id: 'wv6', text: 'Reach wave 6 in Waves', metric: 'wave', n: 6, tier: 2 },
-  { id: 'k50', text: 'Destroy 50 enemy robots', metric: 'kills', n: 50, tier: 2 },
+  { id: 'k50', text: 'Take out 50 enemy soldiers', metric: 'kills', n: 50, tier: 2 },
 ];
 export const XP_REWARD = [1500, 2500, 4000];
 export interface DailySave { day: string; ids: string[]; prog: number[]; done: boolean[] }
