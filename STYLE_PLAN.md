@@ -28,3 +28,11 @@ Before shots: `shots/style-before/` (tools/visual.cjs) and `shots/style-before/r
 - Texter: "robot" → "soldier" i meny, inställningar, dagliga uppdrag, bootskärm; robotnamn → callsigns (Moose, Pepper, Ziggy, Biscuit …).
 - `thermalU` flyttad till style3d.ts (bröt en importcykel).
 - Tester: tools/soldiers.cjs (närbilder per lag/klass, löpning, skadad, 30 m, första person), tools/death.cjs (död → puff → borta → respawn återställer). fixes6, p2 (förmågor, minor, sköld, x-ray) och weapons OK efter bytet.
+
+## Fas 3 – vapen (klar)
+- Samma modeller och mått i längdled (mynning, sikte, mount-punkter, anim-delar orörda) men leksakstolkning i guns.ts:
+  alla delar 1.4× bredare, rör/pipor/knoppar 1.45× tjockare, lådor med stora mjuka hörn (RoundedBox r ≥ 32 % av minsta mått).
+- Färre men tydligare delar: skruvar, ventilationsspår och tunna kablar borttagna (kablar blev tjocka slangar).
+- Palett: skifferblå kropp, krämfärgade pipor, guldband (rings), lagfärgade paneler; rim-ljus + bred mjuk glans på blanka delar och svart outline (0.022 i världen, 0.011 i första person).
+- Siktena ligger kvar på samma höjd: tools/sights.cjs (rifle/lmg/rail, 18 bilder) utan fel, punkten mitt i siktet.
+- Före/efter: shots/style-before/guns och shots/style-after/guns (tools/guncloseup.cjs, nu med MAP=sunset för rättvis jämförelse).

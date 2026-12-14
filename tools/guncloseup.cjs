@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto('http://localhost:5230/?noauto'); await p.waitForTimeout(3000);
+  await p.goto('http://localhost:5230/?noauto' + (process.env.MAP ? '&map=' + process.env.MAP : '')); await p.waitForTimeout(3000);
   await p.click('.go'); await p.waitForTimeout(600);
   await p.evaluate(() => { document.querySelector('#ui').style.visibility = 'hidden'; });
   const ids = ['rifle', 'smg', 'carbine', 'lmg', 'scatter', 'dmr', 'rail', 'rocket', 'grenade'];

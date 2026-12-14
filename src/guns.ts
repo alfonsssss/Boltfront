@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shared } from './gfx';
+import { rimMaterial, addOutline } from './style3d';
 
 // Detailed low-poly weapon models (30-60 parts each). Units: metres, origin at the grip, muzzle along +Z, up = +Y.
 // All static parts of one gun are merged into ONE PBR mesh: colour + metalness/roughness live in vertex attributes,
@@ -10,47 +11,58 @@ import { shared } from './gfx';
 
 export type SightType = 'dot' | 'holo' | 'iron' | 'scope' | 'scope2' | 'none';
 type Mat = 'gm' | 'st' | 'dk' | 'rb' | 'pt' | 'br' | 'ln' | 'wh' | 'wd' | 'pl' | 'bk';
-const MAT: Record<Mat, [string, number, number]> = { // colour, metalness, roughness
-  gm: ['#4d565f', 0.65, 0.38], st: ['#c3cbd2', 0.9, 0.24], dk: ['#2b3035', 0.4, 0.55], rb: ['#26272a', 0.0, 0.9],
-  pt: ['#ffffff', 0.25, 0.42], br: ['#c99a48', 0.9, 0.3], ln: ['#0b2433', 0.3, 0.06], wh: ['#d9dde0', 0.1, 0.5],
-  wd: ['#7b4a2b', 0.0, 0.62], pl: ['#202326', 0.05, 0.72], bk: ['#33373c', 0.8, 0.34],
+// Toy-like palette (Avalanche style): navy-slate bodies, warm cream "steel", gold details, team-coloured panels.
+// The second value marks shiny parts (soft highlight in the rim shader), the third is unused (kept for the old layout).
+const MAT: Record<Mat, [string, number, number]> = {
+  gm: ['#4f5e82', 0.3, 0], st: ['#efe6d2', 0.8, 0], dk: ['#30384f', 0.2, 0], rb: ['#33303a', 0.0, 0],
+  pt: ['#ffffff', 0.2, 0], br: ['#f2b632', 1.0, 0], ln: ['#123048', 1.0, 0], wh: ['#f4e6c8', 0.2, 0],
+  wd: ['#c27a3c', 0.1, 0], pl: ['#383d4c', 0.1, 0], bk: ['#6a7898', 0.6, 0],
 };
+/** chunkier toy proportions: every part is a bit wider (x) and boxes get big soft corners */
+const WIDEN = 1.4, FAT = 1.45; // FAT: barrels, tubes and knobs are thicker
 type Part = THREE.BufferGeometry & { mat?: Mat };
 
 function finish(g: THREE.BufferGeometry, mat: Mat): Part {
   const n0 = g.index ? g.toNonIndexed() : g;
   for (const k of Object.keys(n0.attributes)) if (k !== 'position' && k !== 'normal') n0.deleteAttribute(k);
+  n0.scale(WIDEN, 1, 1);
   (n0 as Part).mat = mat; return n0 as Part;
 }
 function B(w: number, h: number, d: number, x: number, y: number, z: number, mat: Mat = 'gm', r = 0.012, rx = 0, rz = 0): Part {
-  const g = r > 0.002 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 2.5, h / 2.5, d / 2.5)) : new THREE.BoxGeometry(w, h, d);
+  const rr = Math.min(Math.max(r, Math.min(w, h, d) * 0.32), w / 2.2, h / 2.2, d / 2.2); // soft, rounded toy corners
+  const g = rr > 0.003 ? new RoundedBoxGeometry(w, h, d, 2, rr) : new THREE.BoxGeometry(w, h, d);
   if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz);
   g.translate(x, y, z); return finish(g, mat);
 }
 /** cylinder along Z */
 function C(r: number, len: number, x: number, y: number, z: number, mat: Mat = 'st', seg = 10, r2 = r): Part {
+  r *= FAT; r2 *= FAT; seg = Math.max(seg, 14);
   const g = new THREE.CylinderGeometry(r2, r, len, seg); g.rotateX(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
 }
 /** cylinder along X (screws, pins, knobs) */
 function CX(r: number, len: number, x: number, y: number, z: number, mat: Mat = 'st', seg = 8): Part {
+  r *= FAT; seg = Math.max(seg, 12);
   const g = new THREE.CylinderGeometry(r, r, len, seg); g.rotateZ(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
 }
 /** vertical cylinder */
 function CY(r: number, len: number, x: number, y: number, z: number, mat: Mat = 'st', seg = 8): Part {
+  r *= FAT; seg = Math.max(seg, 12);
   const g = new THREE.CylinderGeometry(r, r, len, seg); g.translate(x, y, z); return finish(g, mat);
 }
 function T(r: number, tube: number, x: number, y: number, z: number, mat: Mat = 'st', axis: 'z' | 'x' = 'z'): Part {
   const g = new THREE.TorusGeometry(r, tube, 6, 14); if (axis === 'x') g.rotateY(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
 }
 function cable(pts: number[][], r = 0.008, mat: Mat = 'rb'): Part {
+  r *= 1.8; // thick, soft hose
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
   return finish(new THREE.TubeGeometry(curve, 12, r, 5, false), mat);
 }
 /** screw heads on both sides of a body of width w */
-function screws(w: number, list: [number, number][], mat: Mat = 'st'): Part[] { const o: Part[] = []; for (const [y, z] of list) { o.push(CX(0.007, w + 0.006, 0, y, z, mat, 6)); } return o; }
+function screws(_w: number, _list: [number, number][], _mat: Mat = 'st'): Part[] { return []; }
 /** vent slots: thin dark bars wider than the body so they show on both sides */
-function vents(n: number, w: number, y: number, z0: number, dz: number, h = 0.014, mat: Mat = 'dk'): Part[] { const o: Part[] = []; for (let i = 0; i < n; i++) o.push(B(w, h, 0.012, 0, y, z0 + i * dz, mat, 0)); return o; }
+function vents(_n: number, _w: number, _y: number, _z0: number, _dz: number, _h = 0.014, _mat: Mat = 'dk'): Part[] { return []; }
 function rings(n: number, r: number, z0: number, z1: number, y: number, mat: Mat = 'st', len = 0.022): Part[] {
+  if (mat === 'st') mat = 'br'; // gold bands
   const o: Part[] = []; for (let i = 0; i < n; i++) o.push(C(r, len, 0, y, z0 + ((z1 - z0) * i) / Math.max(1, n - 1), mat, 10)); return o;
 }
 
@@ -374,18 +386,14 @@ function bake(parts: Part[], accent: THREE.Color): THREE.BufferGeometry {
   }
   const m = mergeGeometries(out)!; m.computeBoundingSphere(); return m;
 }
-export const gunMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, envMapIntensity: 1.5 });
-gunMat.onBeforeCompile = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 mr; varying vec2 vMR; varying vec3 vOP;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMR = mr; vOP = position;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMR; varying vec3 vOP;')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMR.x;')
-    .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vMR.y;
-      // fine brushed streaks on metal
-      float br = fract(sin(dot(floor(vOP.xy * vec2(900.0, 60.0)), vec2(12.9898, 78.233))) * 43758.5453);
-      roughnessFactor = clamp(roughnessFactor + (br - 0.5) * 0.12 * vMR.x, 0.04, 1.0);`);
-};
-gunMat.customProgramCacheKey = () => 'gunPBR';
+/** Soft rim-lit toy material (same family as the soldiers); shiny parts (mr.x) get a broad soft highlight */
+export const gunMat = rimMaterial(0.4, { key: 'gun', extra: (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 mr; varying float vSh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSh = mr.x;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSh;')
+    .replace('#include <opaque_fragment>', `{ vec3 Vg = normalize(vViewPosition); vec3 Ng = normalize(normal); float hl = pow(max(0.0, dot(reflect(-Vg, Ng), normalize(vec3(0.3, 0.8, 0.5)))), 10.0);
+      outgoingLight += diffuseColor.rgb * hl * vSh * 0.55 + vec3(hl * vSh * 0.12); }
+      #include <opaque_fragment>`);
+} });
 const glassMat = new THREE.MeshBasicMaterial({ color: '#9fe6ff', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
 const glowMats = new Map<string, THREE.MeshBasicMaterial>();
 /** Energy-cell glow: HDR colour that pulses slowly (shared clock). */
@@ -424,7 +432,7 @@ export interface GunAnimState { dt: number; fire: number; spin: number; leds: nu
 export function buildGun(id: string, glowColor: string, shadow = true, accent = '#3fa9b5') {
   const b = built(id, accent);
   const grp = new THREE.Group();
-  const body = new THREE.Mesh(b.body, gunMat); body.castShadow = shadow; grp.add(body);
+  const body = new THREE.Mesh(b.body, gunMat); body.castShadow = shadow; grp.add(body); addOutline(body, shadow ? 0.022 : 0.011);
   if (b.glow) grp.add(new THREE.Mesh(b.glow, glowMat(glowColor)));
   if (b.glass) grp.add(new THREE.Mesh(b.glass, glassMat));
   const parts: Record<string, THREE.Object3D> = {};
