@@ -301,7 +301,7 @@ function defCode(id: string): GunDef {
       p(B(0.036, 0.12, 0.052, 0, -0.05, -0.012, 'wd', 0.008, -0.2), B(0.03, 0.12, 0.05, 0, -0.05, -0.016, 'bk', 0.006, -0.2), C(0.01, 0.012, 0, 0.045, 0.18, 'st', 8));
       p(B(0.008, 0.008, 0.055, 0, -0.008, 0.052, 'bk', 0.003), B(0.008, 0.02, 0.012, 0, 0.068, -0.042, 'st', 0.002), B(0.003, 0.012, 0.03, 0.018, 0.03, 0.02, 'st', 0));
       anim.push({ name: 'mag', parts: [B(0.024, 0.02, 0.04, 0, -0.112, -0.036, 'bk', 0.004, -0.2)] });
-      mz = 0.19; my = 0.045; mount = { rail: [0.063, 0.03], front: [0.063, 0.165], under: [0.002, 0.12], optic: 'iron', small: true }; eject = [0.02, 0.06, 0.06]; break;
+      mz = 0.19; my = 0.045; mount = { rail: [0.072, 0.03], front: [0.063, 0.165], under: [0.002, 0.12], optic: 'iron', small: true }; // rear sight raised above the hammer eject = [0.02, 0.06, 0.06]; break;
     }
     case 'm9': { // M9: open-top slide with the barrel showing, big polymer grip
       p(B(0.032, 0.03, 0.21, 0, 0.05, 0.07, 'bk', 0.005), B(0.026, 0.014, 0.08, 0, 0.068, 0.13, 'bk', 0.003), C(0.011, 0.07, 0, 0.055, 0.14, 'st', 10), ...vents(4, 0.034, 0.05, -0.02, 0.012, 0.024, 'dk'));
@@ -373,8 +373,9 @@ function addAttachments(d: GunDef, a: Att) {
     d.sight = { y: c, z: rz, type: 'dot' };
   } else if (o === 'iron') { // rear aperture ring + thin front post with a glowing tip: both on one sight line
     const L = ry + 0.045, rzz = rz - 0.04;
-    P(B(0.036, 0.02, 0.04, 0, ry + 0.01, rzz, 'bk', 0.004), B(0.008, 0.04, 0.03, 0.017, ry + 0.035, rzz, 'bk', 0.002), B(0.008, 0.04, 0.03, -0.017, ry + 0.035, rzz, 'bk', 0.002));
-    P(T(0.0095, 0.0032, 0, L, rzz, 'bk'), B(0.004, L - ry - 0.03, 0.006, 0, (L + ry + 0.02) / 2 - 0.006, rzz, 'bk', 0));
+    // ghost ring: a wide hole (about 3x the old one) so the front post and the target stay in view
+    P(B(0.06, 0.02, 0.04, 0, ry + 0.01, rzz, 'bk', 0.004), B(0.008, 0.034, 0.03, 0.03, ry + 0.032, rzz, 'bk', 0.002), B(0.008, 0.034, 0.03, -0.03, ry + 0.032, rzz, 'bk', 0.002));
+    P(T(0.019, 0.0028, 0, L, rzz, 'bk'), B(0.004, 0.006, 0.006, 0, L - 0.0235, rzz, 'bk', 0));
     const h = Math.max(0.02, L - fy + 0.003);
     P(B(0.044, 0.014, 0.03, 0, fy + 0.007, fz, 'bk', 0.003), B(0.005, h, 0.008, 0, fy + h / 2, fz, 'bk', 0), B(0.005, h * 0.85, 0.02, 0.019, fy + h * 0.42, fz, 'bk', 0), B(0.005, h * 0.85, 0.02, -0.019, fy + h * 0.42, fz, 'bk', 0));
     G(B(0.006, 0.006, 0.004, 0, L + 0.0005, fz - 0.005, 'wh', 0));

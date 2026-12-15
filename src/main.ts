@@ -33,7 +33,7 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
   mark('boot'); Platform.loadingStart();
-  await Promise.all([Platform.init(), loadGunModels()]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
+  await Promise.all([Platform.init(), new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels()]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
   if (new URLSearchParams(location.search).has('fresh')) { Platform.setItem(SAVE_KEY, ''); try { localStorage.removeItem(SAVE_KEY); } catch {} const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.toString()); }
   save = loadSave();
@@ -119,7 +119,7 @@ async function boot() {
   newGame();
   (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
-  (window as any).__newGame = () => newGame();
+  (window as any).__newGame = () => newGame(); (window as any).__THREE = THREE;
 
   const vol = () => (save.vol ??= { master: 1, fx: 1, music: 1 });
   const applySound = () => { setMuted(!save.sound || Platform.muted); setMusic(save.music !== false); setVolumes(vol()); };
