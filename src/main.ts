@@ -32,8 +32,10 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
-  mark('boot'); Platform.loadingStart();
-  await Promise.all([Platform.init(), new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels()]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
+  mark('boot');
+  const models = new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels(); // Blender guns load while the SDK starts
+  await Platform.init(); Platform.loadingStart(); // the SDK only exists after init: Loading Start must come after it
+  await models; mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
   if (new URLSearchParams(location.search).has('fresh')) { Platform.setItem(SAVE_KEY, ''); try { localStorage.removeItem(SAVE_KEY); } catch {} const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.toString()); }
   save = loadSave();
