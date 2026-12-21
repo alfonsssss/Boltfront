@@ -360,6 +360,75 @@ def catwalk(m): # steel walkway on legs, deck y=0, 12 m along z
 @mod
 def dome(m): m.loft('metal', '#cfc9be', [(0, 0, 0, 4.4, 4.4), (0, 2.2, 0, 4.4, 4.4), (0, 4, 0, 3.4, 3.4), (0, 5, 0, 1.6, 1.6), (0, 5.2, 0, .3, .3)], 16); m.loft('metal', '#a9673f', [(0, 1.9, 0, 4.46, 4.46), (0, 2.3, 0, 4.46, 4.46)], 16, cap=False); m.solid((0, 2, 0), (8.2, 4, 3.4)); m.solid((0, 2, 0), (3.4, 4, 8.2)); m.solid((0, 2, 0), (6.2, 4, 6.2), 45)
 
+@mod
+def ropebridge(m): # hanging bridge, deck y=0 at the ends, 34 m along z, sags half a metre
+    N = 28; Y = lambda z: -.55 * (1 - (z / 17) ** 2)
+    for i in range(N * 2): z = -17 + (i + .5) * 34 / N / 2; m.box('planks', WOOD if i % 3 else '#97714a', (2.5, .08, .5), (0, Y(z) - .04, z), (0, (i * 37 % 7 - 3) * .6, 0), .01)
+    for x in (-1.25, 1.25):
+        P = [-17 + i * 34 / 14 for i in range(15)]
+        for a, b in zip(P, P[1:]): m.tube('canvas', '#8a7452', (x, Y(a) - .1, a), (x, Y(b) - .1, b), .06, 5); m.tube('canvas', '#a08a62', (x * 1.12, Y(a) * .8 + 1.1 + .5 * (a / 17) ** 4, a), (x * 1.12, Y(b) * .8 + 1.1 + .5 * (b / 17) ** 4, b), .045, 5)
+        for a in P[1:-1]: m.tube('canvas', '#8a7452', (x, Y(a), a), (x * 1.12, Y(a) * .8 + 1.1, a), .025, 4)
+        m.solid((x * 1.08, .3, 0), (.08, 1.3, 33.4))
+        for z in (-17, 17): m.box('planks', DARKW, (.34, 3, .34), (x * 1.2, .6, z), solid=True, bevel=.04)
+    for z in (-17, 17): m.box('planks', DARKW, (3.4, .26, .26), (0, 2, z), bevel=.03)
+    for i in range(7): z = -14.57 + i * 4.857; m.solid((0, Y(z) - .1, z), (2.5, .2, 4.9))
+@mod
+def headframe(m): # pit head tower over a shaft, wheel on top: landmark of the mine
+    m.box('stone', STONE, (6, 1.1, 6), (0, .3, 0), bevel=.05, solid=True); m.box('planks', '#2a211a', (3, .1, 3), (0, .88, 0), bevel=0)
+    L = [(-2.2, -2.2), (2.2, -2.2), (-2.2, 2.2), (2.2, 2.2)]
+    for x, z in L: m.tube('planks', DARKW, (x, .8, z), (x * .5, 13, z * .5), .2, 6); m.solid((x * .95, 3, z * .95), (.45, 6, .45))
+    for y in (3.6, 6.8, 10): k = 1 - .5 * (y - .8) / 12.2; [m.box('planks', WOOD, (4.4 * k, .24, .2), (0, y, z * 2.2 * k), bevel=.02) or m.box('planks', WOOD, (.2, .24, 4.4 * k), (z * 2.2 * k, y, 0), bevel=.02) for z in (-1, 1)]
+    for z in (-1, 1): m.tube('planks', DARKW, (-2, 1, z * 2.1), (1.5, 6.8, z * 1.6), .1, 5); m.tube('planks', DARKW, (2, 1, z * 2.1), (-1.5, 6.8, z * 1.6), .1, 5)
+    for x in (-1.1, 1.1): m.tube('planks', DARKW, (x, 13, 1), (x, .4, 8.5), .19, 6)
+    m.solid((0, 1.6, 7.3), (2.6, 3.2, 1.2)); m.box('planks', WOOD, (3, .2, 3), (0, 13, 0)); W = 24
+    for i in range(W // 2): a = i * 2 * math.pi / (W // 2); b = a + 2 * math.pi / (W // 2); p = lambda t: (0, 14.7 + 1.5 * math.sin(t), 1.5 * math.cos(t)); m.tube('metal', RUST, p(a), p(b), .1, 5); (i % 2 == 0) and m.tube('metal', RUST, (0, 14.7, 0), p(a), .05, 4)
+    m.tube('metal', STEEL, (0, 14.7, -1.5), (0, .8, 0), .03, 4)
+@mod
+def saloon(m): # two-floor timber house with a false front and a porch you can shoot from
+    w, d, h = 10, 8, 3.3; C = '#c08a58'
+    F = lambda *H: [(u + w / 2, a, b, c) for u, a, b, c in H]
+    m.wall('planks', C, (-w / 2, d / 2), (w / 2, d / 2), h, .2, holes=F((0, 1.9, 0, 2.5), (-3.1, 1.5, .9, 2.4), (3.1, 1.5, .9, 2.4))); m.wall('planks', C, (-w / 2, -d / 2), (w / 2, -d / 2), h, .2, holes=F((3.2, 1.6, 0, 2.4), (-1, 1.2, 1, 2.3)))
+    m.wall('planks', '#ab7a4e', (-w / 2, -d / 2), (-w / 2, d / 2), h, .2, holes=[(5.4, 1.2, 1, 2.3)]); m.wall('planks', '#ab7a4e', (w / 2, -d / 2), (w / 2, d / 2), h, .2, holes=[(3, 1.2, 1, 2.3)])
+    m.wall('planks', C, (-w / 2, d / 2), (w / 2, d / 2), 4.6, .2, h, F((0, 1.4, .05, 2.2), (-3.1, 1.2, .9, 2.2), (3.1, 1.2, .9, 2.2))); m.wall('planks', C, (-w / 2, -d / 2), (w / 2, -d / 2), 2.7, .2, h, F((-2, 1.2, .9, 2.1), (2.4, 1.2, .9, 2.1)))
+    for x in (-1, 1): m.wall('planks', '#ab7a4e', (x * w / 2, -d / 2), (x * w / 2, d / 2), 2.8, .2, h, [(4, 1.2, .9, 2.1)])
+    slab(m, 'planks', WOOD, -w / 2, w / 2, -d / 2, d / 2 + 2.4, h, .2, hole=(-4.8, -3.3, -3.6, 1)); slab(m, 'planks', DARKW, -w / 2, w / 2, -d / 2, d / 2 + 2.4, .16, .5); stairs(m, -4.05, -3.5, .16, h, 4.5, 1.35, rail=False)
+    m.box('corrugated', '#a4604a', (w + .5, .14, d + .3), (0, h + 2.95, -.1), (-5, 0, 0), 0); m.solid((0, h + 2.85, 0), (w, .3, d)); m.box('planks', '#e8d3a2', (6.4, 1.1, .1), (0, h + 3.5, d / 2 + .16), bevel=.02); m.box('planks', DARKW, (w + .5, .3, .5), (0, h + 4.7, d / 2), bevel=.04)
+    for x in (-4.8, -1.7, 1.7, 4.8): m.box('planks', DARKW, (.2, h, .2), (x, h / 2, d / 2 + 2.25), bevel=.02, solid=True)
+    for a, b in ((-4.9, 4.9),): m.box('planks', DARKW, (b - a, .1, .1), (0, h + 1, d / 2 + 2.3), bevel=.01); m.solid((0, h + .5, d / 2 + 2.3), (b - a, 1, .1)); [m.box('planks', WOOD, (.06, 1, .06), (a + .4 + i * .62, h + .5, d / 2 + 2.3), bevel=0) for i in range(15)]
+    m.box('planks', DARKW, (3.4, 1.05, .7), (2.4, .7, -1.2), solid=True); m.box('planks', WOOD, (1.4, .9, .8), (3.6, h + .45, -2.6), solid=True)
+@mod
+def shack(m): # one-room timber shed with a tin roof
+    w, d, h = 6.4, 5, 2.8; C = '#a77a50'
+    m.wall('planks', C, (-w / 2, d / 2), (w / 2, d / 2), h, .16, holes=[(1.7, 1.5, 0, 2.3), (4.6, 1.2, 1, 2.1)]); m.wall('planks', C, (-w / 2, -d / 2), (w / 2, -d / 2), h, .16, holes=[(4.7, 1.5, 0, 2.3), (1.9, 1.2, 1, 2.1)])
+    for x in (-1, 1): m.wall('planks', '#93683f', (x * w / 2, -d / 2), (x * w / 2, d / 2), h, .16, holes=[(2.5, 1.1, 1, 2.1)])
+    slab(m, 'planks', DARKW, -w / 2, w / 2, -d / 2, d / 2, .08, .4); m.box('corrugated', '#9a7f6a', (w + 1, .12, d + 1.2), (0, h + .28, 0), (6, 0, 0), 0); m.solid((0, h + .22, 0), (w + .6, .3, d + .8)); m.box('planks', WOOD, (1.3, .85, .7), (-2.2, .5, -1.4), solid=True)
+@mod
+def watertower(m):
+    for x in (-1.5, 1.5):
+        for z in (-1.5, 1.5): m.tube('planks', DARKW, (x * 1.15, 0, z * 1.15), (x, 6, z), .17, 6); m.solid((x * 1.1, 3, z * 1.1), (.4, 6, .4))
+    for y in (2, 4): [m.box('planks', WOOD, (3.3, .16, .14), (0, y, z * 1.6), bevel=.01) or m.box('planks', WOOD, (.14, .16, 3.3), (z * 1.6, y, 0), bevel=.01) for z in (-1, 1)]
+    m.box('planks', WOOD, (4.4, .22, 4.4), (0, 6.1, 0)); m.cyl('planks', '#a5764c', 1.95, 3, (0, 7.7, 0), seg=14, rad2=1.85); [m.cyl('metal', '#4a4642', 1.99, .1, (0, y, 0), seg=14, bevel=0) for y in (6.7, 7.8, 8.8)]; m.loft('corrugated', '#a4604a', [(0, 9.2, 0, 2.2, 2.2), (0, 10.5, 0, .1, .1)], 14); m.solid((0, 7.7, 0), (3.2, 3.2, 3.2)); m.tube('metal', RUST, (1.4, 6.2, 0), (2.6, 4.4, 0), .12, 6)
+@mod
+def wagon(m): # ore wagon on a piece of track
+    for x in (-.75, .75): m.box('metal', RUST, (.1, .14, 7), (x, .16, 0), bevel=.01)
+    [m.box('planks', DARKW, (2.3, .12, .28), (0, .05, -3.2 + i * .8), bevel=.01) for i in range(9)]
+    for z in (-1.1, 1.1): [m.cyl('metal', '#4a4642', .36, .14, (x * .78, .52, z), (0, 0, 90), 10) for x in (-1, 1)]
+    m.box('metal', '#4a4642', (1.5, .2, 3.4), (0, .72, 0)); m.box('metal', '#8a5a3c', (2, 1.15, 3.5), (0, 1.4, 0), bevel=.05, taper=1.12); m.solid((0, 1, 0), (2.1, 2, 3.6)); [m.box('metal', '#5b3f2e', (2.3, 1.2, .1), (0, 1.4, z), bevel=0) for z in (-1, 0, 1)]
+    m.loft('rock', '#b98a68', [(0, 1.9, 0, 1, 1.65), (0, 2.25, .2, .6, 1), (0, 2.4, .2, .1, .2)], 8, smooth=20)
+@mod
+def logs(m): # stacked logs, chest-high cover
+    for r, n in ((0, 4), (1, 3), (2, 2)): [m.cyl('planks', '#93704d' if (r + i) % 2 else '#7e5e41', .3, 4.6 + .2 * ((i * 7 + r) % 3), (0, .3 + r * .52, (i - (n - 1) / 2) * .61), (0, 0, 90), 9, bevel=0) for i in range(n)]
+    m.solid((0, .55, 0), (4.7, 1.1, 2.2)); m.solid((0, 1.25, 0), (4.7, .5, 1.1))
+@mod
+def deck(m): # steel platform on legs, 13 x 13 m, deck y=0, open in the middle of every side
+    slab(m, 'metal', '#77706a', -6.5, 6.5, -6.5, 6.5, 0, .22)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            m.box('concrete', CONC, (1.3, 9, 1.3), (x * 5, -4.7, z * 5), bevel=.05); m.box('metal', '#c79a35', (4.6, .07, .07), (x * 4.1, 1.05, z * 6.4), bevel=0); m.box('metal', '#c79a35', (.07, .07, 4.6), (x * 6.4, 1.05, z * 4.1), bevel=0)
+            m.box('corrugated', '#a9673f', (4.6, .95, .08), (x * 4.1, .5, z * 6.4), solid=True, bevel=0); m.box('corrugated', '#a9673f', (.08, .95, 4.6), (x * 6.4, .5, z * 4.1), solid=True, bevel=0)
+            m.box('metal', '#5d6a6e', (1.7, 1.25, 1), (x * 3.3, .63, z * 3.6), (0, x * z * 20, 0), solid=True)
+    for x in (-1, 1): m.box('metal', '#4a4642', (.3, .5, 13), (x * 5, -.45, 0), bevel=0); m.box('metal', '#4a4642', (13, .5, .3), (0, -.46, x * 5), bevel=0)
+
 if __name__ == '__main__':
     out, js = sys.argv[1], sys.argv[2]; prev = sys.argv[3] if len(sys.argv) > 3 else None; only = sys.argv[4].split(',') if len(sys.argv) > 4 else None; data = {}; stat = {}
     if prev: lib.load_textures()

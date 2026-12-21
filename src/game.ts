@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY } from './terrain';
-import { waveFlag } from './maps';
+import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY, lavaTide, lavaLevel, setLava, onIce } from './terrain';
+import { CUR, waveFlag } from './maps';
 import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
 import { animateGun } from './guns';
 import { rimMaterial } from './style3d';
@@ -535,7 +535,7 @@ export class Game {
 
   // ---------- damage ----------
   damage(victim: Unit, dmg: number, attacker: Unit, rocket = false, push?: THREE.Vector3) {
-    if (!victim.alive || victim.protectT > 0 || victim.team === attacker.team) return;
+    if (!victim.alive || victim.protectT > 0 || (victim.team === attacker.team && victim !== attacker)) return;
     if (victim.vehicle) { this.damageVehicle(victim.vehicle, dmg, attacker, rocket); return; }
     dmg = this.kits.absorb(victim, dmg, attacker, rocket); if (dmg <= 0) { victim.lastHurt = this.time; return; }
     victim.hp -= dmg; victim.lastHurt = this.time;
@@ -549,7 +549,7 @@ export class Game {
     }
     if (attacker.isPlayer) victim.playerHitT = this.time;
     // react to being shot: turn toward whoever is shooting (unless the current target is much closer)
-    if (!victim.isPlayer && attacker.alive && victim.target !== attacker) {
+    if (!victim.isPlayer && attacker.alive && victim !== attacker && victim.target !== attacker) {
       const cur = victim.target;
       if (!cur || !cur.alive || cur.pos.distanceToSquared(victim.pos) > attacker.pos.distanceToSquared(victim.pos) * 1.4 || Math.random() < 0.35) { victim.target = attacker; victim.aimErr = Math.max(victim.aimErr, 0.7); victim.cover = null; }
     }
@@ -577,7 +577,7 @@ export class Game {
     if (victim.claim) { victim.claim.claimedBy = null; victim.claim = null; }
     victim.alive = false; victim.hp = 0; victim.deaths++; victim.model.uni.uFlash.value = 0;
     victim.respawnT = (victim.isPlayer ? 3 : 3 + Math.random() * 2) * (this.final ? 0.5 : 1);
-    attacker.kills++; victim.ks = 0;
+    if (attacker !== victim) attacker.kills++; victim.ks = 0;
     if (attacker.team !== victim.team) this.streaks.onKill(attacker);
     if (this.mode !== 'waves') this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
     else this.waves!.onKill(victim, attacker);
@@ -590,12 +590,12 @@ export class Game {
     const w = attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.real ? kindOf(attacker.prim) : attacker.prim.id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
-    if (attacker.isPlayer) {
+    if (attacker.isPlayer && attacker !== victim) {
       this.stats.kills++; this.stats.killsBy[w] = (this.stats.killsBy[w] ?? 0) + 1; sfx.kill(); this.killMark = 1; this.events.push({ type: 'kill', data: victim.name }); this.xp(100, 'KILL');
       this.streak++; this.stats.best = Math.max(this.stats.best, this.streak);
       if ([3, 5, 8, 12, 16, 20].includes(this.streak)) this.events.push({ type: 'streak', data: this.streak });
     } else if (victim.team !== 0 && this.time - victim.playerHitT < 6 && this.player.alive) { this.stats.assists++; this.xp(50, 'ASSIST'); }
-    if (victim.isPlayer) { this.stats.deaths++; this.killer = attacker; this.streak = 0; this.killcamT = 0; this.camYaw = Math.atan2(attacker.pos.x - victim.pos.x, attacker.pos.z - victim.pos.z); this.events.push({ type: 'died', data: attacker.name }); }
+    if (victim.isPlayer) { this.stats.deaths++; this.killer = attacker; this.streak = 0; this.killcamT = 0; this.camYaw = Math.atan2(attacker.pos.x - victim.pos.x, attacker.pos.z - victim.pos.z); this.events.push({ type: 'died', data: attacker === victim ? 'the lava' : attacker.name }); }
   }
 
   // ---------- shooting ----------
@@ -831,7 +831,7 @@ export class Game {
     let sx = wishX * speed, sz = wishZ * speed;
     const up = -(n.x * wishX + n.z * wishZ); // >0 means going uphill
     if (up > 0) { const k = Math.max(0, 1 - Math.max(0, up - 0.25) * 2.2); sx *= k; sz *= k; }
-    const acc = accOverride || (u.onGround ? 14 : u.jetLand ? 0.6 : 3); // jetpack keeps its forward momentum
+    const acc = accOverride || (u.onGround ? (onIce(u.pos.x, u.pos.z, u.pos.y) ? (u.isPlayer ? 2.6 : 6) : 14) : u.jetLand ? 0.6 : 3); // jetpack keeps its forward momentum
     u.vel.x += (sx - u.vel.x) * Math.min(1, acc * dt);
     u.vel.z += (sz - u.vel.z) * Math.min(1, acc * dt);
     if (jump && u.onGround) { u.vy = 7.5; u.onGround = false; }
@@ -1497,12 +1497,17 @@ export class Game {
     }
   }
 
-  private flip = false;
+  private flip = false; private lavaT = 0; private lavaUp = false;
   viewFrustum = new THREE.Frustum(); private projM = new THREE.Matrix4();
   update(dt: number) {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
     if (this.over) { this.fx.update(dt); updateDying(dt, floorAt, this.deathFx); return; }
     this.time += dt; this.combat = Math.max(0, this.combat - dt * 0.06);
+    if (CUR.lava) { // Volcano Isle: the lava rises and falls, and burns whoever is in it
+      const y = lavaTide(this.time), up = y > lavaLevel.value + 1e-4; setLava(y); this.lavaT -= dt;
+      if (up && !this.lavaUp) this.radio(0, 'The lava is rising! Stay on the walkways.'); this.lavaUp = up;
+      if (this.lavaT <= 0) { this.lavaT = 0.25; for (const u of this.units) if (u.alive && !u.vehicle && u.pos.y < y - 0.1 && Math.hypot(u.pos.x, u.pos.z) < CUR.lava + 5) { u.protectT = 0; this.damage(u, 14, u, true); if (u.alive) { u.vy = Math.max(u.vy, 4); u.onGround = false; } } }
+    }
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, b.gad); } }
     // whoever is handled last in a frame acts on fresher information, so the order turns around every frame (this was why Ember kept winning)
     this.flip = !this.flip; const nU = this.units.length;

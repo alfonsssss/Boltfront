@@ -94,7 +94,7 @@ export function footprint(id: string) {
   if (x0 > x1) return (foot[id] = [0.5, 0.5, 0, 0]);
   return (foot[id] = [(x1 - x0) / 2, (z1 - z0) / 2, (x0 + x1) / 2, (z0 + z1) / 2]);
 }
-const LEVEL = /^(house|shop|ruin|warehouse|bunker|hangar|cabin|station|plant|tower|scaffold|cont|tent|shipshed|hull|archway|wall_high|stall|dome|truck|tank$|mast|fountain|mine|depot)/;
+const LEVEL = /^(house|shop|ruin|warehouse|bunker|hangar|cabin|station|plant|tower|scaffold|cont|tent|shipshed|hull|archway|wall_high|stall|dome|truck|tank$|mast|fountain|saloon|shack|headframe|watertower|deck$)/;
 function layoutPads() {
   const D = Math.PI / 180, L = CUR.layout; places = [];
   const add = (p: Place, m: boolean) => { const s = m ? -1 : 1, a = typeof p[4] === 'string'; places.push({ id: p[0], x: p[1] * s, z: p[2] * s, ry: (p[3] + (m ? 180 : 0)) * D, y: a ? +(p[4] as string).slice(1) : null, up: a ? 0 : (p[4] as number) ?? 0, tint: p[5] }); };
@@ -232,6 +232,12 @@ function heightTexture() {
 export let world: World;
 export const terrainWet = { value: 0 }; // 1 = rain-darkened ground (storm variant)
 export const lavaLevel = { value: 0 }; // height of the lava lake (Volcano Isle)
+export const LAVA_LOW = 15, LAVA_HIGH = 18.6;
+/** the lava stays low for 38 s, rises in 6, stays high for 16 and sinks again */
+export function lavaTide(t: number) { const p = t % 66; return LAVA_LOW + (LAVA_HIGH - LAVA_LOW) * (p < 38 ? 0 : p < 44 ? st(0, 1, (p - 38) / 6) : p < 60 ? 1 : 1 - st(0, 1, (p - 60) / 6)); }
+/** no feet here: the lava bed, also while the lava is low */
+export const inLava = (x: number, z: number, y: number) => !!CUR.lava && y < LAVA_HIGH + 0.2 && Math.hypot(x, z) < CUR.lava + 2;
+export const onIce = (x: number, z: number, y: number) => !!CUR.ice && Math.hypot(x, z) < CUR.ice && y < height(x, z) + 0.1;
 const GLSL_NOISE = `
   float th21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
   float tn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -282,12 +288,12 @@ function terrainMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = (sh) => {
     const G = CUR.ground, v4 = (q: [string, [number, number, number]]) => ({ value: new THREE.Vector4(...q[1], layerOf(q[0])) });
-    Object.assign(sh.uniforms, { uTime: shared.uTime, uWet: terrainWet, uSurf: surfaces, uSp: groundTex.splat, uAo: groundTex.ao, gBase: v4(G.base), gAlt: v4(G.alt), gRock: v4(G.rock), gBeach: v4(G.beach), gRoad: v4(G.road), uPatch: { value: G.patch }, uLava: { value: CUR.lava ?? 0 }, uLavaY: lavaLevel });
+    Object.assign(sh.uniforms, { uTime: shared.uTime, uWet: terrainWet, uSurf: surfaces, uSp: groundTex.splat, uAo: groundTex.ao, gBase: v4(G.base), gAlt: v4(G.alt), gRock: v4(G.rock), gBeach: v4(G.beach), gRoad: v4(G.road), uPatch: { value: G.patch }, uLava: { value: CUR.lava ?? 0 }, uIce: { value: CUR.ice ?? 0 }, uLavaY: lavaLevel });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = transformed; vWN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray; uniform sampler2DArray uSurf; uniform sampler2D uSp, uAo; varying vec3 vWP; varying vec3 vWN;
-      uniform float uTime, uWet, uPatch, uLava, uLavaY; uniform vec4 gBase, gAlt, gRock, gBeach, gRoad;
+      uniform float uTime, uWet, uPatch, uLava, uLavaY, uIce; uniform vec4 gBase, gAlt, gRock, gBeach, gRoad;
       ${GLSL_NOISE}
       vec3 lay(vec4 g, vec2 p) { return texture(uSurf, vec3(p, g.w)).rgb * g.rgb; }`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
@@ -302,6 +308,8 @@ function terrainMaterial() {
         float rk = 1.0 - smoothstep(0.74, 0.86, ny + (n2 - 0.5) * 0.12);
         if (rk > 0.01) { vec3 a = abs(N0); vec2 su = a.x > a.z ? vec2(xz.y, h) : vec2(xz.x, h); vec3 r1 = lay(gRock, su * 0.17), r2 = lay(gRock, su * 0.055 + 0.4); col = mix(col, r1 * (0.55 + r2 * 1.0) * (0.86 + 0.14 * sin(h * 2.1 + n2 * 5.0)), rk); }
         col = mix(col, mix(lay(gBeach, xz * 0.16), lay(gBeach, xz * 0.05), 0.4), (1.0 - smoothstep(1.7, 2.7, h + (n2 - 0.5) * 1.2)) * (1.0 - S.b));
+        if (uIce > 0.5) { float rr = length(xz) + (n2 - 0.5) * 7.0, ice = 1.0 - smoothstep(uIce - 3.0, uIce, rr); // frozen lake: dark ice, white cracks, blown snow
+          float cr = min(abs(tfbm(xz * 0.09 + 3.0) - 0.5), abs(tfbm(xz * 0.21 + 9.0) - 0.5) * 1.8); vec3 ic = mix(vec3(0.17, 0.33, 0.42), vec3(0.3, 0.48, 0.56), n2); ic = mix(ic, vec3(0.78, 0.88, 0.94), (1.0 - smoothstep(0.004, 0.02, cr)) * 0.8); ic = mix(ic, col, smoothstep(0.5, 0.66, n * 0.6 + n2 * 0.4) * 0.85); col = mix(col, ic, ice); }
         // roads and yards
         float edge = n2 * 0.35;
         if (S.r > 0.02) col = mix(col, mix(lay(gRoad, xz * 0.2), lay(gRoad, xz.yx * 0.07), 0.35), smoothstep(0.15 + edge, 0.55 + edge, S.r));
@@ -312,7 +320,7 @@ function terrainMaterial() {
         col = mix(col, col * vec3(0.6, 0.64, 0.7), uWet * 0.55);
         if (h < 0.7 && uLava < 0.5) { float wave = 0.12 * sin(uTime * 1.3 + xz.x * 0.07 + xz.y * 0.05) + 0.25 * fract(uTime * 0.12 + tn2(xz * 0.05) * 0.5) - 0.1; float foam = 1.0 - smoothstep(0.0, 0.16, abs(h - 0.12 - wave)); col = mix(col, vec3(0.9, 0.9, 0.86), foam * (0.3 + 0.5 * tn2(xz * 1.6 + uTime * 0.6))); }
         vec3 lavaE = vec3(0.0);
-        if (uLava > 0.5) { float w = 1.0 - smoothstep(0.0, 1.6, h - uLavaY); float rr = length(xz); w *= 1.0 - smoothstep(40.0, 48.0, rr); lavaE = vec3(1.0, 0.22, 0.03) * w * (0.35 + 0.65 * n2); col *= 1.0 - 0.5 * w; }
+        if (uLava > 0.5) { float w = 1.0 - smoothstep(0.0, 1.6, h - uLavaY); float rr = length(xz); w *= 1.0 - smoothstep(uLava, uLava + 8.0, rr); lavaE = vec3(1.0, 0.22, 0.03) * w * (0.35 + 0.65 * n2); col *= 1.0 - 0.5 * w; }
         vec4 diffuseColor = vec4(col, opacity);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += lavaE;');
   };
@@ -392,14 +400,14 @@ export function buildTerrain(scene: THREE.Scene) {
   if (!grid) buildGrid();
 
   // hand-placed pieces, then cover in the gaps, then what is painted on the ground (needs their shapes)
-  const list: Placed[] = [], put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; list.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry); };
+  const list: Placed[] = [], put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; list.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry); };
   for (const p of places) {
     let y = p.y; if (y === null) { const [hx, hz, ox, oz] = footprint(p.id), c = Math.cos(p.ry), n = Math.sin(p.ry); y = 1e9; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const lx = ox + hx * a * 0.9, lz = oz + hz * b * 0.9; y = Math.min(y, height(p.x + lx * c + lz * n, p.z - lx * n + lz * c)); } y += p.up; }
     put(p.id, p.x, y, p.z, p.ry, p.tint);
   }
   paintGround(); // roads must exist before cover is spread
   fillCover(put); paintGround();
-  kitBatch = new Batch(list.filter((p) => modules[p.id]), modules, surfaceMaterial()); kitBatch.addTo(root);
+  kitBatch = new Batch(list.filter((p) => modules[p.id]), modules, surfaceMaterial({}, CUR.cap ? capPatch : undefined, CUR.cap ? 'cap' : '')); kitBatch.addTo(root); if (CUR.lava) root.add(lavaMesh(CUR.lava));
   terrainMesh = groundMesh(); root.add(terrainMesh);
 
   // sea: a grid near the island for waves, a coarse ring beyond
@@ -445,6 +453,29 @@ function groundMesh() {
   return B;
 }
 
+/** snow on everything that faces up (not on wooden floors indoors) */
+function capPatch(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.uniforms.uCap = { value: new THREE.Color(...(CUR.cap ?? [1, 1, 1])) };
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+    #ifdef USE_BATCHING
+      vUp = (mat3(getBatchingMatrix(getIndirectIndex(gl_DrawID))) * objectNormal).y;
+    #else
+      vUp = objectNormal.y;
+    #endif`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp; uniform vec3 uCap;').replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
+    if (vLay < 3.5 || vLay > 4.5) diffuseColor.rgb = mix(diffuseColor.rgb, uCap * (0.72 + 0.35 * vColor.r), 0.94 * smoothstep(0.62, 0.8, vUp + (diffuseColor.r - 0.35) * 0.18));`);
+}
+/** the lava: dark crust with glowing cracks that drifts, brighter at the shore */
+function lavaMesh(R: number) {
+  const m = new THREE.ShaderMaterial({ uniforms: { uTime: shared.uTime }, vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
+    fragmentShader: `uniform float uTime; varying vec3 vP; ${GLSL_NOISE}
+      void main(){ vec2 p = vP.xz * 0.22 + vec2(uTime * 0.03, uTime * 0.017); float a = tfbm(p + tfbm(p * 0.7 + uTime * 0.02) * 1.6), c = abs(a - 0.5) * 2.0, k = 1.0 - smoothstep(0.02, 0.3, c), pulse = 0.85 + 0.15 * sin(uTime * 1.4 + a * 9.0);
+        vec3 col = mix(vec3(0.09, 0.03, 0.02), vec3(1.5, 0.36, 0.05), k * pulse) + vec3(1.6, 0.85, 0.2) * smoothstep(0.75, 1.0, k); gl_FragColor = vec4(col, 1.0); }` });
+  const g = new THREE.CircleGeometry(R + 6, 40).rotateX(-Math.PI / 2), q = new THREE.Mesh(g, m); q.onBeforeRender = () => {}; q.name = 'lava'; lavaObj = q; q.position.y = lavaLevel.value = LAVA_LOW; return q;
+}
+let lavaObj: THREE.Mesh | null = null;
+export function setLava(y: number) { lavaLevel.value = y; if (lavaObj) lavaObj.position.y = y; }
+
 function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 /** distance from (x, z) to the nearest thing one can hide behind */
 export function coverDist(x: number, z: number, max = 14) {
@@ -461,7 +492,7 @@ function fillCover(put: (id: string, x: number, y: number, z: number, ry: number
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
   for (const [x, z] of spots) {
     const d = route(x, z), far = d > 26; if (d > 60 || (far && r() < 0.6)) continue; const h = height(x, z), h2 = height(-x, -z), hq = Math.hypot(x, z + 128) < 26;
-    if (hq || h < 2 || h2 < 2 || normalAt(x, z).y < 0.86 || normalAt(-x, -z).y < 0.86 || roadAt(x, z) > 0.35 || roadAt(-x, -z) > 0.35) continue;
+    if (hq || h < 2 || h2 < 2 || inLava(x, z, h) || (CUR.ice && Math.hypot(x, z) < CUR.ice + 1) || normalAt(x, z).y < 0.86 || normalAt(-x, -z).y < 0.86 || roadAt(x, z) > 0.35 || roadAt(-x, -z) > 0.35) continue;
     if (coverDist(x, z) < (far ? 13 : 8.5) || coverDist(-x, -z) < (far ? 13 : 8.5) || !fits(x, z, h - 0.3, 2.4) || !fits(-x, -z, h2 - 0.3, 2.4)) continue;
     const id = L.cover[Math.floor(r() * L.cover.length)], ry = r() * 6.283; put(id, x, h - 0.12, z, ry); put(id, -x, h2 - 0.12, -z, ry + Math.PI);
   }

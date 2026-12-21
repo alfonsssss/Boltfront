@@ -28,7 +28,14 @@ export interface MapDef {
   post?: (x: number, z: number, h: number) => number;
   /** ground: texture layer + tint for the main cover, the patches in it, slopes, beach, roads */
   ground: { base: [string, RGB]; alt: [string, RGB]; rock: [string, RGB]; beach: [string, RGB]; road: [string, RGB]; patch: number; grass: number; grassCol: [string, string] };
+  /** radius of the lava lake in the middle; it rises and falls (see lavaTide in terrain.ts) */
   lava?: number;
+  /** radius of the frozen lake in the middle: little grip on it */
+  ice?: number;
+  /** colour of what lies on roofs and other upward faces (snow) */
+  cap?: RGB | null;
+  /** tint of loose rocks and cliffs */
+  stone?: string;
   /** the flag that is defended in WAVES (one with houses and cover around it); default the middle one */
   waves?: number;
   layout: Layout;
@@ -111,45 +118,147 @@ export const MAPS: MapDef[] = [
     mini: [[178, 160, 104], [112, 124, 66]],
   },
   {
-    id: 'snow', name: 'Snow Pass', desc: 'A frozen lake between snowy peaks, a ski station and log cabins.',
-    A: { x: -48, z: -62 }, B: { x: 58, z: -30 },
+    id: 'snow', name: 'Snow Pass', desc: 'A trawler frozen into a mountain lake, a ski station and log cabins.',
+    A: { x: -50, z: -62 }, B: { x: 66, z: -28 },
     shape: (x, z, fbm) => {
-      const n = fbm(x * 0.014 + 3, z * 0.014 - 9);
-      const vx = Math.abs(x + 24 * Math.sin(z * 0.021)); // the pass snakes from base to base
+      const n = fbm(x * 0.014 + 3, z * 0.014 - 9), vx = Math.abs(x + 18 * Math.sin(z * 0.022)); // the pass snakes from base to base
       const peaks = 0.65 + 0.7 * fbm(x * 0.03 - 20, z * 0.03 + 5);
-      return 3 + n * 9 + ss(48, 118, vx) * 24 * peaks;
+      return mix(3.5 + n * 9 + ss(76, 122, vx) * 26 * peaks, 2, 1 - ss(33, 52, Math.hypot(x, z * 1.12)));
     },
-    ground: { base: ['snow', [1, 1, 1]], alt: ['snow', [0.9, 0.93, 0.98]], rock: ['rock', [0.8, 0.84, 0.92]], beach: ['snow', [0.86, 0.88, 0.92]], road: ['dirt', [0.8, 0.8, 0.86]], patch: 0.5, grass: 0, grassCol: ['#5c6b2c', '#a9a354'] },
-    layout: { half: [...HQ], one: [], pads: [{ x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null }], roads: [], cover: ['rock_a', 'snowbank'], trees: { fir: 1 }, treeCount: 300, bush: 0, palms: 0 },
+    ground: { base: ['snow', [0.97, 0.98, 1]], alt: ['snow', [0.84, 0.88, 0.94]], rock: ['rock', [0.74, 0.82, 0.96]], beach: ['snow', [0.8, 0.84, 0.9]], road: ['snow', [0.6, 0.62, 0.66]], patch: 0.5, grass: 0, grassCol: ['#5c6b2c', '#a9a354'] },
+    ice: 35, cap: [0.9, 0.94, 1], stone: '#b9c6da', waves: 0,
+    layout: {
+      cover: ['rock_a', 'snowbank', 'logs', 'wall_low', 'snowbank', 'crates'], trees: { fir: 1 }, treeCount: 420, bush: 0, palms: 0,
+      pads: [
+        { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null },
+        { x: -50, z: -62, hx: 19, hz: 17, h: 8.5, fall: 16, pave: null, one: true }, { x: 66, z: -28, hx: 17, hz: 17, h: 11, fall: 18, pave: 'concrete', one: true },
+        { x: -66, z: 28, hx: 17, hz: 17, h: 11, fall: 18, pave: 'dirt', one: true }, { x: 50, z: 62, hx: 18, hz: 17, h: 8.5, fall: 16, pave: null, one: true },
+      ],
+      roads: [
+        { pts: [[0, -112], [6, -92], [2, -70], [0, -44]], w: 5.5 }, { pts: [[-8, -112], [-28, -96], [-42, -80], [-50, -62]], w: 4.5 },
+        { pts: [[-50, -62], [-66, -44], [-76, -18], [-70, 10], [-66, 28]], w: 4.5 }, { pts: [[10, -112], [38, -100], [56, -76], [64, -48], [66, -28]], w: 4.5 },
+        { pts: [[-50, -62], [-34, -46], [-24, -34]], w: 4 }, { pts: [[66, -28], [48, -24], [36, -18]], w: 4 },
+      ],
+      half: [
+        ...HQ,
+        ['cabin', 16, -84, 90], ['logs', -5, -84, 20], ['snowbank', 9, -66, 0], ['truck', -9, -72, 15], ['wall_low', 3, -58, 0], ['sandbags', -6, -46, 0], ['crates', 14, -52, 0], ['hesco', 1, -96, 0], ['pole', 12, -100, 0], ['pole', 8, -76, 0], ['pole', 12, -56, 0],
+        ['car', -26, -104, 40, 0, '#8fa0a8'], ['logs', -36, -92, 60], ['cliff', -22, -78, 30], ['snowbank', -30, -66, 90],
+        ['cabin', 40, -86, 210], ['truck', 52, -96, 120], ['logs', 60, -64, 0], ['cliff', 40, -62, 0], ['rock_a', 48, -48, 0], ['snowbank', 52, -36, 90], ['wall_low', 44, -30, 90],
+        ['cabin', -90, -30, 90], ['logs', -72, -36, 100], ['snowbank', -82, -4, 0], ['rock_a', -62, -12, 30], ['wall_low', -72, 4, 90], ['cliff', -52, -12, 60],
+        // on the ice: fishing gear, drifts and stacked ice for cover
+        ['snowbank', -12, -20, 20], ['snowbank', 14, -24, 100], ['crates', -20, -8, 30], ['snowbank', -27, 6, 70], ['snowbank', 6, -31, 0], ['crate', -4, -13, 0], ['sandbags', 21, -12, 60], ['pallets', -14, 12, 0],
+      ],
+      one: [
+        ['hull', 3.5, 3.5, 35], // the frozen trawler: landmark of C
+        // A: the log-cabin village
+        ['cabin', -62, -72, 0], ['cabin', -38, -74, 180], ['cabin', -64, -50, 90], ['cabin', -37, -50, 300], ['logs', -50, -73, 0], ['logs', -55, -62, 80], ['wall_low', -44, -57, 20], ['crates', -46, -67, 0], ['snowbank', -58, -56, 40], ['lamp', -50, -53, 180], ['gen', -69, -61, 90], ['stall', -51, -46, 180],
+        // B: ski station
+        ['station', 77, -30, 90], ['pylon', 92, -30, 90], ['gondola', 66, -38, 20], ['gondola', 58, -20, 100], ['crates', 62, -30, 0], ['hesco', 58, -36, 60], ['cont', 70, -14, 90, 0, C1], ['snowbank', 60, -14, 0], ['lamp', 56, -42, 40], ['gen', 74, -44, 0], ['sandbags', 54, -28, 90],
+        // D: the sawmill
+        ['warehouse', -79, 32, 90], ['logs', -66, 18, 0], ['logs', -60, 24, 90], ['logs', -58, 38, 40], ['logs', -70, 42, 0], ['crane', -60, 47, 90], ['pallets', -64, 30, 20], ['truck', -56, 30, 100], ['crates', -68, 23, 0], ['lamp', -58, 14, 220], ['cont_open', -52, 20, 20, 0, C4],
+        // E: the weather station
+        ['dome', 60, 72, 0], ['houseflat', 40, 74, 180], ['mast', 66, 56, 0], ['tower', 36, 50, 90], ['tent', 50, 78, 90], ['hesco', 50, 52, 0], ['crates', 56, 60, 30], ['snowbank', 44, 62, 90], ['gen', 64, 48, 0], ['sandring', 38, 62, 90], ['tank', 70, 66, 90],
+      ],
+    },
     mini: [[232, 238, 248], [150, 156, 176]],
   },
   {
-    id: 'canyon', name: 'Canyon Run', desc: 'Red gorges, hanging bridges and an old mining town.',
-    A: { x: -86, z: -38 }, B: { x: 46, z: -78 },
+    id: 'canyon', name: 'Canyon Run', desc: 'A red gorge under swaying rope bridges and an old mining town.',
+    A: { x: -58, z: -50 }, B: { x: 62, z: -46 },
     shape: (x, z, fbm) => {
-      const n = fbm(x * 0.016 - 5, z * 0.016 + 21);
-      const plat = 13 + n * 5;
-      const d1 = Math.abs(x - 28 * Math.sin(z * 0.022)), d2 = Math.abs(z - 16 * Math.sin(x * 0.03));
-      const w1 = 6 + 20 * (0.5 + 0.5 * Math.sin(z * 0.06 + 1.0)), w2 = 6 + 20 * (0.5 + 0.5 * Math.sin(x * 0.055 + 2.0));
-      const m = Math.min(ss(12, 12 + w1, d1), ss(10, 10 + w2, d2));
-      return 3.2 + n * 1.5 + (plat - 3.2) * m;
+      const n = fbm(x * 0.016 - 5, z * 0.016 + 21), az = Math.abs(z), top = mix(17, 9.5, ss(84, 116, az)) + (n - 0.5) * 3;
+      const gx = 7 * Math.sin(z * 0.05), w = 12 + 5 * Math.sin(az * 0.09), rock = 2.4 * fbm(x * 0.11, z * 0.11);
+      const floor = mix(4 + n * 1.5, 7, ss(92, 112, az));
+      let h = mix(floor, top, ss(w - rock, w + 6 - rock * 0.5, Math.abs(x - gx)));
+      const s = x * z < 0 ? 1 : -1, X = Math.abs(x), Z = az; // ramps from the gorge up to the plateau, on both sides
+      for (const [x0, z0, x1, z1] of s > 0 ? [[10, 22, 40, 27]] : [[10, 64, 40, 70]]) {
+        const l2 = (x1 - x0) ** 2 + (z1 - z0) ** 2, t = Math.max(0, Math.min(1, ((X - x0) * (x1 - x0) + (Z - z0) * (z1 - z0)) / l2)), d = Math.hypot(X - x0 - (x1 - x0) * t, Z - z0 - (z1 - z0) * t);
+        h = mix(h, mix(floor, top, t), 1 - ss(4.5, 8, d));
+      }
+      return h;
     },
-    ground: { base: ['dirt', [1.25, 0.86, 0.66]], alt: ['sand', [1.02, 0.78, 0.6]], rock: ['rock', [1.45, 0.86, 0.62]], beach: ['sand', [1, 0.8, 0.62]], road: ['dirt', [1.4, 1.02, 0.8]], patch: 0.5, grass: 0.25, grassCol: ['#8a7a3a', '#cdb468'] },
-    layout: { half: [...HQ], one: [], pads: [{ x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null }], roads: [], cover: ['rock_a'], trees: { dead: 1 }, treeCount: 70, bush: 160, palms: 0 },
+    ground: { base: ['dirt', [1.42, 0.92, 0.68]], alt: ['sand', [1.0, 0.72, 0.52]], rock: ['rock', [1.75, 0.98, 0.68]], beach: ['sand', [1, 0.8, 0.62]], road: ['dirt', [1.55, 1.14, 0.9]], patch: 0.5, grass: 0.28, grassCol: ['#8a7a3a', '#cdb468'] },
+    cap: null, stone: '#d8ab8e', waves: 0,
+    layout: {
+      cover: ['rock_a', 'rock_a', 'wall_low', 'crates', 'wagon', 'rock_a', 'sandbags'], trees: { dead: 1, cypress: 0.2 }, treeCount: 70, bush: 260, palms: 0,
+      pads: [
+        { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: 'dirt' },
+        { x: -58, z: -50, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true }, { x: 62, z: -46, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true },
+        { x: -62, z: 46, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true }, { x: 58, z: 50, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true },
+        { x: -21.5, z: 0, hx: 4, hz: 5, h: 20, fall: 5, pave: null }, { x: -22, z: -44, hx: 3.6, hz: 5, h: 20, fall: 5, pave: null }, { x: 22, z: -44, hx: 3.6, hz: 5, h: 20, fall: 5, pave: null },
+      ],
+      roads: [
+        { pts: [[0, -112], [4, -84], [-6, -52], [4, -24], [0, 0]], w: 6 }, { pts: [[-10, -112], [-34, -96], [-50, -76], [-58, -50]], w: 4.5 }, { pts: [[10, -112], [36, -96], [54, -72], [62, -46]], w: 4.5 },
+        { pts: [[-58, -50], [-70, -22], [-70, 14], [-62, 46]], w: 4.5 }, { pts: [[-58, -50], [-38, -44], [-24, -44]], w: 4 }, { pts: [[62, -46], [40, -44], [24, -44]], w: 4 }, { pts: [[-66, 0], [-40, -2], [-23, 0]], w: 4 },
+        { pts: [[4, -24], [20, -23], [40, -28], [56, -38]], w: 4 },
+      ],
+      half: [
+        ...HQ,
+        ['ropebridge', 0, -44, 90, '=20.05'],
+        // gorge floor
+        ['wagon', -5, -92, 10], ['wagon', 6, -70, 80], ['rock_a', -6, -78, 0], ['cliff', 11, -58, 80], ['crates', -9, -62, 0], ['wagon', -4, -36, 20], ['rock_a', 9, -40, 0], ['sandbags', 0, -52, 0], ['rock_a', -9, -22, 40], ['wagon', 7, -14, 60], ['crates', -7, -10, 0], ['hesco', 1, -100, 0],
+        // plateau edge and the ways up
+        ['rock_a', -30, -92, 0], ['wall_low', -38, -84, 40], ['truck', -44, -92, 120], ['shack', -30, -70, 40], ['rock_a', -36, -60, 0], ['wagon', 30, -88, 30], ['shack', 44, -88, 150], ['wall_low', 46, -74, 40], ['rock_a', 34, -62, 0],
+        ['shack', -84, -18, 90], ['wall_low', -64, -16, 0], ['rock_a', -76, 0, 0], ['wagon', -60, 8, 0], ['crates', -46, -6, 0], ['wall_low', -34, 3, 90], ['rock_a', -30, -8, 0], ['cliff', -50, 18, 60], ['pole', -64, -28, 0], ['pole', -66, 2, 0], ['wall_low', -28, -38, 90], ['crates', 30, -50, 0], ['rock_a', 34, -36, 20],
+      ],
+      one: [
+        ['ropebridge', 0, 0, 90, '=20.05'],
+        // A: the mining town, one street
+        ['saloon', -52, -64, 0], ['shack', -66, -64, 0], ['saloon', -70, -46, 90], ['shack', -44, -36, 180], ['watertower', -58, -36, 0], ['shack', -42, -60, 270], ['stall', -60, -57, 0], ['crates', -53, -46, 0], ['wall_low', -64, -51, 90], ['wagon', -50, -53, 60], ['pallets', -62, -42, 0], ['lamp', -48, -44, 200],
+        // B: the pit head
+        ['headframe', 66, -56, 0], ['warehouse', 75, -40, 90], ['wagon', 58, -52, 0], ['wagon', 60, -40, 90], ['shack', 50, -56, 90], ['crates', 66, -36, 0], ['gen', 54, -36, 0], ['logs', 60, -30, 0], ['rock_a', 52, -46, 0], ['pallets', 67, -46, 20], ['cont', 48, -34, 60, 0, C1],
+        // D: the ore station
+        ['shipshed', -72, 38, 0], ['wagon', -72, 34, 0], ['wagon', -72, 42, 0], ['watertower', -50, 58, 0], ['shack', -62, 62, 180], ['logs', -56, 40, 90], ['crates', -58, 50, 0], ['wagon', -52, 34, 30], ['truck', -48, 46, 0], ['wall_low', -64, 54, 0], ['tank', -76, 56, 90], ['pallets', -60, 34, 0],
+        // E: the powder camp
+        ['bunker', 60, 63, 180], ['tent', 70, 46, 90], ['tent', 70, 38, 90], ['tower', 45, 60, 0], ['hesco', 52, 42, 0], ['crates', 56, 48, 20], ['sandring', 48, 48, 90], ['sandbags', 62, 40, 0], ['cont_open', 56, 34, 90, 0, C5], ['gen', 68, 54, 0], ['truck', 76, 58, 0], ['crate', 62, 48, 0],
+      ],
+    },
     mini: [[214, 140, 90], [168, 86, 60]],
   },
   {
-    id: 'volcano', name: 'Volcano Isle', desc: 'A geothermal plant on a black crater where the lava rises and falls.',
-    A: { x: -84, z: -30 }, B: { x: 64, z: -70 },
+    id: 'volcano', name: 'Volcano Isle', desc: 'A power plant around a crater where the lava rises and falls.',
+    A: { x: -78, z: -40 }, B: { x: 74, z: -46 },
     shape: (x, z, fbm) => {
-      const n = fbm(x * 0.013 + 17, z * 0.013 + 2);
-      const r = Math.hypot(x, z);
-      const cone = 24 * Math.pow(Math.max(0, 1 - r / 105), 1.3);
-      return 1 + n * 10 + cone;
+      const n = fbm(x * 0.02 + 17, z * 0.02 + 2), r = Math.hypot(x, z), rough = (fbm(x * 0.09, z * 0.09) - 0.5) * 3;
+      let h = 3 + n * 6 + 15 * (1 - ss(38, 84, r)); // the cone
+      h = mix(12.6 + (fbm(x * 0.12 + 5, z * 0.12) - 0.5) * 8, mix(h, 18, 1 - ss(37, 46, r)), ss(24, 29, r + rough * 0.6)); // crater inside a level rim
+      return h;
     },
-    ground: { base: ['ash', [1, 0.98, 0.98]], alt: ['ash', [0.72, 0.7, 0.72]], rock: ['rock', [0.55, 0.52, 0.52]], beach: ['ash', [0.8, 0.78, 0.78]], road: ['dirt', [0.62, 0.56, 0.52]], patch: 0.5, grass: 0.12, grassCol: ['#4c4f2e', '#8a8148'] },
-    lava: 1,
-    layout: { half: [...HQ], one: [], pads: [{ x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null }], roads: [], cover: ['rock_a'], trees: { dead: 1 }, treeCount: 80, bush: 60, palms: 0 },
+    ground: { base: ['ash', [1.0, 0.97, 0.98]], alt: ['ash', [0.72, 0.69, 0.7]], rock: ['rock', [0.6, 0.56, 0.56]], beach: ['ash', [0.75, 0.72, 0.72]], road: ['ash', [1.75, 1.6, 1.48]], patch: 0.5, grass: 0.14, grassCol: ['#5c5f36', '#9a9150'] },
+    lava: 27, cap: null, stone: '#8a7f7c', waves: 0,
+    layout: {
+      flagC: 21.2, cover: ['rock_a', 'pipes', 'rock_a', 'crates', 'wall_low', 'sandbags'], trees: { dead: 1 }, treeCount: 110, bush: 120, palms: 0,
+      pads: [
+        { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null },
+        { x: 0, z: -32, hx: 5, hz: 3, h: 21, fall: 5, pave: null }, { x: -32, z: 0, hx: 3, hz: 5, h: 21, fall: 5, pave: null },
+        { x: -78, z: -40, hx: 21, hz: 19, h: 9, fall: 14, pave: 'concrete', one: true }, { x: 74, z: -46, hx: 18, hz: 18, h: 8, fall: 14, pave: 'concrete', one: true },
+        { x: -74, z: 46, hx: 18, hz: 18, h: 8, fall: 14, pave: null, one: true }, { x: 78, z: 40, hx: 19, hz: 18, h: 9, fall: 14, pave: 'dirt', one: true },
+      ],
+      roads: [
+        { pts: [[0, -112], [8, -88], [4, -62], [0, -36]], w: 5.5 }, { pts: [[-8, -112], [-36, -96], [-62, -72], [-78, -40]], w: 4.5 }, { pts: [[10, -112], [40, -98], [62, -74], [74, -46]], w: 4.5 },
+        { pts: [[-78, -40], [-88, -12], [-84, 20], [-74, 46]], w: 4.5 }, { pts: [[-78, -40], [-56, -26], [-36, -6]], w: 4 }, { pts: [[74, -46], [54, -32], [36, -8]], w: 4 }, { pts: [[0, -36], [22, -30], [36, -8]], w: 4 }, { pts: [[0, -36], [-22, -30], [-36, -6]], w: 4 },
+      ],
+      half: [
+        ...HQ,
+        ['catwalk', 0, -12.4, 0, '=21.05'], ['catwalk', 0, -24.3, 0, '=21.05'], ['catwalk', -12.4, 0, 90, '=21.05'], ['catwalk', -24.3, 0, 90, '=21.05'],
+        ['pipes', 6, -37, 0], ['crates', -7, -36, 0], ['pipes', -30, -20, 60], ['sandbags', 22, -34, 40], ['rock_a', 33, -20, 0], ['wall_low', -37, 7, 90], ['crates', -36, -13, 0],
+        ['house1', 18, -76, 90], ['pipes', 0, -78, 90], ['pipes', 13, -62, 0], ['truck', -6, -66, 20], ['rock_a', -4, -90, 0], ['cliff', -18, -78, 40], ['hesco', 1, -99, 0], ['sandbags', -5, -52, 0], ['crates', 10, -50, 0], ['rock_a', 16, -56, 0],
+        ['tank', -36, -86, 60], ['pipes', -48, -90, 30], ['rock_a', -46, -72, 0], ['pipes', -56, -58, 100], ['cliff', -34, -54, 0], ['rock_a', -52, -36, 0], ['pipes', -58, -20, 30],
+        ['house1', 38, -84, 210], ['rock_a', 52, -90, 0], ['pipes', 52, -68, 60], ['wall_low', 44, -56, 40], ['cliff', 40, -44, 60], ['pipes', 58, -42, 90],
+        ['ruin', -100, -14, 90], ['pipes', -84, -4, 90], ['rock_a', -76, 8, 0], ['wall_low', -92, 10, 90], ['pipes', -80, 24, 0], ['rock_a', -66, 20, 0],
+      ],
+      one: [
+        ['deck', 0, 0, 0, '=21.05'],
+        // A: the geothermal plant
+        ['plant', -88, -50, 90], ['dome', -66, -52, 0], ['tank', -72, -26, 0], ['tank', -80, -24, 0], ['pipes', -76, -47, 0], ['pipes', -70, -40, 90], ['pipes', -84, -32, 90], ['gen', -72, -32, 0], ['crates', -80, -38, 0], ['cont', -62, -38, 90, 0, C5], ['lamp', -88, -26, 120], ['scaffold', -94, -34, 90],
+        // B: the pump house
+        ['warehouse', 86, -50, 90], ['tank', 72, -60, 90], ['tank', 72, -65, 90], ['crane', 66, -38, 0], ['pipes', 74, -52, 0], ['pipes', 78, -40, 90], ['cont2', 60, -50, 0, 0, C2], ['crates', 70, -48, 0], ['cont', 76, -32, 90, 0, C3], ['pallets', 68, -56, 0], ['gen', 62, -62, 90],
+        // D: the research camp
+        ['dome', -84, 54, 0], ['dome', -84, 42, 0], ['houseflat', -66, 58, 180], ['tent', -64, 36, 90], ['mast', -74, 62, 0], ['crates', -74, 40, 0], ['pipes', -72, 52, 0], ['hesco', -66, 46, 90], ['gen', -76, 34, 0], ['truck', -60, 50, 0], ['sandbags', -80, 48, 90],
+        // E: the old fortress
+        ['bunker', 78, 28, 0], ['bunker', 88, 48, 270], ['tower', 66, 50, 90], ['sandring', 68, 36, 90], ['hesco', 78, 50, 0], ['crates', 74, 42, 0], ['tent', 76, 57, 0], ['wall_high', 64, 28, 90], ['sandbags', 82, 38, 60], ['cont_open', 92, 34, 0, 0, C1], ['pallets', 70, 46, 0],
+      ],
+    },
     mini: [[90, 84, 84], [60, 54, 56]],
   },
 ];

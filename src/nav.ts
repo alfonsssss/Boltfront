@@ -1,7 +1,7 @@
 // Navigation for the bots: a 1 m walk graph with several floors per cell (ground, bridge decks, stairs, upper floors, roofs)
 // and a coarser one for vehicles. One flow field per capture point (and per route, so a team spreads over several streets),
 // plus a short local path search for cover spots, way points and squad positions.
-import { height, MAP, WATER, obstacles, POINTS, BASES } from './terrain';
+import { height, inLava, MAP, WATER, obstacles, POINTS, BASES } from './terrain';
 import { near, solids, topAt, fits, STEP_UP } from './solids';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -25,7 +25,7 @@ class Graph {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const c = j * N + i; this.first[c] = X.length; const x = this.cx(i), z = this.cx(j); if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
       const g = G[c], add = (y: number) => { X.push(i); Z.push(j); Y.push(y); T.push(flag[c]); };
-      if (g > WATER + 0.8) {
+      if (g > WATER + 0.8 && !inLava(x, z, g)) {
         const gx = i > 0 && i < N - 1 ? Math.abs(G[c + 1] - G[c - 1]) / (2 * cell) : 0, gz = j > 0 && j < N - 1 ? Math.abs(G[c + N] - G[c - N]) / (2 * cell) : 0;
         if (Math.hypot(gx, gz) < maxT && !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + (veh ? 2.6 : 0.9)) && (!flag[c] || okH(g, x, z))) add(g);
       }
@@ -108,7 +108,8 @@ export function buildNav() {
   };
   for (const p of POINTS) {
     const s = [foot.node(p.x, p.z, flagY(p))].filter((k) => k >= 0); fields.push(Array.from({ length: LANES }, (_, l) => foot.field(s.length ? s : seeds(foot, p, 3), l)));
-    let v = seeds(veh, p, 3); for (let r = 6; !v.length && r < 24; r += 4) v = seeds(veh, p, r); vfields.push(veh.field(v, 0));
+    // vehicles stop at the nearest place they can reach when the flag itself stands on a bridge, a deck or among wrecks
+    let vf = veh.field(seeds(veh, p, 3), 0); const b0 = BASES.map((b) => veh.node(b.x, b.z + Math.sign(-b.z) * 8)); for (let r = 7; r < 60 && b0.some((k) => k < 0 || vf[k] >= 1e9); r += 5) vf = veh.field(seeds(veh, p, r), 0); vfields.push(vf);
   }
 }
 /** height of the flag's own floor (set by the map for flags on a bridge) */

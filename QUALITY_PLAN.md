@@ -59,3 +59,15 @@ A completely mirrored test map still gave Ember 21 of 21 before the fix. Afterwa
 - `node tools/shoot.cjs <dir> <map>`: the same pictures from the same places, with draw calls and triangles.
 - `node tools/match.cjs <map> <n>`: whole matches without drawing: winner, kills, time per flag, places where bots get stuck.
 - `node tools/modes.cjs <map>`: every game mode for two minutes, page errors.
+
+## Phase 2: the other three maps
+Each has its own buildings, floor plan, light and one thing no other map has.
+- **Snow Pass**: a frozen lake in the middle with a trawler stuck in the ice. Little grip on the ice (`ice` in the map).
+  Log-cabin village, ski station, sawmill, weather station. Snow lies on every roof and upward face (`cap`). Low cold morning light.
+- **Canyon Run**: a deep gorge with three rope bridges. Fast but open along the bottom, or up on the edge and across the bridges.
+  Mining town, pit head, ore station, powder camp. High hot sun.
+- **Volcano Isle**: C stands on a steel deck over a lava lake, reached by four walkways. The lava rises for 16 s of every 66 s
+  (`lavaTide`) and burns whoever is down there; a radio message warns. Bots never walk down. Smoky dusk.
+- New modules: rope bridge, pit head, saloon, shack, water tower, ore wagon, log pile, steel deck.
+- 21 matches per map: Snow 14-7, Canyon 13-8, Volcano 8-13, with even kill counts on all three (within 5 %).
+- All four maps stay in the game.

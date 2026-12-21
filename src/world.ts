@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { groundShade, height, normalAt, POINTS, MAP, roadAt } from './terrain';
+import { inLava, groundShade, height, normalAt, POINTS, MAP, roadAt } from './terrain';
 import { modules, surfaceMaterial } from './kit';
 import { addSolid, fits, Solid, toggleSolid } from './solids';
 import { shared } from './gfx';
@@ -33,7 +33,7 @@ export class World {
     const ims: Record<string, THREE.InstancedMesh> = {};
     for (const d of defs) { const im = new THREE.InstancedMesh(modules['d_' + d.t].hi, mat, 64); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); ims[d.t] = im; }
     let seed = 99; const rr = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    const free = (x: number, z: number) => height(x, z) > 1.5 && fits(x, z, height(x, z) - 0.4, 0.9);
+    const free = (x: number, z: number) => height(x, z) > 1.5 && !inLava(x, z, height(x, z)) && fits(x, z, height(x, z) - 0.4, 0.9);
     const add = (t: DType, x: number, z: number, ry: number) => {
       const im = ims[t], i = im.count; if (i >= 64 || !free(x, z)) return; im.count++; const d = defs.find((q) => q.t === t)!, y = height(x, z);
       const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry) };

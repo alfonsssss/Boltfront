@@ -91,18 +91,19 @@ export function buildDecor(root: THREE.Object3D) {
   const put = (id: string, x: number, z: number, s: number, tint?: string) => { e.set((r() - 0.5) * 0.08, r() * 6.283, (r() - 0.5) * 0.08); q.setFromEuler(e); list.push({ id, m: new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.05, z), q, new THREE.Vector3(s, s * (0.92 + r() * 0.16), s)), tint }); };
   const block = (id: string, x: number, z: number, s: number) => { const [tr, tt, cr, cb, ct] = VOL[id], h = height(x, z) - 0.05; addSolid(x, h + tt * s / 2 - 0.2, z, tr * s * 0.85, tt * s / 2 + 0.2, tr * s * 0.85, 0); if (cr) addFoliage({ x, z, r: cr * s * 0.85, bot: h + cb * s, top: h + ct * s }); };
   const TINT = ['#ffffff', '#f2e8c8', '#e2ecd0', '#fff2d8', '#dfe4c0'];
+  const wet = (x: number, z: number) => Math.hypot(x, z) < Math.max(CUR.lava ? CUR.lava + 7 : 0, CUR.ice ? CUR.ice + 3 : 0);
   // trees in small groves, the same on both sides so cover and sight lines stay fair
   const kinds = Object.entries(L.trees) as [Tree, number][], sum = kinds.reduce((a, b) => a + b[1], 0); let n = 0;
   for (let i = 0; i < 900 && n < L.treeCount; i++) {
     const gx = (r() * 2 - 1) * MAP * 0.92, gz = (r() * 2 - 1) * MAP * 0.92; let k = r() * sum, id: Tree = kinds[0]?.[0]; for (const [t, w] of kinds) { if ((k -= w) <= 0) { id = t; break; } } if (!id) break;
     for (let j = 0, m = id === 'dead' ? 1 : 2 + Math.floor(r() * 4); j < m; j++) {
       const x = gx + (r() - 0.5) * 11, z = gz + (r() - 0.5) * 11, s = 0.8 + r() * 0.45, h = height(x, z), h2 = height(-x, -z);
-      if (h < 3.4 || h2 < 3.4 || normalAt(x, z).y < 0.84 || normalAt(-x, -z).y < 0.84 || roadAt(x, z) > 0.08 || roadAt(-x, -z) > 0.08 || !fits(x, z, h - 0.6, 1.7, 5) || !fits(-x, -z, h2 - 0.6, 1.7, 5)) continue;
+      if (h < 3.4 || h2 < 3.4 || wet(x, z) || normalAt(x, z).y < 0.84 || normalAt(-x, -z).y < 0.84 || roadAt(x, z) > 0.08 || roadAt(-x, -z) > 0.08 || !fits(x, z, h - 0.6, 1.7, 5) || !fits(-x, -z, h2 - 0.6, 1.7, 5)) continue;
       for (const sg of [1, -1]) { put(id, x * sg, z * sg, s, TINT[Math.floor(r() * 5)]); block(id, x * sg, z * sg, s); n++; }
     }
   }
   for (let i = 0, k = 0; i < 4000 && k < L.palms; i++) { const x = (r() * 2 - 1) * MAP * 0.96, z = (r() * 2 - 1) * MAP * 0.96, h = height(x, z); if (h < 1.6 || h > 4.2 || normalAt(x, z).y < 0.9 || roadAt(x, z) > 0.05 || !fits(x, z, h - 0.6, 1, 5)) continue; const s = 0.85 + r() * 0.4; put('palm', x, z, s); block('palm', x, z, s); k++; }
-  for (let i = 0, k = 0; i < 5000 && k < L.bush; i++) { const x = (r() * 2 - 1) * MAP * 0.92, z = (r() * 2 - 1) * MAP * 0.92, h = height(x, z); if (h < 2.8 || normalAt(x, z).y < 0.8 || roadAt(x, z) > 0.1 || !fits(x, z, h - 0.5, 0.5, 1)) continue; put(CUR.ground.grass < 0.5 || r() < 0.3 ? 'shrub' : 'bush', x, z, 0.7 + r() * 0.7, TINT[Math.floor(r() * 5)]); k++; }
+  for (let i = 0, k = 0; i < 5000 && k < L.bush; i++) { const x = (r() * 2 - 1) * MAP * 0.92, z = (r() * 2 - 1) * MAP * 0.92, h = height(x, z); if (h < 2.8 || wet(x, z) || normalAt(x, z).y < 0.8 || roadAt(x, z) > 0.1 || !fits(x, z, h - 0.5, 0.5, 1)) continue; put(CUR.ground.grass < 0.5 || r() < 0.3 ? 'shrub' : 'bush', x, z, 0.7 + r() * 0.7, TINT[Math.floor(r() * 5)]); k++; }
   if (list.length) {
     const mat = surfaceMaterial({ side: THREE.DoubleSide }, (s) => {
       s.uniforms.uTime = shared.uTime;
