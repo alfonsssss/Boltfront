@@ -27,8 +27,8 @@ const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25, BEAC
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
 
 // materials for the kit gadgets in the world (drones, mines, beacons): same soft rim-lit look as the soldiers
-const bodyMat = rimMaterial(0.42, { vertexColors: false, color: '#e8dcc4', key: 'kitb' });
-const darkMat = rimMaterial(0.3, { vertexColors: false, color: '#3a3f4a', key: 'kitd' });
+const bodyMat = rimMaterial(0.42, { vertexColors: false, color: '#7b7d66', key: 'kitb' });
+const darkMat = rimMaterial(0.3, { vertexColors: false, color: '#33373a', key: 'kitd' });
 const glowMats = TEAM_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }));
 
 export function attachKit(u: Unit) {

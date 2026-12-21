@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { shared } from './gfx';
@@ -15,10 +15,10 @@ export type SightType = 'dot' | 'holo' | 'iron' | 'scope' | 'scope2' | 'none' | 
 type Mat = 'gm' | 'st' | 'dk' | 'rb' | 'pt' | 'br' | 'ln' | 'wh' | 'wd' | 'pl' | 'bk';
 // Toy-like palette (Avalanche style): navy-slate bodies, warm cream "steel", gold details, team-coloured panels.
 // The second value marks shiny parts (soft highlight in the rim shader), the third is unused (kept for the old layout).
-const MAT: Record<Mat, [string, number, number]> = {
-  gm: ['#4f5e82', 0.3, 0], st: ['#efe6d2', 0.8, 0], dk: ['#30384f', 0.2, 0], rb: ['#33303a', 0.0, 0],
-  pt: ['#ffffff', 0.2, 0], br: ['#f2b632', 1.0, 0], ln: ['#123048', 1.0, 0], wh: ['#f4e6c8', 0.2, 0],
-  wd: ['#c27a3c', 0.1, 0], pl: ['#383d4c', 0.1, 0], bk: ['#6a7898', 0.6, 0],
+const MAT: Record<Mat, [string, number, number]> = { // colour, sheen, -
+  gm: ['#3d444e', 0.45, 0], st: ['#878d94', 0.9, 0], dk: ['#262a30', 0.3, 0], rb: ['#22252a', 0.0, 0],
+  pt: ['#ffffff', 0.2, 0], br: ['#c79a45', 1.0, 0], ln: ['#123048', 1.0, 0], wh: ['#d8d2c4', 0.2, 0],
+  wd: ['#7d5234', 0.15, 0], pl: ['#30343b', 0.1, 0], bk: ['#454b54', 0.7, 0],
 };
 /** chunkier toy proportions: every part is a bit wider (x) and boxes get big soft corners */
 const WIDEN = 1.4, FAT = 1.45; // FAT: barrels, tubes and knobs are thicker
@@ -426,10 +426,10 @@ function bake(parts: Part[], accent: THREE.Color): THREE.BufferGeometry {
     const n = p.attributes.position.count, col = new Float32Array(n * 3), mr = new Float32Array(n * 2);
     const [hex, me, ro] = MAT[p.mat ?? 'gm']; if (p.mat === 'pt') c.copy(accent); else c.set(hex);
     const ao = p.getAttribute('ao'); // Blender models: soft contact shadows in crevices (kept light: the toon ramp does the rest)
-    for (let i = 0; i < n; i++) { const k = ao ? 0.74 + 0.26 * Math.min(1, ao.getX(i) * 1.2) : 1; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; mr[i * 2] = me; mr[i * 2 + 1] = ro; }
+    for (let i = 0; i < n; i++) { const k = ao ? 0.45 + 0.55 * Math.min(1, ao.getX(i) * 1.15) : 1; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; mr[i * 2] = me; mr[i * 2 + 1] = ro; }
     const q = p.clone(); q.deleteAttribute('ao'); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); q.setAttribute('mr', new THREE.BufferAttribute(mr, 2)); out.push(q);
   }
-  const m = mergeGeometries(out)!; m.computeBoundingSphere(); return m;
+  const m = mergeGeometries(out)!; m.scale(0.74, 1, 1); m.computeBoundingSphere(); return m; // the models are drawn wide, real guns are slim
 }
 /** Soft rim-lit toy material (same family as the soldiers); shiny parts (mr.x) get a broad soft highlight */
 export const gunMat = rimMaterial(0.4, { key: 'gun', extra: (sh) => {
@@ -495,6 +495,21 @@ export function buildGun(id: string, glowColor: string, shadow = true, accent = 
   grp.userData.parts = parts; grp.userData.id = parseKey(id)[0]; grp.userData.key = id; grp.userData.glowColor = new THREE.Color(glowColor); grp.userData.spinA = 0;
   return grp;
 }
+
+/** the weapon in a soldier's hands as ONE geometry (magazine, pump and lights included), for the soldiers' weapon batch */
+const worldCache = new Map<string, THREE.BufferGeometry>();
+export function worldGun(id: string, team: number): THREE.BufferGeometry {
+  const k = id + team; let g = worldCache.get(k); if (g) return g;
+  const b = built(id, team ? '#a8552f' : '#3f7f9c', true), list: THREE.BufferGeometry[] = [b.body];
+  if (b.glow) list.push(lit(b.glow, team));
+  for (const a of b.anim) { let q = a.geo.clone(); if (a.pivot) q.translate(...a.pivot); if (a.glow) q = lit(q, team); list.push(q); }
+  const m = mergeVertices(mergeGeometries(list.map((q) => { const c = q.clone(); for (const n of Object.keys(c.attributes)) if (!['position', 'normal', 'color', 'mr'].includes(n)) c.deleteAttribute(n); return c; }))!, 1e-3);
+  m.computeBoundingSphere(); worldCache.set(k, m); return m;
+}
+function lit(q: THREE.BufferGeometry, team: number) {
+  const g = q.clone(), c = new THREE.Color(team ? '#ffb060' : '#8fe8f5'), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+export const worldGunMat = gunMat;
 
 const _c = new THREE.Color();
 /** Drive the moving parts: coil charge, burst LEDs, barrel spin, pump, magazine swap, lens glint, rail arc. */

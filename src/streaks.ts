@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { rimMaterial } from './style3d';
 import type { Game, Unit, Gadget } from './game';
-import type { Vehicle } from './vehicles';
+import { buildVehicle, type Vehicle } from './vehicles';
 import { height, rayHitWorld, lineOfSight, BASES, MAP, WATER, world } from './terrain';
 import { TEAM_COLORS } from './robot';
 import { sfx } from './audio';
@@ -37,7 +37,7 @@ interface MechS { v: Vehicle; owner: Unit; t: number; land: number; salvoCd: num
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tv3 = new THREE.Vector3();
 const droneBody = new THREE.BoxGeometry(1.1, 0.35, 1.4), droneWing = new THREE.BoxGeometry(2.6, 0.08, 0.5), droneGun = new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6).rotateX(Math.PI / 2);
 const rotorGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.03, 10);
-const dMat = rimMaterial(0.4, { vertexColors: false, color: '#3a4258', key: 'drone' });
+const dMat = rimMaterial(0.4, { vertexColors: false, color: '#4a5046', key: 'drone' });
 const rMat = new THREE.MeshBasicMaterial({ color: '#cfd6da', transparent: true, opacity: 0.35 });
 const glow = [0, 1].map((t) => new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[t]).multiplyScalar(3) }));
 const markGeo = new THREE.RingGeometry(2.4, 3.6, 24).rotateX(-Math.PI / 2);
@@ -53,18 +53,8 @@ interface Arty { team: number; owner: Unit; t: number; x: number; z: number; fir
 interface Laser { team: number; owner: Unit; t: number; x: number; z: number; dx: number; dz: number; beam: THREE.Mesh; core: THREE.Mesh; mark: THREE.Mesh; fxT: number }
 interface Emp { ring: THREE.Mesh; t: number }
 
-export function buildJet() {
-  const g = new THREE.Group(); const m = rimMaterial(0.4, { vertexColors: false, color: '#6a7898', key: 'jet' });
-  const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, mm: THREE.Material = m) => { const me = new THREE.Mesh(geo, mm); me.position.set(x, y, z); me.castShadow = true; g.add(me); return me; };
-  add(new THREE.BoxGeometry(1.4, 1.1, 9), 0, 0, 0);
-  add(new THREE.ConeGeometry(0.7, 2.2, 6).rotateX(Math.PI / 2), 0, 0, 5.6);
-  add(new THREE.BoxGeometry(11, 0.18, 2.6), 0, -0.1, -0.4);
-  add(new THREE.BoxGeometry(4.2, 0.14, 1.3), 0, 0.1, -4);
-  add(new THREE.BoxGeometry(0.14, 1.9, 1.6), 0, 1.1, -3.9);
-  const fl = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb060').multiplyScalar(3) });
-  add(new THREE.ConeGeometry(0.45, 1.6, 8).rotateX(-Math.PI / 2), 0, 0, -5.2, fl);
-  return g;
-}
+/** strike aircraft of the airstrike: the same attack jet that the pilots fly */
+export function buildJet() { const g = buildVehicle('jet', 0).root; g.scale.setScalar(1.15); return g; }
 
 export class Streaks {
   g: Game;

@@ -166,7 +166,7 @@ export class Fpv {
 }
 
 function buildFpv() {
-  const g = new THREE.Group(); const m = rimMaterial(0.4, { vertexColors: false, color: '#3a4258', key: 'fpvd' }); const r: THREE.Object3D[] = [];
+  const g = new THREE.Group(); const m = rimMaterial(0.4, { vertexColors: false, color: '#33373a', key: 'fpvd' }); const r: THREE.Object3D[] = [];
   g.add(new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.5), m));
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.04), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a3a').multiplyScalar(2) })); lamp.position.set(0, 0, 0.26); g.add(lamp);
   for (const [x, z] of [[0.32, 0.32], [-0.32, 0.32], [0.32, -0.32], [-0.32, -0.32]]) {

@@ -1,5 +1,6 @@
 # Soldier: adult proportions (1.84 m, ~7.5 heads), one rig for every class. Parts are bound to bones by name; joints are blended by overlapping sleeves.
 from lib import *
+import lib
 # joint positions (game space, T-less rest pose: arms hang down). src/soldier.ts reads the same numbers from soldier.json
 J = {'hips': (0, .98, 0), 'spine': (0, 1.16, -.01), 'chest': (0, 1.34, -.01), 'neck': (0, 1.58, -.02), 'head': (0, 1.65, 0),
      'armL': (-.205, 1.475, -.02), 'foreL': (-.225, 1.19, -.02), 'handL': (-.235, .93, .0), 'armR': (.205, 1.475, -.02), 'foreR': (.225, 1.19, -.02), 'handR': (.235, .93, .0),
@@ -89,3 +90,63 @@ def pose(ob, rot):
     inv = G2B.inverted(); names = {g.index: g.name for g in ob.vertex_groups}
     for v in ob.data.vertices: v.co = G2B @ (w(names[v.groups[0].group]) @ (inv @ v.co))
     ob.data.update(); return w
+
+# ---------- export for the game: roles instead of colours (the game paints every soldier itself), rigid bone per vertex ----------
+ROLES = ['cloth', 'cloth2', 'vest', 'pouch', 'helmet', 'boots', 'glove', 'skin', 'band', 'dark', 'lens', 'black', 'grey', 'white', 'green', 'wood']
+BONES = ['hips', 'spine', 'chest', 'neck', 'head'] + [a + S for S in 'LR' for a in ('arm', 'fore', 'hand', 'leg', 'shin', 'foot')]
+role = lambda n: (ROLES.index(n) / 15, 1.0, 0.0)
+def viewhand(m, left):
+    """first-person glove and forearm. Right hand: wraps a pistol grip standing along y. Left hand: carries a handguard lying along z. Forearm runs back along -z"""
+    G, C, B, D = role('glove'), role('cloth'), role('band'), role('dark')
+    if left:
+        m.box('canvas', G, (.085, .03, .10), (0, -.045, 0), (0, 0, 0), .013, seg=2)
+        for i in range(4):
+            z = .036 - i * .024; m.box('canvas', G, (.024, .05, .022), (.05, -.022, z), (0, 0, -14), .009, seg=2); m.box('canvas', G, (.02, .032, .02), (.047, .012, z), (0, 0, 24), .008, seg=2); m.box('canvas', D, (.012, .02, .017), (.062, -.03, z), (0, 0, -14), .004)
+        m.box('canvas', G, (.024, .06, .026), (-.048, -.014, .018), (18, 0, 10), .01, seg=2); m.box('canvas', G, (.02, .034, .022), (-.044, .02, .03), (30, 0, -16), .008, seg=2)
+        P, R = (0, -.055, -.04), (-24, 0, 0)
+    else:
+        m.box('canvas', G, (.05, .095, .075), (.004, 0, -.032), (0, 0, 0), .018, seg=2)
+        for i in range(4):
+            y = .034 - i * .023; ex = i == 0
+            m.box('canvas', G, (.022, .021, .062), (.03, y, .012), (0, -8, 0), .009, seg=2)
+            if ex: m.box('canvas', G, (.02, .019, .04), (.03, y + .004, .056), (-6, 6, 0), .008, seg=2)
+            else: m.box('canvas', G, (.046, .02, .02), (.006, y, .043), (0, 16, 0), .008, seg=2)
+            m.box('canvas', D, (.012, .016, .022), (.043, y, .004), (0, -8, 0), .004)
+        m.box('canvas', G, (.022, .024, .06), (-.03, .034, -.004), (-8, 8, 0), .009, seg=2)
+        P, R = (.004, -.012, -.05), (0, 0, 0)
+    k = dict(p=P, r=(R[0] - 90, 0, 0))
+    m.loft('canvas', G, [(0, -.03, 0, .03, .028), (0, .035, 0, .034, .033), (0, .06, 0, .042, .041)], 12, **k)
+    m.loft('canvas', D, [(0, .03, 0, .0365, .0355), (0, .05, 0, .0405, .0395)], 12, **k)
+    m.loft('canvas', C, [(0, .05, 0, .04, .038), (0, .062, 0, .05, .048), (0, .09, 0, .048, .046), (0, .14, 0, .053, .051), (0, .17, .004, .051, .049), (0, .26, 0, .06, .058), (0, .55, 0, .072, .07)], 14, **k)
+    m.loft('canvas', B, [(0, .185, 0, .0575, .0555), (0, .215, 0, .0605, .0585)], 14, cap=False, **k)
+def export(out):
+    import json, struct
+    P = {k: role(k) for k in ROLES}; blob = b''; head = {'joints': J, 'roles': ROLES, 'bones': BONES, 'parts': {}}
+    fix = {'#5a5f66': 'grey', '#9aa0a6': 'grey', '#dfe3df': 'white', '#2f9e5b': 'green', '#c9a06a': 'wood'}; keep = lib.srgb
+    lib.srgb = lambda h: list(h) if not isinstance(h, str) else list(role(fix.get(h, 'black')))
+    global viewhand
+    jobs = [(k + ('_lo' if lo else ''), k, lo) for k in ('rifleman', 'assault', 'heavy', 'medic', 'pilot', 'engineer', 'recon') for lo in (False, True)] + [('viewR', 0, False), ('viewL', 1, False)]
+    for name, k, lo in jobs:
+        if isinstance(k, str): m = soldier(P, k, name, lo)
+        else: m = Model(name); viewhand(m, k); [q.__setitem__('bone', 'hips') for q in m.parts]
+        if lo: # far model: no bevels, small parts dropped
+            for q in m.parts[:]:
+                q.modifiers.clear()
+                if sorted(q.dimensions)[1] < .055: bpy.data.objects.remove(q, do_unlink=True); m.parts.remove(q)
+        o = m.join(ao=not lo, floor=False, keep_bones=True, subdiv=0, aod=.5); me = o.data; names = {g.index: g.name for g in o.vertex_groups}; me.calc_loop_triangles()
+        inv = G2B.inverted(); I3 = inv.to_3x3(); uv = me.uv_layers['UVMap'].data; ca = me.color_attributes['Color'].data; cn = me.corner_normals; V = {}; idx = []; rows = []
+        for t in me.loop_triangles:
+            layer = 0 if me.materials[t.material_index].name.startswith('canvas') else 1
+            for li in t.loops:
+                vi = me.loops[li].vertex_index; p = inv @ me.vertices[vi].co; n = I3 @ cn[li].vector; c = ca[li].color; g = max(c[1], 1e-4)
+                key = (*(round(x * 13000) for x in p), *(round(x * 126) for x in n), round(c[0] / g * 15), BONES.index(names[me.vertices[vi].groups[0].group]), max(0, min(255, round(g * 255 / 4) * 4)), layer, *(round(x * 2048) for x in uv[li].uv))
+                if key not in V: V[key] = len(rows); rows.append(key)
+                idx.append(V[key])
+        while len(idx) % 2: idx.append(idx[-1])
+        head['parts'][name] = [len(blob), len(rows), len(idx)]
+        blob += b''.join(struct.pack('<3h2h3b4Bx', *r[:3], *r[10:12], *r[3:6], *r[6:10]) for r in rows) + struct.pack('<%dH' % len(idx), *idx)
+        while len(blob) % 4: blob += b'\0'
+        print(name, len(rows), len(idx) // 3); bpy.data.objects.remove(o, do_unlink=True)
+    h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); os.makedirs(os.path.dirname(out), exist_ok=True); open(out, 'wb').write(struct.pack('<I', len(h)) + h + blob)
+    print(out, 4 + len(h) + len(blob))
+if __name__ == '__main__': reset(); export(sys.argv[1])

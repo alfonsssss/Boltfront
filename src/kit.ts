@@ -30,9 +30,9 @@ async function loadSurfaces(url: string) {
 }
 
 /** merge a glTF node (one primitive per texture layer) into one compact geometry: aTex = uv (tiles) + layer */
-export function compact(root: THREE.Object3D): THREE.BufferGeometry {
-  const parts: { g: THREE.BufferGeometry; layer: number; m: THREE.Matrix4 }[] = []; root.updateMatrixWorld(true);
-  root.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) parts.push({ g: q.geometry, layer: layerOf((q.material as THREE.Material).name.split('.')[0]), m: q.matrixWorld.clone() }); });
+export function compact(root: THREE.Object3D, paint?: Record<string, [string, THREE.Color]>): THREE.BufferGeometry {
+  const parts: { g: THREE.BufferGeometry; layer: number; m: THREE.Matrix4; c?: THREE.Color }[] = []; root.updateMatrixWorld(true);
+  root.traverse((o) => { const q = o as THREE.Mesh; if (!q.isMesh) return; const n = (q.material as THREE.Material).name.split('.')[0], w = paint?.[n]; parts.push({ g: q.geometry, layer: layerOf(w ? w[0] : n), m: q.matrixWorld.clone(), c: w?.[1] }); });
   let nv = 0, ni = 0; for (const p of parts) { nv += p.g.attributes.position.count; ni += p.g.index!.count; }
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), tex = new Float32Array(nv * 3), col = new Uint8Array(nv * 4), idx = new Uint32Array(ni);
   const v = new THREE.Vector3(), nm = new THREE.Matrix3(); let a = 0, b = 0;
@@ -43,7 +43,7 @@ export function compact(root: THREE.Object3D): THREE.BufferGeometry {
       v.fromBufferAttribute(P, i).applyMatrix4(p.m); pos[a * 3] = v.x; pos[a * 3 + 1] = v.y; pos[a * 3 + 2] = v.z;
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor[a * 4] = v.x * 127; nor[a * 4 + 1] = v.y * 127; nor[a * 4 + 2] = v.z * 127;
       tex[a * 3] = U ? U.getX(i) : 0; tex[a * 3 + 1] = U ? U.getY(i) : 0; tex[a * 3 + 2] = p.layer;
-      if (C) { let r = C.getX(i), gr = C.getY(i), bl = C.getZ(i); if (p.layer === WOOD) { const m = (r + gr + bl) / 3; r = (r + (m - r) * 0.42) * 1.35; gr = (gr + (m - gr) * 0.42) * 1.35; bl = (bl + (m - bl) * 0.42) * 1.35; } // sun-bleached planks
+      if (C) { let r = C.getX(i), gr = C.getY(i), bl = C.getZ(i); if (p.c) { r *= p.c.r; gr *= p.c.g; bl *= p.c.b; } if (p.layer === WOOD) { const m = (r + gr + bl) / 3; r = (r + (m - r) * 0.42) * 1.35; gr = (gr + (m - gr) * 0.42) * 1.35; bl = (bl + (m - bl) * 0.42) * 1.35; } // sun-bleached planks
         col[a * 4] = Math.min(255, r * 255); col[a * 4 + 1] = Math.min(255, gr * 255); col[a * 4 + 2] = Math.min(255, bl * 255); } else col[a * 4] = col[a * 4 + 1] = col[a * 4 + 2] = 255;
       col[a * 4 + 3] = 255;
     }

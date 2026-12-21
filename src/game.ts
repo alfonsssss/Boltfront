@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY, lavaTide, lavaLevel, setLava, onIce } from './terrain';
 import { CUR, waveFlag } from './maps';
 import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
 import { animateGun } from './guns';
 import { rimMaterial } from './style3d';
-import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotOutline, setRobotDamaged, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
+import { buildRobot, animateRobot, setGun, setRobotFade, setRobotDamaged, strideOf, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
 import { buildGun } from './guns';
 import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
@@ -157,7 +158,7 @@ export class Game {
   rocketMat = new THREE.MeshBasicMaterial({ color: '#fff0c0' });
   pointVis: PointVis[] = []; worldRoot = new THREE.Group(); rocketPool: THREE.Mesh[] = [];
   rocketFlameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb84a').multiplyScalar(4) }); rocketFlameGeo = new THREE.ConeGeometry(0.1, 0.5, 6).rotateX(Math.PI).translate(0, -0.5, 0);
-  wreckMat = rimMaterial(0.2, { vertexColors: false, color: '#4a4452', key: 'wreck' });
+  wreckMat = rimMaterial(0.2, { vertexColors: false, color: '#2b2826', key: 'wreck' });
   shakeOff = new THREE.Vector3(); teamCol = TEAM_COLORS.map((c) => new THREE.Color(c));
   stats = { kills: 0, deaths: 0, caps: 0, shots: 0, hits: 0, xp: 0, heads: 0, assists: 0, best: 0, vkills: 0, streaks: 0, abil: 0, killsBy: {} as Record<string, number> };
   // movement extras (player): slide, mantle, thruster dash
@@ -183,7 +184,7 @@ export class Game {
   firstPerson = true; // always first person on foot (vehicles use a chase camera)
   sightType = 'iron'; sightY = 0.15; sightZ = 0.1; viewPistol = false;
   viewGun: THREE.Group;
-  deathFx = { puff: (p: THREE.Vector3) => this.fx.poof(p), dust: (p: THREE.Vector3) => this.fx.dust(p, 0, 0.6, 0, 0.7) };
+  deathFx = { dust: (p: THREE.Vector3) => this.fx.dust(p, 0, 0.6, 0, 0.7) };
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
     this.scene = scene; this.camera = camera; this.mode = opts.mode ?? 'conquest';
@@ -376,18 +377,14 @@ export class Game {
   buildPoints() {
     this.pointVis = buildPointVisuals(this.worldRoot);
     // supply crate at every point: refills gadgets, tops up armor and the magazine for the team that owns it
-    const wood = rimMaterial(0.35, { vertexColors: false, color: '#5f9a5a', key: 'crate' }), trim = rimMaterial(0.35, { vertexColors: false, color: '#f2b632', key: 'cratetrim' });
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, ry = 0) => new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), tint = (q: THREE.BufferGeometry, c: string) => { const k = new THREE.Color(c), n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) k.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); return q; };
+    const crateGeo = mergeGeometries([tint(box(1.3, 0.62, 0.8, 0, 0.31, 0), '#5d6648'), ...[0.08, 0.56].map((y) => tint(box(1.34, 0.08, 0.84, 0, y, 0), '#3d4433')), tint(box(1.2, 0.1, 0.7, 0, 0.67, 0), '#6b7454'), ...[-0.45, 0.45].map((x) => tint(box(0.08, 0.66, 0.86, x, 0.35, 0), '#3d4433'))])!;
+    const lampGeo = mergeGeometries([box(0.7, 0.05, 0.02, 0, 0.42, 0.41), box(0.7, 0.05, 0.02, 0, 0.42, -0.41), box(0.34, 0.03, 0.1, 0, 0.73, 0), box(0.34, 0.03, 0.1, 0, 0.73, 0, Math.PI / 2)])!, crateMat = rimMaterial(0.35, { key: 'crate' });
     POINTS.forEach((pt, i) => {
       const L = Math.hypot(pt.x, pt.z); const ox = L > 1 ? pt.z / L : 1, oz = L > 1 ? -pt.x / L : 0;
       const sp = this.spotAt(i, pt.x + ox * pt.r * 0.55, pt.z + oz * pt.r * 0.55, new THREE.Vector3()), x = sp.x, z = sp.z;
       const g = new THREE.Group(); g.position.set(x, sp.y, z); g.rotation.y = Math.atan2(ox, oz);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.62, 0.8), wood); body.position.y = 0.31; body.castShadow = true; g.add(body);
-      for (const y of [0.08, 0.56]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.08, 0.84), trim); b.position.y = y; g.add(b); }
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.7), trim); lid.position.y = 0.67; g.add(lid);
-      const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color('#aaaaaa') });
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.02), lamp); strip.position.set(0, 0.42, 0.41); g.add(strip);
-      const s2 = strip.clone(); s2.position.z = -0.41; g.add(s2);
-      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.1), lamp); cross.position.y = 0.73; g.add(cross); const c2 = cross.clone(); c2.rotation.y = Math.PI / 2; g.add(c2);
+      const body = new THREE.Mesh(crateGeo, crateMat); body.castShadow = true; const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color('#aaaaaa') }); g.add(body, new THREE.Mesh(lampGeo, lamp));
       this.worldRoot.add(g); this.crates.push({ g, lamp, pi: i, p: new THREE.Vector3(x, 0, z) });
     });
   }
@@ -582,7 +579,7 @@ export class Game {
     if (this.mode !== 'waves') this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
     else this.waves!.onKill(victim, attacker);
     const pv = push ?? tmpV.set(victim.pos.x - attacker.pos.x, 0, victim.pos.z - attacker.pos.z).normalize().multiplyScalar(4);
-    // PEGI 12: the soldier tumbles over, the helmet pops off, then a cartoon smoke puff and they're gone
+    // PEGI 12: the soldier falls (ragdoll), rests a few seconds and fades; no blood
     if (!inVehicle && victim.model.root.parent) { victim.model.root.position.copy(victim.pos); victim.model.root.rotation.y = victim.yaw; startDeath(victim.model, pv, this.scene); }
     else this.scene.remove(victim.model.root);
     this.fx.impact(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 'robot', this.teamCol[victim.team]);
@@ -605,7 +602,7 @@ export class Game {
     for (const u of this.units) {
       if (!u.alive || u.team === ignoreTeam || u.vehicle) continue;
       const ck = 1 - 0.3 * u.crouch;
-      for (const [cy, r, isHead] of [[1.95, 0.32, true], [1.3, 0.5, false], [0.6, 0.38, false]] as const) {
+      for (const [cy, r, isHead] of [[1.74, 0.23, true], [1.24, 0.42, false], [0.55, 0.34, false]] as const) {
         const cx = u.pos.x - o.x, cyy = u.pos.y + cy * ck - o.y, cz = u.pos.z - o.z;
         const tc = cx * d.x + cyy * d.y + cz * d.z; if (tc < 0) continue;
         const d2 = cx * cx + cyy * cyy + cz * cz - tc * tc; if (d2 > r * r) continue;
@@ -616,11 +613,12 @@ export class Game {
     return { unit: best, t: bestT, head };
   }
 
+  private viewLeft: { o: THREE.Object3D; p: THREE.Vector3; r: THREE.Euler; m: THREE.Vector3 } | null = null;
   setViewGun(id: string) {
     if (this.viewGunId === id) return;
     this.viewGun.clear();
-    const sc = this.viewPistol = SECONDARIES.some((w) => w.id === id.split('|')[0]), S = sc ? 0.9 : 0.62;
-    const g = buildGun(id, '#8ff8ff', false, TEAM_COLORS[0]); g.rotation.y = Math.PI; g.scale.setScalar(S); // camera looks down -Z
+    const sc = this.viewPistol = SECONDARIES.some((w) => w.id === id.split('|')[0]), S = sc ? 0.8 : 0.54;
+    const g = buildGun(id, '#8ff8ff', false, '#3f7f9c'); g.rotation.y = Math.PI; g.scale.setScalar(S); // camera looks down -Z
     g.traverse((o) => { (o as THREE.Mesh).renderOrder = 5; });
     this.viewGun.add(g); this.viewGunId = id; this.viewGunGrp = g;
     const ej = new THREE.Object3D(); ej.position.copy(g.userData.eject).multiplyScalar(S).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); ej.name = 'eject'; this.viewGun.add(ej);
@@ -629,9 +627,12 @@ export class Game {
     const arms = buildViewArms(0, this.player?.model.skin), k = 1 / S;
     arms.right.scale.setScalar(k * 0.5); arms.right.position.set(0.005, -0.035, -0.01); arms.right.rotation.set(-0.75, 0.55, 0);
     const mt = g.userData.mount as { under: [number, number] } | null, mz = g.userData.muzzle.z;
-    if (sc) { arms.left.scale.setScalar(k * 0.5); arms.left.position.set(-0.035, -0.06, 0.0); arms.left.rotation.set(-0.6, -0.5, 0.2); }
+    if (sc) { arms.left.scale.setScalar(k * 0.5); arms.left.position.set(0.012, -0.115, 0.0); arms.left.rotation.set(-0.5, -0.75, 0.15); }
     else { arms.left.scale.setScalar(k * 0.5); arms.left.position.set(0.03, (mt ? mt.under[0] : -0.03) - 0.045, (mt ? mt.under[1] : mz * 0.5) - 0.02); arms.left.rotation.set(-1.0, -0.55, 0.4); }
     g.add(arms.right, arms.left);
+    // where the left hand goes in a reload: the magazine (or the loading port under the receiver)
+    const mag = g.userData.parts?.mag as THREE.Object3D | undefined, mg = (mag?.children[0] as THREE.Mesh | undefined)?.geometry; if (mg && !mg.boundingBox) mg.computeBoundingBox();
+    this.viewLeft = { o: arms.left, p: arms.left.position.clone(), r: arms.left.rotation.clone(), m: mg ? new THREE.Vector3(0.01, mg.boundingBox!.min.y + 0.02, (mg.boundingBox!.min.z + mg.boundingBox!.max.z) / 2) : new THREE.Vector3(0.02, -0.08, 0.14) };
   }
 
   /** where a bot's shot starts for the rules: from its shoulder, whatever the model on screen is doing (far soldiers are not posed) */
@@ -640,7 +641,7 @@ export class Game {
     if (u.isPlayer && this.firstPerson && this.viewGun.visible) { this.viewGun.getObjectByName('muzzle')!.getWorldPosition(out); return out; }
     // pose the robot for this exact frame first, so the flash sits on the barrel even while moving/turning
     const m = u.model;
-    if (!u.vehicle) { m.root.position.copy(u.pos); m.root.rotation.y = u.yaw; animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time); }
+    if (!u.vehicle) { m.root.position.copy(u.pos); m.root.rotation.y = u.yaw; m.aim = 1; animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time); }
     m.muzzle.getWorldPosition(out);
     return out;
   }
@@ -724,7 +725,7 @@ export class Game {
       if (was && !unit.alive && head) { this.stats.heads++; this.xp(50, 'HEADSHOT'); }
     }
     if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; if (head) sfx.headshot(); else sfx.hit(); }
-    this.fx.flash(from, fxKind(w), camDir, true, (this.firstPerson ? 0.3 : 1) * (w.sup ? 0.35 : 1)); u.model.kick = 1;
+    this.fx.flash(from, fxKind(w), camDir, true, (this.firstPerson ? 0.16 : 0.8) * (w.sup ? 0.35 : 1)); u.model.kick = 1;
     this.recoil = Math.min(1.6, this.recoil + w.recoil);
     // camera kick that recovers (crosshair climbs a little while firing, then settles)
     const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1);
@@ -1497,7 +1498,7 @@ export class Game {
     }
   }
 
-  private flip = false; private lavaT = 0; private lavaUp = false;
+  private flip = false; private frameN = 0; private lavaT = 0; private lavaUp = false;
   viewFrustum = new THREE.Frustum(); private projM = new THREE.Matrix4();
   update(dt: number) {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
@@ -1510,7 +1511,7 @@ export class Game {
     }
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, b.gad); } }
     // whoever is handled last in a frame acts on fresher information, so the order turns around every frame (this was why Ember kept winning)
-    this.flip = !this.flip; const nU = this.units.length;
+    this.flip = !this.flip; this.frameN++; const nU = this.units.length;
     for (let k = 0; k < nU; k++) {
       const u = this.units[this.flip ? nU - 1 - k : k]; if (!u) continue;
       if (!u.alive) {
@@ -1525,7 +1526,8 @@ export class Game {
       if (!u.isPlayer) u.moveAmt = Math.min(1, Math.hypot(u.pos.x - px, u.pos.z - pz) / dt / 7);
       if (u.vehicle) continue;
       const step0 = Math.floor(u.walk / Math.PI);
-      u.walk += Math.hypot(u.pos.x - px, u.pos.z - pz) * 1.5;
+      { const mvx = u.pos.x - px, mvz = u.pos.z - pz, l = Math.hypot(mvx, mvz), cy = Math.cos(u.yaw), sy = Math.sin(u.yaw), k = Math.min(1, dt * 10);
+        u.walk += (l / strideOf(u.onGround ? u.moveAmt : 0.2)) * Math.PI * 2; if (l > 1e-4) { u.model.mx += ((mvx * cy - mvz * sy) / l - u.model.mx) * k; u.model.mz += ((mvx * sy + mvz * cy) / l - u.model.mz) * k; } }
       // footsteps (metal clank) and dust near the camera
       if (u.onGround && Math.floor(u.walk / Math.PI) !== step0 && u.moveAmt > 0.5) {
         const dc = u.pos.distanceToSquared(this.camera.position);
@@ -1542,11 +1544,10 @@ export class Game {
       m.kick = Math.max(0, m.kick - dt * 9); m.uni.uFlash.value = Math.max(0, m.uni.uFlash.value - dt * 7);
       // skip pose updates for robots outside the view (muzzlePos poses them itself when needed)
       robotSphere.center.set(u.pos.x, u.pos.y + 1, u.pos.z);
-      const d2 = robotSphere.center.distanceToSquared(this.camera.position), far = !u.isPlayer && d2 > 60 * 60;
-      setRobotLod(m, far); if (!far) setRobotOutline(m, u.isPlayer || d2 < 28 * 28);
+      const d2 = robotSphere.center.distanceToSquared(this.camera.position);
       setXray(m, u.team !== 0 && u.markT > this.time);
       m.stagger = Math.max(0, m.stagger - dt * 4);
-      if (!far && this.viewFrustum.intersectsSphere(robotSphere)) {
+      if ((d2 < 60 * 60 || (this.frameN + u.id) % 3 === 0) && this.viewFrustum.intersectsSphere(robotSphere)) {
         // feet follow the ground: height of the terrain under each foot relative to the body
         const cy = Math.cos(u.yaw), sy = Math.sin(u.yaw);
         m.footL = u.onGround ? Math.max(-0.25, Math.min(0.25, floorAt(u.pos.x - cy * 0.16, u.pos.z + sy * 0.16, u.pos.y) - u.pos.y)) : 0;
@@ -1554,6 +1555,7 @@ export class Game {
         m.reload = u.reloadT > 0 ? 1 - u.reloadT / u.prim.reload : -1;
         m.sprint += ((u.isPlayer ? (this.sprinting ? 1 : 0) : u.moveAmt > 0.95 && !u.target ? 1 : 0) - m.sprint) * Math.min(1, dt * 6);
         m.air += ((u.onGround ? 0 : 1) - m.air) * Math.min(1, dt * 8); m.jet = u.jetOn || u.jetT > 0; m.throwT = Math.max(0, m.throwT - dt);
+        { const k = Math.min(1, dt * 7), hot = u.isPlayer || !!u.target || u.fireT > 0 || this.time - u.lastHurt < 2; m.aim += ((hot ? 1 : 0) - m.aim) * k; m.crouch += (u.crouch - m.crouch) * k; }
         m.slide = u.isPlayer ? Math.min(1, Math.max(0, this.slideT) * 3) : 0;
         animateRobot(m, u.walk, u.onGround ? u.moveAmt : 0.2, u.pitch, this.time);
       }
@@ -1692,7 +1694,7 @@ export class Game {
     if (u.alive && u.vehicle) target = tmpV.copy(u.vehicle.pos).setY(u.vehicle.pos.y + u.vehicle.spec.camUp);
     else if (u.alive) {
       this.eyeDrop += ((this.slideT > 0 ? 0.7 : this.mantleT >= 0 ? 0.25 : 0) - this.eyeDrop) * Math.min(1, dt * 12);
-      target = tmpV.copy(u.pos).setY(u.pos.y + 1.85 - this.eyeDrop);
+      target = tmpV.copy(u.pos).setY(u.pos.y + 1.6 - this.eyeDrop);
     }
     else if (this.killer && this.killer.alive && this.killcamT < 3.2) {
       // killcam: slow orbit around whoever got you
@@ -1744,8 +1746,12 @@ export class Game {
     const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.id === 'grenade' ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
     const anim = { dt, fire: this.viewKick, spin: w.spin ? this.spinT / w.spin : 0, leds: this.burstLeft > 0 ? this.burstLeft : u.fireT <= 0 && u.mag > 0 ? 3 : 0, reload: reloadK, charge: w.id === 'rail' ? (u.fireT <= 0 ? 1 : Math.max(0, 1 - u.fireT * w.rate)) : w.id === 'dmr' ? 0.3 + z * 0.7 : this.heat };
     if (this.viewGunGrp) animateGun(this.viewGunGrp, anim);
-    if (u.model.gunModel) animateGun(u.model.gunModel, anim);
-    this.sprintA += ((this.sprinting && z < 0.3 ? 1 : 0) - this.sprintA) * Math.min(1, dt * 8);
+    if (this.viewLeft) { // left hand in a reload: to the magazine, down out of sight with it, back up with a fresh one, home to the handguard
+      const { o, p, r, m } = this.viewLeft, t = reloadK, e = (a: number, b: number) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
+      const at = t < 0 ? 0 : e(0.02, 0.16) * (1 - e(0.84, 0.98)), dn = t < 0 ? 0 : e(0.2, 0.42) * (1 - e(0.52, 0.74));
+      o.position.lerpVectors(p, m, at); o.position.y -= dn * 0.4; o.position.z -= dn * 0.1; o.rotation.set(r.x + at * 0.25, r.y, r.z + at * 0.3);
+    }
+        this.sprintA += ((this.sprinting && z < 0.3 ? 1 : 0) - this.sprintA) * Math.min(1, dt * 8);
     this.swayX *= Math.max(0, 1 - dt * 9); this.swayY *= Math.max(0, 1 - dt * 9);
     if (this.viewGun.visible) {
       const k = this.viewKick * (0.05 + (gad ? 0.06 : w.kick * 1.4)), rl = reloadK >= 0 ? Math.sin(reloadK * Math.PI) : 0;
@@ -1756,15 +1762,15 @@ export class Game {
       // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
       const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none', launcher = this.sightType === 'launcher';
       const pis = this.viewPistol && !gad;
-      const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.04, hy = (pis ? -0.15 : -0.19) + bobY + idle - rl * 0.035 - sp * 0.05 - this.swayY * 0.4, hz = (pis ? -0.36 : -0.3) + k;
+      const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.07, hy = (pis ? -0.15 : -0.19) + bobY + idle + rl * 0.03 - sp * 0.05 - this.swayY * 0.4, hz = (pis ? -0.36 : -0.3) + k;
       const eye = pis ? 0.4 : this.sightType === 'iron' ? 0.31 : scoped ? 0.16 : 0.3; // chunky toy guns sit a bit further from the eye so they don't fill the screen
       const ax = noSight ? 0.14 : launcher ? 0.17 + bobX * 0.15 : bobX * 0.15, ay = noSight ? -0.16 : launcher ? -0.24 + bobY * 0.2 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : launcher ? -0.42 + k * 0.6 : -eye + this.sightZ + k * 0.6;
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
       // pitch: recoil + reload tilt + sprint lowered; yaw/roll: sway and sprint cant
       this.viewGun.rotation.set(
-        (this.viewKick * (gad ? 0.05 : w.kick * 6)) * (1 - a * 0.7) + rl * 0.25 - sp * 0.35 + this.swayY * 1.2 * (1 - a),
+        (this.viewKick * (gad ? 0.05 : w.kick * 6)) * (1 - a * 0.7) + rl * 0.34 - sp * 0.35 + this.swayY * 1.2 * (1 - a),
         this.swayX * 1.4 * (1 - a) + sp * 0.5,
-        rl * 0.6 + (1 - a) * 0.02 + bobX * 2 + sp * 0.35);
+        rl * -0.42 + (1 - a) * 0.02 + bobX * 2 + sp * 0.35);
       this.viewGun.visible = !(scoped && z > 0.8); // the scope overlay takes over
     }
   }

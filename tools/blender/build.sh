@@ -9,6 +9,7 @@ pack() { npx -y @gltf-transform/cli@4 meshopt ".models/$1-raw.glb" "public/model
 for w in ${*:-textures guns kit}; do case $w in
   textures) ${PYTHON:-python3} tools/blender/textures.py public/textures/surfaces.webp ;;
   guns) run tools/blender/guns.py .models/guns-raw.glb .models/guns.blend; pack guns ;;
+  soldier) run tools/blender/soldier.py public/models/soldier.bin ;;
   kit) run tools/blender/kit.py .models/kit-raw.glb src/kit.json; pack kit ;;
   *) run "tools/blender/$w.py" ".models/$w-raw.glb"; pack "$w" ;;
 esac; done

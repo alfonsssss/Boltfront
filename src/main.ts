@@ -1,5 +1,6 @@
 import * as style3d from './style3d';
 import * as soldierMod from './soldier';
+import * as vehiclesMod from './vehicles';
 import * as THREE from 'three';
 import './style.css';
 import '@fontsource/barlow/latin-700.css';
@@ -35,7 +36,7 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
   mark('boot');
-  const kit = loadKit(); const models = new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels(); // Blender guns load while the SDK starts
+  const kit = Promise.all([loadKit(), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles()]); const models = new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels(); // Blender guns load while the SDK starts
   await Platform.init(); Platform.loadingStart(); // the SDK only exists after init: Loading Start must come after it
   await Promise.all([models, kit]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
@@ -73,6 +74,7 @@ async function boot() {
   applyMap(pickMap(mapFromUrl() ?? save.map));
   setFlagY((p) => pointY(POINTS.indexOf(p as any)));
   scene.onBeforeRender = () => { shadowPass.on = false; }; { const up = sun.shadow.updateMatrices.bind(sun.shadow); sun.shadow.updateMatrices = (l) => { shadowPass.on = true; up(l); }; }
+  soldierMod.attachSoldiers(scene);
   mark('renderer'); buildTerrain(scene); mark('terrain');
   buildNav(); mark('nav');
   const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200);
@@ -102,7 +104,7 @@ async function boot() {
     else { save.skin = id; setPlayerSkin(id); garage?.clear(); }
     persist(); applyLoadout(); return true;
   };
-  (window as any).__weaponsList = () => [...PRIMARIES.map((w) => [w.id, false, allowed(w, 'o')]), ...SECONDARIES.map((w) => [w.id, true, allowed(w, 'o')])];
+  (window as any).__prims = [...PRIMARIES, ...SECONDARIES]; (window as any).__weaponsList = () => [...PRIMARIES.map((w) => [w.id, false, allowed(w, 'o')]), ...SECONDARIES.map((w) => [w.id, true, allowed(w, 'o')])];
   (window as any).__pick = pick; (window as any).__save = () => save;
   let post: Post | null = null;
   let state: 'start' | 'play' | 'paused' | 'dead' | 'over' = 'start';
@@ -123,7 +125,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__newGame = newGame; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__bases = BASES; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage, floorAt, coverDist, pointY, navStats, flowDir, findPath, routeCost, solids: solidsMod };
+  (window as any).__game = () => game; (window as any).__soldier = soldierMod; (window as any).__vehicles = vehiclesMod; (window as any).__newGame = newGame; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__bases = BASES; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage, floorAt, coverDist, pointY, navStats, flowDir, findPath, routeCost, solids: solidsMod };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame(); (window as any).__THREE = THREE;
 

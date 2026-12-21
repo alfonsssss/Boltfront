@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildGun } from './guns';
 import { buildEnv } from './gfx';
-import { TEAM_COLORS, buildRobot, animateRobot, setGun, setKitLook, RobotModel } from './robot';
+import { TEAM_COLORS, buildRobot, animateRobot, setGun, setKitLook, attachSoldiers, RobotModel } from './robot';
 
 /**
  * Live 3D weapon previews for the loadout cards: one small offscreen WebGL renderer draws every visible
@@ -75,7 +75,7 @@ export class RobotPreview {
     this.disc = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.16, 48), new THREE.MeshStandardMaterial({ color: '#2b3036', metalness: 0.7, roughness: 0.35 }));
     this.disc.position.y = -0.08; this.disc.receiveShadow = true; this.scene.add(this.disc);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[0]).multiplyScalar(2) }));
-    this.ring.rotation.x = Math.PI / 2; this.ring.position.y = 0.01; this.scene.add(this.ring);
+    this.ring.rotation.x = Math.PI / 2; this.ring.position.y = 0.01; this.scene.add(this.ring); attachSoldiers(this.scene, 4, true);
   }
   /** drop cached player robots that follow the current skin (after a skin change) */
   clear() { for (const k of [...this.bots.keys()]) { const [, pl, sk] = k.split(':'); if (pl === 'true' && !sk) this.bots.delete(k); } }
@@ -84,7 +84,7 @@ export class RobotPreview {
     const k = `${team}:${isPlayer}:${isPlayer ? skin ?? '' : ''}:${kit ?? ''}`; let m = this.bots.get(k);
     if (!m) {
       m = buildRobot(team, isPlayer, isPlayer ? skin : undefined); if (kit) setKitLook(m, kit, true);
-      m.root.traverse((o) => { o.castShadow = true; }); this.bots.set(k, m);
+      this.bots.set(k, m);
     }
     setGun(m, gun); return m;
   }
@@ -97,8 +97,8 @@ export class RobotPreview {
       m.kick = 0; m.stagger = 0; m.reload = -1; m.sprint = 0; m.footL = m.footR = 0; m.uni.uFlash.value = 0;
       animateRobot(m, 0, 0, close ? 0.05 : 0, this.t);
       (this.ring.material as THREE.MeshBasicMaterial).color.set(TEAM_COLORS[team]).multiplyScalar(2);
-      if (close) { this.cam.fov = 30; this.cam.position.set(0.3, 1.4, 5.2); this.cam.lookAt(0, 1.0, 0); }
-      else { this.cam.fov = 30; this.cam.position.set(0, 1.5, 6.6); this.cam.lookAt(0, 1.0, 0); }
+      if (close) { this.cam.fov = 30; this.cam.position.set(0.2, 1.5, 3.1); this.cam.lookAt(0, 1.35, 0); }
+      else { this.cam.fov = 30; this.cam.position.set(0, 1.25, 4.6); this.cam.lookAt(0, 0.93, 0); }
       this.cam.aspect = this.W / this.H; this.cam.updateProjectionMatrix();
       this.renderer.render(this.scene, this.cam); this.scene.remove(m.root);
       if (cv.width !== this.W * 2) { cv.width = this.W * 2; cv.height = this.H * 2; }

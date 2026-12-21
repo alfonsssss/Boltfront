@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 G2B = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 TILE = {'plaster': 4, 'stone': 2.4, 'concrete': 4, 'rooftile': 2.4, 'planks': 1.8, 'corrugated': 2.4, 'metal': 3, 'paving': 2.6, 'canvas': 2, 'louver': 1.2, 'rock': 5, 'dirt': 5, 'snow': 6, 'ash': 6, 'sand': 6, 'grass': 5}
 def srgb(h):
+    if not isinstance(h, str): return list(h)  # already linear (role markers of the soldiers)
     c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
 

@@ -71,3 +71,14 @@ Each has its own buildings, floor plan, light and one thing no other map has.
 - New modules: rope bridge, pit head, saloon, shack, water tower, ore wagon, log pile, steel deck.
 - 21 matches per map: Snow 14-7, Canyon 13-8, Volcano 8-13, with even kill counts on all three (within 5 %).
 - All four maps stay in the game.
+
+## Phase 3: combat feel
+- **Soldiers** (`tools/blender/soldier.py`, `src/soldier.ts`): adult proportions, seven class looks. The pose is computed: feet stand still
+  on the ground while they carry the body, knees and elbows bend (IK), both hands stay on the weapon. Run, strafe, sprint, walk with the
+  weapon low, crouch, aim, reload (left hand to the magazine, pouch, back), hit reaction away from the shot.
+- **Falling**: a small ragdoll with the push of the shot. No blood. The body rests four seconds and fades. Smoke puffs and stars are gone.
+- **Drawing**: all soldiers are one draw call, all their weapons another (BatchedMesh with poses in a texture).
+- **Weapons**: slimmer, real metal and wood colours, smaller on screen. Reload tips the weapon and shows the hand at work.
+- **Vehicles** (`tools/blender/vehicles.py`): buggy, tank, walker, gunship, jet and patrol boat remodelled, worn team paint plus a bright stripe.
+- **Effects**: soot and billowing fire in place of round cartoon puffs, smaller muzzle flash.
+- Head and body hit areas follow the new bodies; the eye is at 1.72 m.
