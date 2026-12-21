@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rimMaterial } from './style3d';
-import { height, normalAt, WATER } from './terrain';
+import { height, normalAt, WATER, floorAt } from './terrain';
 
 // Everything here is pooled: no Mesh/Material is created per shot or explosion.
 export type FlashKind = 'rifle' | 'smg' | 'scatter' | 'rail' | 'cannon' | 'mg' | 'carbine' | 'lmg' | 'dmr';
@@ -225,7 +225,7 @@ export class FX {
       const s = this.shells[i]; s.t += dt;
       if (s.t > 3) { this.shells.splice(i, 1); continue; }
       s.v.y -= 14 * dt; s.p.addScaledVector(s.v, dt); s.r.x += s.av.x * dt; s.r.y += s.av.y * dt;
-      const gh = height(s.p.x, s.p.z) + 0.02;
+      const gh = floorAt(s.p.x, s.p.z, s.p.y) + 0.02;
       if (s.p.y < gh) { s.p.y = gh; s.v.y = Math.abs(s.v.y) * 0.35; s.v.x *= 0.5; s.v.z *= 0.5; s.av.multiplyScalar(0.5); if (s.v.y < 0.4) { s.v.set(0, 0, 0); s.av.set(0, 0, 0); } }
       const m = this.shellMesh[s.k]; const n = cnt[s.k]++; if (n >= 48) continue;
       const sc = s.sz * (s.t < 2.2 ? 1 : Math.max(0.01, 1 - (s.t - 2.2) / 0.8));
@@ -326,7 +326,7 @@ export class FX {
 
   /** dark impact mark on the ground (bullet holes) */
   decal(p: THREE.Vector3) {
-    const gh = height(p.x, p.z); if (Math.abs(p.y - gh) > 0.4 || gh < WATER) return;
+    const gh = floorAt(p.x, p.z, p.y); if (Math.abs(p.y - gh) > 0.4 || gh < WATER) return;
     const i = this.decalI = (this.decalI + 1) % this.decals.count;
     this.tq.setFromUnitVectors(this.tv.set(0, 1, 0), normalAt(p.x, p.z));
     const s = 0.7 + Math.random() * 0.6; this.tm.compose(this.tv.set(p.x, gh + 0.03, p.z), this.tq, this.tv2.set(s, 1, s));
@@ -335,7 +335,7 @@ export class FX {
 
   explosion(p: THREE.Vector3, r: number, kind: BoomKind = 'rocket') {
     const M = this.partMul, arc = kind === 'grenade';
-    const gh = height(p.x, p.z), onGround = p.y - gh < r;
+    const gh = floorAt(p.x, p.z, p.y), onGround = p.y - gh < r;
     // 1. small hot core (kept small and short so a close explosion never whites out the screen)
     if (!this.reduceMotion) this.add.emit(p, 0, 0, 0, 0.07, r * 0.3, r * 0.5, this.tc.setRGB(1.8, 1.25, 0.65), this.tc2.setRGB(1.2, 0.5, 0.15), 0.7, 0, 0, 0);
     // 2. cartoon fireball: a cluster of lumpy puffs (yellow core, orange, red edge) that cool into grey smoke puffs, rise and shrink
@@ -513,7 +513,7 @@ export class FX {
       if (!d.on) continue;
       d.t -= dt;
       if (d.t <= 0) { d.on = false; d.m.visible = false; continue; }
-      const g = height(d.m.position.x, d.m.position.z) + 0.1;
+      const g = floorAt(d.m.position.x, d.m.position.z, d.m.position.y) + 0.1;
       if (d.m.position.y > g || d.v.y > 0) {
         d.v.y -= 20 * dt; d.m.position.addScaledVector(d.v, dt);
         d.m.rotation.x += d.av.x * dt; d.m.rotation.y += d.av.y * dt; d.m.rotation.z += d.av.z * dt;

@@ -1,11 +1,14 @@
-// VÅGOR (waves): the player + 7 bots defend a fortified C (walls + towers) and its core against waves of Ember robots.
+// VÅGOR (waves): the player + 7 bots defend one flag and the command post beside it against waves of Ember robots.
 // Wave n = 6 + 3n robots. Fast scrap robots from wave 3, shield robots from 6, vehicles from 8, a boss mech every 5th wave.
 // 20 s shop between waves (scrap from kills): damage, magazine, armor, ability cooldown, extra bots, core repair, turrets.
 import * as THREE from 'three';
 import { rimMaterial } from './style3d';
 import type { Game, Unit, Weapon } from './game';
 import type { Vehicle } from './vehicles';
-import { height, lineOfSight, obstacles, POINTS, WATER, MAP } from './terrain';
+import { height, lineOfSight, obstacles, pointY, POINTS, WATER, MAP } from './terrain';
+import { waveFlag } from './maps';
+import { modules, surfaceMaterial } from './kit';
+import { standNear, walkableTo } from './nav';
 import { TEAM_COLORS } from './robot';
 import { sfx } from './audio';
 
@@ -17,10 +20,10 @@ export const SHOP: { id: ShopId; name: string; desc: string; base: number; step:
   { id: 'cd', name: 'COOLDOWN', desc: '-15 % ability cooldown', base: 90, step: 60, max: 4 },
   { id: 'bot', name: 'EXTRA BOT', desc: 'Another defender joins', base: 150, step: 100, max: 5 },
   { id: 'core', name: 'CORE REPAIR', desc: '+35 % core health', base: 80, step: 0, max: 99 },
-  { id: 'turret', name: 'TURRET', desc: 'Auto-gun on the walls', base: 160, step: 120, max: 4 },
+  { id: 'turret', name: 'TURRET', desc: 'Auto-gun beside the flag', base: 160, step: 120, max: 4 },
 ];
 const CORE_MAX = 3000, BREAK_T = 20, MAX_ALIVE = 26;
-const C = POINTS[2];
+let C = POINTS[2]; // the defended flag (set per battle)
 
 interface Turret { g: THREE.Group; head: THREE.Object3D; p: THREE.Vector3; fireT: number }
 
@@ -35,46 +38,23 @@ export class Waves {
   turrets: Turret[] = []; vehicles: { v: Vehicle; t: number }[] = [];
   root = new THREE.Group(); core: THREE.Group; coreGlow: THREE.MeshBasicMaterial; hitT = 0; private basePrim: Weapon | null = null;
   constructor(g: Game) {
-    this.g = g; g.scene.add(this.root);
-    this.core = this.buildFort();
+    this.g = g; g.scene.add(this.root); C = POINTS[waveFlag()];
+    this.core = this.buildPost();
     this.coreGlow = (this.core.userData.glow as THREE.MeshBasicMaterial);
   }
   dispose() { this.g.scene.remove(this.root); for (const o of this.added) { const k = obstacles.indexOf(o); if (k >= 0) obstacles.splice(k, 1); } }
 
-  /** walls with gaps + 4 towers around C, and the core in the middle (walls are added as obstacles so robots and bullets respect them) */
+  /** the command post that must survive: a field generator with a radio mast and a light in the team colour */
   private added: any[] = [];
-  private buildFort() {
-    const stone = rimMaterial(0.3, { vertexColors: false, color: '#e0cca8', key: 'wstone' });
-    const dark = rimMaterial(0.3, { vertexColors: false, color: '#4a5270', key: 'wdark' });
-    const team = rimMaterial(0.4, { vertexColors: false, color: TEAM_COLORS[0], key: 'wteam' });
-    const R = 17, gy = height(C.x, C.z);
-    // ring wall in 8 segments, 4 of them with a gate gap in the middle
-    for (let i = 0; i < 16; i++) {
-      if (i % 4 === 0) continue; // gates at N/E/S/W
-      const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2, am = (a0 + a1) / 2;
-      const x = C.x + Math.cos(am) * R, z = C.z + Math.sin(am) * R, len = 2 * R * Math.sin(Math.PI / 16) + 0.3, h = 2.2;
-      const y = height(x, z);
-      const w = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.9), stone); w.position.set(x, y + h / 2 - 0.2, z); w.rotation.y = -am + Math.PI / 2; w.castShadow = w.receiveShadow = true; this.root.add(w);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(len, 0.25, 1.1), dark); cap.position.set(x, y + h - 0.1, z); cap.rotation.y = w.rotation.y; this.root.add(cap);
-      for (let k = -1; k <= 1; k++) { const ox = x + Math.cos(am + Math.PI / 2) * k * len * 0.33, oz = z + Math.sin(am + Math.PI / 2) * k * len * 0.33; const o = { x: ox, z: oz, r: 0.75, top: y + h - 0.2 }; obstacles.push(o as any); this.added.push(o); }
-    }
-    for (let i = 0; i < 4; i++) { // towers between the gates
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4, x = C.x + Math.cos(a) * (R + 0.5), z = C.z + Math.sin(a) * (R + 0.5), y = height(x, z);
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.0, 6, 8), stone); t.position.set(x, y + 3 - 0.2, z); t.castShadow = t.receiveShadow = true; this.root.add(t);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 8), dark); top.position.set(x, y + 6, z); this.root.add(top);
-      const fl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.8), team); fl.position.set(x, y + 7.2, z + 0.4); this.root.add(fl);
-      const o = { x, z, r: 2.0, top: y + 6 }; obstacles.push(o as any); this.added.push(o);
-    }
-    // core pylon
-    const core = new THREE.Group(); core.position.set(C.x + 3.5, gy, C.z + 3.5);
+  private buildPost() {
+    const [x, y, z] = standNear(C.x + 4, C.z + 4, pointY(waveFlag())), mat = surfaceMaterial();
+    const core = new THREE.Group(); core.position.set(x, y, z);
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[0]).multiplyScalar(2.5) });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2, 0.8, 8), dark); base.position.y = 0.4; core.add(base);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 3.4, 8), dark); col.position.y = 2.4; core.add(col);
-    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), glow); orb.position.y = 4.8; core.add(orb); core.userData.orb = orb;
-    for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1 + k * 0.1, 0.06, 6, 24), glow); ring.position.y = 1.4 + k * 1.1; ring.rotation.x = Math.PI / 2; core.add(ring); }
-    core.traverse((o) => { o.castShadow = true; }); core.userData.glow = glow;
+    for (const [id, px, pz, ry] of [['gen', 0, 0, 0.3], ['sandring', 0, 2.6, 0], ['sandring', 0, -2.6, Math.PI]] as [string, number, number, number][]) { const m = new THREE.Mesh(modules[id].hi, mat); m.position.set(px, 0, pz); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; core.add(m); }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 5.2, 8), rimMaterial(0.2, { vertexColors: false, color: '#4a4d48', key: 'wpole' })); pole.position.y = 2.9; pole.castShadow = true; core.add(pole);
+    const orb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.34, 10), glow); orb.position.y = 5.6; core.add(orb); core.userData.orb = orb; core.userData.glow = glow;
     this.root.add(core);
-    const o = { x: core.position.x, z: core.position.z, r: 1.6, top: gy + 5.5 }; obstacles.push(o as any); this.added.push(o);
+    const o = { x, z, r: 1.5, top: y + 2 }; obstacles.push(o as any); this.added.push(o);
     return core;
   }
 
@@ -101,9 +81,9 @@ export class Waves {
     if (g.player.alive && !g.player.vehicle) { g.player.prim = g.playerPrim; }
   }
   private addTurret() {
-    const k = this.turrets.length, a = (k / 4) * Math.PI * 2 + Math.PI / 4, R = 17.5;
-    const x = C.x + Math.cos(a) * R, z = C.z + Math.sin(a) * R, y = height(x, z) + 6.25;
-    const dark = rimMaterial(0.3, { vertexColors: false, color: '#3a4258', key: 'wdark2' });
+    const k = this.turrets.length, a = (k / 4) * Math.PI * 2 + Math.PI / 4, R = 12;
+    const [x, y, z] = standNear(C.x + Math.cos(a) * R, C.z + Math.sin(a) * R, pointY(waveFlag()));
+    const dark = rimMaterial(0.3, { vertexColors: false, color: '#4b4f45', key: 'wdark2' });
     const g = new THREE.Group(); g.position.set(x, y, z);
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 0.6, 8), dark); b.position.y = 0.3; g.add(b);
     const head = new THREE.Group(); head.position.y = 0.9; g.add(head);
@@ -132,7 +112,7 @@ export class Waves {
     for (let k = 0; k < 20; k++) {
       const a = Math.random() * Math.PI * 2, r = 105 + Math.random() * 25;
       const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
-      if (Math.abs(x) < MAP * 0.92 && Math.abs(z) < MAP * 0.92 && height(x, z) > WATER + 1.2) return { x, z };
+      if (Math.abs(x) < MAP * 0.92 && Math.abs(z) < MAP * 0.92 && height(x, z) > WATER + 1.2 && walkableTo(waveFlag(), x, z)) return { x, z };
     }
     return { x: 0, z: 125 };
   }
@@ -143,7 +123,7 @@ export class Waves {
     return u;
   }
   private place(u: Unit) {
-    const p = this.zone(); u.pos.set(p.x, height(p.x, p.z), p.z); u.yaw = Math.atan2(C.x - p.x, C.z - p.z); u.protectT = 1;
+    const p = this.zone(); { const [x, y, z] = standNear(p.x, p.z); u.pos.set(x, y, z); } u.yaw = Math.atan2(C.x - p.x, C.z - p.z); u.protectT = 1;
     u.model.root.position.copy(u.pos);
   }
   private spawnOne(kind: 'n' | 'scrap' | 'shield') {
@@ -188,7 +168,7 @@ export class Waves {
       this.coreHp -= dps * dt; this.hitT -= dt;
       if (this.hitT <= 0) { this.hitT = 0.15; tv.copy(this.core.position).setY(this.core.position.y + 2 + Math.random() * 3); g.fx.spark(tv, 6, g.teamCol[1], 5); }
     }
-    const orb = this.core.userData.orb as THREE.Mesh; orb.rotation.y += dt * 1.5; orb.position.y = 4.8 + Math.sin(g.time * 2) * 0.15;
+    const orb = this.core.userData.orb as THREE.Mesh; orb.rotation.y += dt * 1.5;
     this.coreGlow.color.set(TEAM_COLORS[0]).multiplyScalar(1 + 1.6 * Math.max(0, this.coreHp / this.coreMax) + (dps > 0 ? Math.sin(g.time * 20) * 0.6 : 0));
     if (this.coreHp <= 0 && !g.over) { this.coreHp = 0; g.fx.explosion(tv.copy(this.core.position).setY(this.core.position.y + 3), 10, 'vehicle'); g.endGame(1); return; }
     // stragglers: a wave robot that hasn't got 5 m closer to the fort in 30 s is put back at a fresh spawn

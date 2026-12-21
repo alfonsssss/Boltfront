@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game, Unit, Gadget } from './game';
 import type { Vehicle } from './vehicles';
-import { height, POINTS, WATER } from './terrain';
+import { height, POINTS, WATER, floorAt } from './terrain';
 import { TEAM_COLORS, setKitLook } from './robot';
 import { rimMaterial } from './style3d';
 import { sfx } from './audio';
@@ -117,7 +117,7 @@ export class Kits {
     if (!m) { const grp = new THREE.Group(); grp.add(new THREE.Mesh(mineGeo, darkMat)); m = { m: grp, owner: u, team: u.team, p: new THREE.Vector3(), arm: 0, alive: false }; this.mines.push(m); }
     const lamp = m.m.children[1] as THREE.Mesh | undefined;
     if (!lamp) m.m.add(new THREE.Mesh(lampGeo, glowMats[u.team])); else lamp.material = glowMats[u.team];
-    m.owner = u; m.team = u.team; m.p.set(x, height(x, z), z); m.arm = 1.2; m.alive = true;
+    m.owner = u; m.team = u.team; m.p.set(x, floorAt(x, z, u.pos.y), z); m.arm = 1.2; m.alive = true;
     m.m.position.copy(m.p); this.g.scene.add(m.m);
   }
   placeBeacon(u: Unit) {
@@ -129,7 +129,7 @@ export class Kits {
     }
     (b.m.children[1] as THREE.Mesh).material = glowMats[u.team];
     const x = u.pos.x + Math.sin(u.yaw) * 0.9, z = u.pos.z + Math.cos(u.yaw) * 0.9;
-    b.owner = u; b.team = u.team; b.p.set(x, height(x, z), z); b.t = BEACON_T; b.alive = true; b.m.position.copy(b.p); this.g.scene.add(b.m);
+    b.owner = u; b.team = u.team; b.p.set(x, floorAt(x, z, u.pos.y), z); b.t = BEACON_T; b.alive = true; b.m.position.copy(b.p); this.g.scene.add(b.m);
   }
   removeMine(m: Mine) { m.alive = false; this.g.scene.remove(m.m); }
 

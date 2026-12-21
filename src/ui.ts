@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
 import { STREAKS, streakById } from './streaks';
-import { POINTS, MAP, height, WATER } from './terrain';
-import { CUR } from './maps';
+import { POINTS, MAP, height, WATER, roadAt } from './terrain';
+import { solids } from './solids';
+import { CUR, waveFlag } from './maps';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
 
@@ -122,7 +123,7 @@ export class HUD {
       const fill = el.querySelector('.fill') as SVGCircleElement;
       fill.style.strokeDashoffset = String(100 - Math.abs(s.ctl) * 100);
       fill.style.stroke = s.ctl > 0 ? TEAM_COLORS[0] : TEAM_COLORS[1];
-      const cn = 'pt' + (s.owner === 0 ? ' own0' : s.owner === 1 ? ' own1' : '') + (s.contested ? ' cont' : '') + (g.mode === 'frontline' && g.locked(i) ? ' lock' : '') + (g.mode === 'waves' && i !== 2 ? ' off' : '');
+      const cn = 'pt' + (s.owner === 0 ? ' own0' : s.owner === 1 ? ' own1' : '') + (s.contested ? ' cont' : '') + (g.mode === 'frontline' && g.locked(i) ? ' lock' : '') + (g.mode === 'waves' && i !== waveFlag() ? ' off' : '');
       if (el.className !== cn) el.className = cn;
     });
     // health / ammo
@@ -331,7 +332,10 @@ export class HUD {
     }
     const tmp = document.createElement('canvas'); tmp.width = tmp.height = N; tmp.getContext('2d')!.putImageData(img, 0, 0);
     c.imageSmoothingEnabled = true; c.drawImage(tmp, 0, 0, W, W);
-    c.fillStyle = 'rgba(24,20,28,.18)'; c.fillRect(0, 0, W, W);
+    // roads and buildings from above
+    c.fillStyle = 'rgba(226,206,164,.5)'; for (let j = 0; j < 150; j++) for (let i = 0; i < 150; i++) if (roadAt((W / 2 - (i + 0.5) * px) / s, (W / 2 - (j + 0.5) * px) / s) > 0.5) c.fillRect(i * px, j * px, px + 0.4, px + 0.4);
+    for (const q of solids) { if (q.hx * q.hz < 0.5 || Math.max(q.hx, q.hz) < 1) continue; c.save(); c.translate(W / 2 - q.x * s, W / 2 - q.z * s); c.rotate(-Math.atan2(q.s, q.c)); c.fillStyle = q.hx * q.hz > 20 ? 'rgba(58,50,46,.85)' : 'rgba(70,60,54,.8)'; c.fillRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); c.restore(); }
+    c.fillStyle = 'rgba(24,20,28,.12)'; c.fillRect(0, 0, W, W);
     return cv;
   }
 

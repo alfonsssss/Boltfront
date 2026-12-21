@@ -7,23 +7,19 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export const OUTLINE_FAR = 45;
+/** the weathered style has no drawn outlines */
+const OUTLINES = false as boolean;
 
 /** Shared uniforms: sun colour for the rim light (set per weather in variants.ts). */
 export const STYLE = { uSun: { value: new THREE.Color('#ffd7a8') }, uRimK: { value: 1 } };
 
-/** The cartoon light ramp: replaces Lambert's N.L with a wrapped, softly stepped term (light / mid / shade). */
-export const TOON_RAMP = /* glsl */`
-  float wr = dot( geometryNormal, directLight.direction ) * 0.5 + 0.5;
-  float dotNL = 0.16 + 0.5 * smoothstep( 0.40, 0.56, wr ) + 0.34 * smoothstep( 0.66, 0.86, wr );`;
-
-/** Patch a Lambert shader with the toon ramp, rim light and the slight lift Avalanche uses on figures. */
+/** Patch a Lambert shader with a thin rim of sky light, so a figure always separates from what is behind it. */
 export function stylePatch(s: THREE.WebGLProgramParametersWithUniforms, strength: number) {
   s.uniforms.uSunRim = STYLE.uSun; s.uniforms.uRimK = STYLE.uRimK;
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform vec3 uSunRim; uniform float uRimK;')
-    .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', TOON_RAMP))
-    .replace('#include <opaque_fragment>', `float rimF = pow(clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.4);
-      outgoingLight = outgoingLight * 1.12 + (uSunRim * 0.7 + 0.3) * rimF * ${strength.toFixed(2)} * uRimK;
+    .replace('#include <opaque_fragment>', `float rimF = pow(clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
+      outgoingLight += (uSunRim * 0.5 + 0.35) * rimF * ${(strength * 0.4).toFixed(2)} * uRimK;
       #include <opaque_fragment>`);
 }
 
@@ -83,6 +79,7 @@ export function outlineMat(w = 0.028, sway = 0, far = OUTLINE_FAR) {
 }
 /** Inverted-hull outline sharing the mesh's geometry (and skeleton for skinned meshes). */
 export function addOutline(mesh: THREE.Mesh, w = 0.028, sway = 0, far = OUTLINE_FAR) {
+  if (!OUTLINES) return mesh;
   let o: THREE.Mesh;
   if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) { const s = new THREE.SkinnedMesh(mesh.geometry, outlineMat(w)); s.bind((mesh as THREE.SkinnedMesh).skeleton, (mesh as THREE.SkinnedMesh).bindMatrix); o = s; }
   else if ((mesh as THREE.InstancedMesh).isInstancedMesh) { const im = mesh as THREE.InstancedMesh, s = new THREE.InstancedMesh(mesh.geometry, outlineMat(w, sway, far), im.count); s.instanceMatrix = im.instanceMatrix; Object.defineProperty(s, 'count', { get: () => im.count, set: () => {} }); s.boundingSphere = im.boundingSphere; s.position.set(0, 0, 0); o = s; }

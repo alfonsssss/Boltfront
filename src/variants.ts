@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { SUN_AZ, SUN_LIGHT_DIR, SUN_SKY_DIR, buildEnv, Post } from './gfx';
 import { terrainWet, world, setWaterLook } from './terrain';
 import { sfx } from './audio';
+import { CUR } from './maps';
 import { STYLE } from './style3d';
 
 // Three looks for the same island, picked at random per battle (override with ?map=sunset|fog|storm).
 // Only light, sky, fog and weather change: the map, cover and balance are identical in all three.
 export type VariantId = 'sunset' | 'fog' | 'storm' | 'night';
 export const VARIANTS: { id: VariantId; name: string }[] = [
-  { id: 'sunset', name: 'Sunset' }, { id: 'fog', name: 'Morning Mist' }, { id: 'storm', name: 'Storm Night' }, { id: 'night', name: 'Moonless Night' },
+  { id: 'sunset', name: 'Clear' }, { id: 'fog', name: 'Morning Mist' }, { id: 'storm', name: 'Storm' }, { id: 'night', name: 'Night' },
 ];
 interface Look {
   sunEl: number; sunSkyEl: number; sun: string; sunI: number; hemiS: string; hemiG: string; hemiI: number; fill: string; fillI: number;
@@ -16,16 +17,20 @@ interface Look {
   fogNear: number; fogFar: number; env: [string, string, string]; envI: number; exposure: number; warm: number; bloom: number;
   water: string; wet: number; rain: boolean;
 }
+/** each map has its own clear-weather light */
+const MAP_LOOK: Record<string, Partial<Look>> = {
+  snow: {}, canyon: {}, volcano: {},
+};
 const LOOKS: Record<VariantId, Look> = {
-  sunset: {
-    sunEl: 0.55, sunSkyEl: 0.1, sun: '#ffc888', sunI: 3.0, hemiS: '#9cb4f0', hemiG: '#7a68a8', hemiI: 1.35, fill: '#a8b4ff', fillI: 0.7,
-    top: '#263a6a', mid: '#b88470', low: '#f2a868', haze: '#f0b88e', cloudA: '#7a6a6c', cloudB: '#ffb070', sunCol: '#ff9a50', stars: 1, cloud: 1, disc: 1,
-    fogNear: 160, fogFar: 520, env: ['#4a5a8a', '#f0b07a', '#5a4a3c'], envI: 1.05, exposure: 0.95, warm: 1, bloom: 0.42, water: '#8a86a8', wet: 0, rain: false,
+  sunset: { // clear late afternoon: warm low sun, pale blue sky
+    sunEl: 0.62, sunSkyEl: 0.34, sun: '#ffd9a6', sunI: 3.9, hemiS: '#c3d0dc', hemiG: '#a8927a', hemiI: 2.0, fill: '#d6dbe2', fillI: 0.7,
+    top: '#4d7296', mid: '#8fabc0', low: '#cfcdbf', haze: '#d3cbb6', cloudA: '#a9adb0', cloudB: '#f6ead6', sunCol: '#ffd9a0', stars: 0, cloud: 1, disc: 0.7,
+    fogNear: 110, fogFar: 620, env: ['#7f9dbb', '#d8ccb4', '#6b5b49'], envI: 0.95, exposure: 0.84, warm: 1, bloom: 0.2, water: '#7f9aa6', wet: 0, rain: false,
   },
   fog: {
-    sunEl: 0.72, sunSkyEl: 0.32, sun: '#fff0d6', sunI: 2.6, hemiS: '#b4c6ee', hemiG: '#8478a8', hemiI: 1.3, fill: '#a8bcf0', fillI: 0.45,
+    sunEl: 0.72, sunSkyEl: 0.32, sun: '#fff0d6', sunI: 2.5, hemiS: '#c2ccd6', hemiG: '#857b6c', hemiI: 1.35, fill: '#c0ccd8', fillI: 0.45,
     top: '#7a98bc', mid: '#b4c4d2', low: '#e0dfd6', haze: '#d4d8d4', cloudA: '#c8ccd2', cloudB: '#fff4e0', sunCol: '#fff0d0', stars: 0, cloud: 0.6, disc: 0.6,
-    fogNear: 45, fogFar: 340, env: ['#8fa8c8', '#e4e2d8', '#6a6458'], envI: 0.9, exposure: 1.0, warm: 0.4, bloom: 0.35, water: '#9aa8b0', wet: 0.25, rain: false,
+    fogNear: 45, fogFar: 340, env: ['#8fa8c8', '#e4e2d8', '#6a6458'], envI: 0.9, exposure: 0.88, warm: 0.4, bloom: 0.2, water: '#9aa8b0', wet: 0.25, rain: false,
   },
   night: { // dark moonlit island: playable by eye up close, night-vision goggles (N) for range
     sunEl: 0.5, sunSkyEl: 0.35, sun: '#9fb4ff', sunI: 0.55, hemiS: '#40508a', hemiG: '#1a1a30', hemiI: 0.45, fill: '#5a6ab0', fillI: 0.25,
@@ -33,9 +38,9 @@ const LOOKS: Record<VariantId, Look> = {
     fogNear: 60, fogFar: 330, env: ['#141c34', '#1c2640', '#0c0c14'], envI: 0.35, exposure: 0.9, warm: 0, bloom: 0.65, water: '#0c1420', wet: 0.1, rain: false,
   },
   storm: {
-    sunEl: 0.62, sunSkyEl: 0.25, sun: '#b4c8ff', sunI: 2.1, hemiS: '#7f92c8', hemiG: '#4a4270', hemiI: 1.35, fill: '#8ea4e0', fillI: 0.6,
-    top: '#0c1430', mid: '#1e2a48', low: '#3a4a6a', haze: '#34425e', cloudA: '#26304a', cloudB: '#4c5a78', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
-    fogNear: 90, fogFar: 420, env: ['#2e3a60', '#4a5878', '#2a2838'], envI: 0.85, exposure: 1.32, warm: 0, bloom: 0.5, water: '#2c3848', wet: 1, rain: true,
+    sunEl: 0.62, sunSkyEl: 0.25, sun: '#cbd6e6', sunI: 1.9, hemiS: '#93a3b6', hemiG: '#54504a', hemiI: 1.45, fill: '#9fb0c6', fillI: 0.6,
+    top: '#27323e', mid: '#3f4d5a', low: '#66727a', haze: '#5d6970', cloudA: '#37424c', cloudB: '#6d7a84', sunCol: '#8094c0', stars: 0, cloud: 2.2, disc: 0.0,
+    fogNear: 90, fogFar: 420, env: ['#4a5866', '#6c7880', '#3a3733'], envI: 0.85, exposure: 1.32, warm: 0, bloom: 0.25, water: '#3d4a52', wet: 1, rain: true,
   },
 };
 
@@ -51,11 +56,11 @@ export function pickVariant(pref?: string): VariantId {
   const m = location.search.match(/map=(sunset|fog|storm|night)/);
   if (m) return m[1] as VariantId;
   if (pref && VARIANTS.some((v) => v.id === pref)) return pref as VariantId;
-  return VARIANTS[Math.floor(Math.random() * VARIANTS.length)].id;
+  const r = Math.random(); return r < 0.7 ? 'sunset' : r < 0.85 ? 'fog' : 'storm'; // night only when chosen: it hides the map
 }
 
 export function applyVariant(id: VariantId, c: VariantCtx) {
-  ctx = c; cur = id; const L = look = LOOKS[id];
+  ctx = c; cur = id; const L = look = id === 'sunset' ? { ...LOOKS.sunset, ...MAP_LOOK[CUR.id] } : LOOKS[id];
   const el = L.sunEl; SUN_LIGHT_DIR.set(SUN_AZ.x, el, SUN_AZ.z).normalize(); SUN_SKY_DIR.set(SUN_AZ.x, L.sunSkyEl, SUN_AZ.z).normalize();
   c.sun.color.set(L.sun); c.sun.intensity = L.sunI;
   c.hemi.color.set(L.hemiS); c.hemi.groundColor.set(L.hemiG); c.hemi.intensity = L.hemiI;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { height, normalAt, obstacles, MAP, WATER, world } from './terrain';
+import { groundAt, pushOut } from './solids';
 import { TEAM_COLORS } from './robot';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { rimMaterial, addOutline, stylePatch } from './style3d';
@@ -257,7 +258,7 @@ const tmpN = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THRE
 /** throttle -1..1, steer -1..1 */
 export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: number) {
   const s = v.spec;
-  const n = normalAt(v.pos.x, v.pos.z, tmpN);
+  const n = v.pos.y > height(v.pos.x, v.pos.z) + 0.7 ? tmpN.set(0, 1, 0) : normalAt(v.pos.x, v.pos.z, tmpN);
   const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
   const slope = -(n.x * fx + n.z * fz); // >0 uphill
   let target = throttle > 0 ? throttle * s.maxSpeed : throttle * s.reverse;
@@ -275,19 +276,24 @@ export function driveVehicle(v: Vehicle, throttle: number, steer: number, dt: nu
     const d2 = dx * dx + dz * dz;
     if (d2 < rr * rr && v.pos.y < o.top - 0.4) { const d = Math.sqrt(d2) || 0.01; nx = o.x + dx / d * rr; nz = o.z + dz / d * rr; v.speed *= 0.6; }
   }
+  { // buildings, walls and containers: a circle at the nose and one at the tail
+    const L = Math.max(0, s.half[2] - s.half[0]) * 0.9, sx = Math.sin(v.yaw) * L, sz = Math.cos(v.yaw) * L, R = s.half[0] * 0.95, mt = s.kind === 'mech' ? 2.2 : 0.6;
+    for (const k of L > 0.2 ? [1, -1] : [0]) { const px = nx + sx * k, pz = nz + sz * k, q = pushOut(px, pz, v.pos.y, R, 2.2, mt); if (q.hit) { const ex = q.x - px, ez = q.z - pz, l = Math.hypot(ex, ez) || 1, head = Math.abs((ex * Math.sin(v.yaw) + ez * Math.cos(v.yaw)) / l); nx += ex; nz += ez; if (k) v.yaw += Math.max(-0.03, Math.min(0.03, (ex * Math.cos(v.yaw) - ez * Math.sin(v.yaw)) * k * 0.12)); v.speed *= 1 - 0.35 * head; } }
+  }
+  const F = (x: number, z: number) => groundAt(x, z, v.pos.y, height(x, z));
   const lim = MAP * 0.95;
   nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
-  if (height(nx, nz) < WATER + 0.5) { nx = v.pos.x; nz = v.pos.z; v.speed *= -0.3; }
+  if (F(nx, nz) < WATER + 0.5) { nx = v.pos.x; nz = v.pos.z; v.speed *= -0.3; }
   v.pos.x = nx; v.pos.z = nz;
-  const g = height(nx, nz);
+  const g = F(nx, nz);
   v.vy -= 22 * dt; v.pos.y += v.vy * dt;
   if (v.pos.y <= g) { v.pos.y = g; v.vy = 0; }
   else if (v.pos.y - g < 0.5 && v.vy <= 0) { v.pos.y = g; v.vy = 0; }
   // orient to ground: average normal under the hull
   const hz = s.half[2] * 0.8, hx = s.half[0] * 0.8;
   const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
-  const hf = height(nx + sy * hz, nz + cy * hz), hb = height(nx - sy * hz, nz - cy * hz);
-  const hr = height(nx - cy * hx, nz + sy * hx), hl = height(nx + cy * hx, nz - sy * hx);
+  const hf = F(nx + sy * hz, nz + cy * hz), hb = F(nx - sy * hz, nz - cy * hz);
+  const hr = F(nx - cy * hx, nz + sy * hx), hl = F(nx + cy * hx, nz - sy * hx);
   const mech = s.kind === 'mech'; const pitch = mech ? 0 : Math.atan2(hb - hf, hz * 2), roll = mech ? 0 : Math.atan2(hr - hl, hx * 2);
   const e = new THREE.Euler(pitch, v.yaw, roll, 'YXZ');
   tmpQ.setFromEuler(e);

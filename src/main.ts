@@ -7,10 +7,12 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import '@fontsource/barlow-condensed/latin-900.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { buildTerrain, applyMap, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
+import { loadKit, shadowPass } from './kit';
+import { buildTerrain, updateMapLod, applyMap, pointY, floorAt, coverDist, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
 import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
-import { buildNav, walkableTo } from './nav';
+import { buildNav, walkableTo, setFlagY, navStats, flowDir, findPath, routeCost } from './nav';
+import * as solidsMod from './solids';
 import { MAPS, CUR, pickMap, mapFromUrl } from './maps';
 import { Tutorial } from './tutorial';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
@@ -33,9 +35,9 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
   mark('boot');
-  const models = new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels(); // Blender guns load while the SDK starts
+  const kit = loadKit(); const models = new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels(); // Blender guns load while the SDK starts
   await Platform.init(); Platform.loadingStart(); // the SDK only exists after init: Loading Start must come after it
-  await models; mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
+  await Promise.all([models, kit]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
   if (new URLSearchParams(location.search).has('fresh')) { Platform.setItem(SAVE_KEY, ''); try { localStorage.removeItem(SAVE_KEY); } catch {} const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.toString()); }
   save = loadSave();
@@ -69,6 +71,8 @@ async function boot() {
   const { sun, hemi, fill } = buildLights(scene, quality);
 
   applyMap(pickMap(mapFromUrl() ?? save.map));
+  setFlagY((p) => pointY(POINTS.indexOf(p as any)));
+  scene.onBeforeRender = () => { shadowPass.on = false; }; { const up = sun.shadow.updateMatrices.bind(sun.shadow); sun.shadow.updateMatrices = (l) => { shadowPass.on = true; up(l); }; }
   mark('renderer'); buildTerrain(scene); mark('terrain');
   buildNav(); mark('nav');
   const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200);
@@ -119,7 +123,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage };
+  (window as any).__game = () => game; (window as any).__newGame = newGame; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__bases = BASES; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage, floorAt, coverDist, pointY, navStats, flowDir, findPath, routeCost, solids: solidsMod };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame(); (window as any).__THREE = THREE;
 
@@ -383,7 +387,7 @@ async function boot() {
   const tmpCam = new THREE.Vector3();
   let dailyT = 0;
   const loop = (now: number) => {
-    requestAnimationFrame(loop);
+    if (!(window as any).__hold) requestAnimationFrame(loop); // tests stop the clock with __hold and draw single frames with __frame
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
     const running = state === 'play' || state === 'dead' || state === 'over' || state === 'start';
     if (running && !Platform.adPlaying) {
@@ -404,7 +408,7 @@ async function boot() {
       spotRefresh -= dt;
       if (spotRefresh <= 0) { spotRefresh = 0.3; const box = overlay.querySelector('.spots'); if (box) { box.innerHTML = spotsHtml(); bindSpots(); } }
     }
-    game.updateCamera(dt);
+    if ((window as any).__view) (window as any).__view(camera); else game.updateCamera(dt);
     if (game.over) { // slow orbit around the battlefield after the battle
       orbitA += dt * 0.07;
       camera.position.lerp(tmpCam.set(Math.sin(orbitA) * 150, 70, Math.cos(orbitA) * 150), Math.min(1, dt * 1.2));
@@ -431,6 +435,7 @@ async function boot() {
     followSun(sun, game.player.alive && !game.fpv.drone.on ? game.player.pos : camera.position);
     // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
     sun.shadow.autoUpdate = false; if ((frameNo++ & 1) === 0) sun.shadow.needsUpdate = true;
+    updateMapLod(camera.position, 70 / camera.fov);
     sky.position.copy(camera.position);
     hud.update(dt);
     tut.update(dt, game, state === 'play' && !game.over);
@@ -443,7 +448,7 @@ async function boot() {
     post!.composer.render(dt);
     if (drawn < 3 && ++drawn === 1) { mark('first-frame'); hideBoot(); }
   };
-  let drawn = 0;
+  let drawn = 0; (window as any).__frame = loop; (window as any).__state = () => state; (window as any).__cam = camera; (window as any).__scene = scene;
   // the loading screen stays until the first frames (with shadows) are on screen, so the menu never appears frozen
   const hideBoot = () => { const bootEl = document.getElementById('boot'); if (bootEl) { bootEl.style.opacity = '0'; setTimeout(() => bootEl.remove(), 450); } Platform.loadingStop(); };
   // compile every shader while the loading screen is still up (parallel compile where the GPU driver supports it),

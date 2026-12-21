@@ -369,7 +369,7 @@ export function setKitLook(m: RobotModel, kit: string, jetpack = true) {
   const k = (kit === 'assault' && !jetpack ? 'rifleman' : kit) as KitLook;
   if (m.kit === k) return;
   m.kit = k; m.mesh.geometry = bodyGeo({ team: m.team, kit: k, player: m.isPlayer, skin: m.skin, goggles: m.goggles, lo: false });
-  (m.mesh.children.find((c) => c.name === 'outline') as THREE.Mesh).geometry = m.mesh.geometry;
+  { const o = m.mesh.children.find((c) => c.name === 'outline') as THREE.Mesh | undefined; if (o) o.geometry = m.mesh.geometry; }
   if ((m as any).lod) { m.root.remove((m as any).lod); (m as any).lod = null; }
   if ((m as any).xray) { m.root.remove((m as any).xray); (m as any).xray = null; }
 }
@@ -528,7 +528,7 @@ export function resetSoldier(m: RobotModel) {
   m.root.visible = true;
 }
 /** Per frame: tumble, helmet bounce, puff at 1.5 s, remove at ~1.7 s. */
-export function updateDying(dt: number, ground: (x: number, z: number) => number, fx: DeathFx) {
+export function updateDying(dt: number, ground: (x: number, z: number, y: number) => number, fx: DeathFx) {
   for (const m of dying) {
     const d = m.dying!; d.t += dt; const t = d.t;
     const fall = Math.min(1, t / 0.55), ease = fall * fall * (3 - 2 * fall);
@@ -545,7 +545,7 @@ export function updateDying(dt: number, ground: (x: number, z: number) => number
     const h = d.helmet;
     if (h) {
       d.hv.y -= 20 * dt; h.position.addScaledVector(d.hv, dt); h.rotation.x += d.hv.z * dt * 2; h.rotation.z -= d.hv.x * dt * 2;
-      const gy = ground(h.position.x, h.position.z) + 0.2;
+      const gy = ground(h.position.x, h.position.z, h.position.y) + 0.2;
       if (h.position.y < gy) { h.position.y = gy; if (d.hv.y < -2) { d.hv.y *= -0.45; d.hv.x *= 0.6; d.hv.z *= 0.6; fx.dust(h.position); } else { d.hv.y = 0; d.hv.x *= 0.9; d.hv.z *= 0.9; } }
     }
     if (t > 1.5 && !d.puffed) { d.puffed = true; m.root.updateWorldMatrix(true, false); const p = new THREE.Vector3().setFromMatrixPosition(m.body.matrixWorld); fx.puff(p); if (h) fx.puff(h.position.clone()); }

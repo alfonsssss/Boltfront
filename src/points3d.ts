@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rimMaterial, addOutline } from './style3d';
-import { height, POINTS } from './terrain';
+import { floorAt, pointY, POINTS } from './terrain';
 import { shared } from './gfx';
 import { TEAM_COLORS } from './robot';
 
@@ -88,23 +88,23 @@ function flagMaterial() {
 
 export function buildPointVisuals(parent: THREE.Object3D): PointVis[] {
   const out: PointVis[] = [];
-  const mastMat = rimMaterial(0.35, { vertexColors: false, color: '#f4e6c8', key: 'mast' });
-  const baseMat = rimMaterial(0.35, { vertexColors: false, color: '#7a6a8a', key: 'pbase' });
-  for (const p of POINTS) {
+  const mastMat = rimMaterial(0.35, { vertexColors: false, color: '#8f8b80', key: 'mast' });
+  const baseMat = rimMaterial(0.35, { vertexColors: false, color: '#7d776c', key: 'pbase' });
+  POINTS.forEach((p, pi) => {
     const root = new THREE.Group(); parent.add(root);
-    const h = height(p.x, p.z);
+    const h = pointY(pi);
     const pos = new THREE.Vector3(p.x, h, p.z);
     // ground ring that follows the terrain
     const SEG = 96, rin = p.r - 0.9, rout = p.r + 0.2;
-    const posA: number[] = [], rA: number[] = [], aA: number[] = [], idx: number[] = [];
+    const posA: number[] = [], rA: number[] = [], aA: number[] = [], idx: number[] = [], gap = new Set<number>();
     for (let i = 0; i <= SEG; i++) {
       const a = (i / SEG) * Math.PI * 2;
       const sx = Math.sin(a), cz = Math.cos(a); // clockwise from north (+z) seen from above
       for (const [rr, rv] of [[rin, 0], [rout, 1]] as const) {
         const x = p.x + sx * rr, z = p.z + cz * rr;
-        posA.push(x, height(x, z) + 0.12, z); rA.push(rv); aA.push(i / SEG);
+        const f = floorAt(x, z, h + 0.6); posA.push(x, f + 0.12, z); if (Math.abs(f - h) > 2.5) gap.add(i); rA.push(rv); aA.push(i / SEG);
       }
-      if (i < SEG) { const b = i * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+      if (i > 0 && !gap.has(i) && !gap.has(i - 1)) { const b = i * 2 - 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(posA, 3));
@@ -118,13 +118,13 @@ export function buildPointVisuals(parent: THREE.Object3D): PointVis[] {
     const fg = new THREE.PlaneGeometry(2.4, 1.4, 16, 6); fg.translate(1.2, 0, 0);
     const flag = new THREE.Mesh(fg, fm.m); flag.position.set(0.08, 6.2, 0); pole.add(flag);
     // beacon on top
-    const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: NEUTRAL.clone().multiplyScalar(3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    beacon.position.set(p.x, h + 7.6, p.z); beacon.scale.setScalar(1.2); root.add(beacon);
+    const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: NEUTRAL.clone().multiplyScalar(1.2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    beacon.position.set(p.x, h + 7.6, p.z); beacon.scale.setScalar(0.5); root.add(beacon);
     // holographic letter
     const holo = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(p.name), depthTest: false, depthWrite: false, transparent: true, color: NEUTRAL.clone() }));
     holo.position.set(p.x, h + 10.5, p.z); holo.scale.setScalar(2.4); holo.renderOrder = 10; root.add(holo);
     out.push({ root, ring, ringU: rm.u as any, flag, flagU: fm.u as any, beacon, holo, pos });
-  }
+  });
   return out;
 }
 
@@ -139,8 +139,8 @@ export function updatePointVis(v: PointVis, owner: number, ctl: number, conteste
   v.flagU.uEmb.value = owner + 1;
   v.flag.position.y = 1.3 + Math.abs(ctl) * 4.9;
   const d = cam.distanceTo(v.pos);
-  (v.beacon.material as THREE.SpriteMaterial).color.copy(own).multiplyScalar(3 + Math.sin(time * 3) * 0.6);
-  v.beacon.scale.setScalar(0.9 + d * 0.014);
+  (v.beacon.material as THREE.SpriteMaterial).color.copy(own).multiplyScalar(1.6 + Math.sin(time * 3) * 0.3);
+  v.beacon.scale.setScalar(0.35 + d * 0.01);
   const hm = v.holo.material as THREE.SpriteMaterial;
   hm.color.copy(own);
   hm.opacity = Math.min(1, Math.max(0, (d - 10) / 10)) * Math.min(1, Math.max(0.35, (260 - d) / 120));

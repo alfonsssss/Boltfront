@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, Obstacle } from './terrain';
+import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY } from './terrain';
+import { waveFlag } from './maps';
+import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
 import { animateGun } from './guns';
 import { rimMaterial } from './style3d';
 import { buildRobot, animateRobot, setGun, setRobotFade, setRobotLod, setRobotOutline, setRobotDamaged, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
@@ -8,11 +10,10 @@ import { buildPointVisuals, updatePointVis, PointVis } from './points3d';
 import { FX, FlashKind } from './fx';
 import { sfx } from './audio';
 import { input } from './input';
-import { flowDir, routeCost } from './nav';
+import { flowDir, routeCost, findPath, clearWalk, standNear } from './nav';
 import { Kits, KitId, KITS, attachKit, maxHp } from './kits';
 import { Streaks, StreakId, STREAKS } from './streaks';
 import { Waves } from './waves';
-import { Buildings } from './buildings';
 import { Chaos } from './chaos';
 import { Tactics } from './tactics';
 import { Fpv } from './fpv';
@@ -103,13 +104,14 @@ export interface Unit {
   hp: number; alive: boolean; respawnT: number; protectT: number; lastHurt: number;
   weapon: 0 | 1; mag: number; reloadT: number; rockets: number; fireT: number; prim: Weapon; gad: Gadget;
   walk: number; moveAmt: number;
+  crouch: number; lane: number; path: [number, number][] | null; navT: number; navX: number; navZ: number; noPath?: boolean;
   // ai
   target: Unit | null; thinkT: number; goal: THREE.Vector3; goalPoint: number;
   burst: number; burstPause: number; aimErr: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number;
   kills: number; deaths: number; caps: number;
   vehicle: Vehicle | null; claim: Vehicle | null; claimT?: number; revT: number; vStuck: number; squad: boolean;
   // cover / flank / grenade AI, assist tracking
-  cover: { x: number; z: number; px: number; pz: number } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number;
+  cover: { x: number; z: number; px: number; pz: number; low: boolean } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number;
   flank: number; nades: number; nadeCd: number; playerHitT: number; supplyT: number;
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
   role: number; grp: number; lead: Unit | null; ordV: number; wpOn: boolean;
@@ -122,7 +124,7 @@ export interface PointState { owner: number; ctl: number; contested: boolean; pr
 export interface Rocket { m: THREE.Mesh; v: THREE.Vector3; team: number; owner: Unit; t: number; gad: Gadget }
 export interface FeedItem { killer: string; kTeam: number; victim: string; vTeam: number; rocket: boolean; t: number; w: string; me: boolean }
 
-const BOT_NAMES = ['Moose', 'Pepper', 'Ziggy', 'Biscuit', 'Maverick', 'Pickles', 'Ace', 'Noodle', 'Bear', 'Sunny', 'Dash', 'Mittens', 'Rocket', 'Waffles', 'Tank', 'Juniper', 'Fox', 'Pretzel', 'Blaze', 'Cookie', 'Hawk', 'Taco', 'Mango', 'Ranger', 'Scout', 'Pebble', 'Viking', 'Clover', 'Bandit', 'Nugget', 'Ghost', 'Sparky'];
+const BOT_NAMES = ['Viking', 'Hawk', 'Ghost', 'Raven', 'Maverick', 'Atlas', 'Falcon', 'Nomad', 'Striker', 'Ranger', 'Wolf', 'Cobra', 'Saber', 'Titan', 'Bishop', 'Drake', 'Hunter', 'Reaper', 'Badger', 'Condor', 'Forge', 'Gunner', 'Havoc', 'Jaguar', 'Kodiak', 'Lancer', 'Onyx', 'Phantom', 'Quarry', 'Rook', 'Sentry', 'Vandal'];
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpN = new THREE.Vector3();
 
@@ -148,7 +150,7 @@ export class Game {
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; buildings: Buildings | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; jets!: Jets; boats!: Boats; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
+  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; jets!: Jets; boats!: Boats; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   events: { type: string; data?: any }[] = [];
   rocketGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 6);
@@ -235,8 +237,7 @@ export class Game {
       FL_CHAIN.forEach((pi, k) => { const s = this.points[pi]; if (k < 2) { s.owner = 0; s.ctl = 1; } else if (k > 2) { s.owner = 1; s.ctl = -1; } });
       this.flK = 2;
     }
-    if (this.mode === 'waves') { const s = this.points[2]; s.owner = 0; s.ctl = 1; this.waves = new Waves(this); }
-    else this.buildings = new Buildings(scene);
+    if (this.mode === 'waves') { const s = this.points[waveFlag()]; s.owner = 0; s.ctl = 1; this.waves = new Waves(this); }
     this.computeFronts(0); this.computeFronts(1);
     // stagger initial spawns so the first wave arrives over a few seconds
     for (const u of this.units) { this.spawn(u, true); if (!u.isPlayer) u.thinkT = Math.random() * 0.5; }
@@ -285,7 +286,7 @@ export class Game {
       for (let r = 4; r <= 90 && !best; r += 3) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, px = v.pos.x + Math.sin(a) * r, pz = v.pos.z + Math.cos(a) * r; if (height(px, pz) > WATER + 0.9) { best = [px, pz]; break; } }
       if (best) { x = best[0]; z = best[1]; }
     }
-    u.pos.set(x, height(x, z), z); u.vy = 0;
+    { const [sx, sy, sz] = standNear(x, z, v.pos.y); u.pos.set(sx, sy, sz); } u.vy = 0;
     u.model.root.visible = true; u.model.root.position.copy(u.pos);
     if (u.isPlayer) sfx.click();
   }
@@ -362,7 +363,7 @@ export class Game {
       id, name, team, isPlayer, model,
       pos: new THREE.Vector3(), vy: 0, onGround: true, vel: new THREE.Vector3(),
       yaw: 0, pitch: 0, hp: 100, alive: false, respawnT: 0, protectT: 0, lastHurt: -99,
-      weapon: 0, mag: RIFLE.mag, reloadT: 0, rockets: ROCKETS_MAX, prim: RIFLE, gad: GADGETS[0], fireT: 0, walk: 0, moveAmt: 0,
+      weapon: 0, mag: RIFLE.mag, reloadT: 0, rockets: ROCKETS_MAX, prim: RIFLE, gad: GADGETS[0], fireT: 0, walk: 0, moveAmt: 0, crouch: 0, lane: id % 3, path: null, navT: 0, navX: 0, navZ: 0,
       target: null, thinkT: 0, goal: new THREE.Vector3(), goalPoint: -1,
       burst: 0, burstPause: 0, aimErr: 1, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0,
       kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
@@ -378,8 +379,8 @@ export class Game {
     const wood = rimMaterial(0.35, { vertexColors: false, color: '#5f9a5a', key: 'crate' }), trim = rimMaterial(0.35, { vertexColors: false, color: '#f2b632', key: 'cratetrim' });
     POINTS.forEach((pt, i) => {
       const L = Math.hypot(pt.x, pt.z); const ox = L > 1 ? pt.z / L : 1, oz = L > 1 ? -pt.x / L : 0;
-      const x = pt.x + ox * pt.r * 0.55, z = pt.z + oz * pt.r * 0.55;
-      const g = new THREE.Group(); g.position.set(x, height(x, z), z); g.rotation.y = Math.atan2(ox, oz);
+      const sp = this.spotAt(i, pt.x + ox * pt.r * 0.55, pt.z + oz * pt.r * 0.55, new THREE.Vector3()), x = sp.x, z = sp.z;
+      const g = new THREE.Group(); g.position.set(x, sp.y, z); g.rotation.y = Math.atan2(ox, oz);
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.62, 0.8), wood); body.position.y = 0.31; body.castShadow = true; g.add(body);
       for (const y of [0.08, 0.56]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.08, 0.84), trim); b.position.y = y; g.add(b); }
       const lid = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.7), trim); lid.position.y = 0.67; g.add(lid);
@@ -412,7 +413,7 @@ export class Game {
     for (const v of this.vehicles) this.scene.remove(v.root);
     this.camera.remove(this.viewGun);
     for (const r of this.rockets) this.scene.remove(r.m);
-    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose(); this.streaks.dispose(); this.waves?.dispose(); this.buildings?.dispose(); this.chaos.dispose(); this.fpv.dispose();
+    this.scene.remove(this.worldRoot); this.fx.dispose(); this.kits.dispose(); this.streaks.dispose(); this.waves?.dispose(); this.chaos.dispose(); this.fpv.dispose();
   }
 
   spawnSpots(team: number) {
@@ -437,7 +438,7 @@ export class Game {
   /** spawn choices for the player's spawn screen: base, own uncontested flags, squad mates */
   spawnOptions(): SpawnOpt[] {
     if (this.mode === 'waves') {
-      const o: SpawnOpt[] = [{ key: 2, x: POINTS[2].x, z: POINTS[2].z, yaw: 0, label: 'CORE', ok: true, why: '', squad: false }];
+      const o: SpawnOpt[] = [{ key: waveFlag(), x: POINTS[waveFlag()].x, z: POINTS[waveFlag()].z, yaw: 0, label: 'CORE', ok: true, why: '', squad: false }];
       for (const m of this.squad) { if (!m.alive) continue; const why = this.safeMate(m); o.push({ key: 100 + m.id, x: m.pos.x, z: m.pos.z, yaw: m.yaw, label: m.name, ok: !why, why, squad: true }); }
       return o;
     }
@@ -459,14 +460,14 @@ export class Game {
     let mate: Unit | null = null;
     if (u.isPlayer && !this.autopilot && this.mode === 'waves') {
       const k = this.playerSpawnPoint; if (k >= 100) { const m = this.squad.find((q) => q.id === k - 100); if (m && !this.safeMate(m)) mate = m; }
-      if (!mate) spot = { ...POINTS[2], pi: 2 };
+      if (!mate) spot = { ...POINTS[waveFlag()], pi: waveFlag() };
     } else if (u.isPlayer && !this.autopilot) {
       const k = this.playerSpawnPoint;
       if (k >= 100) { const m = this.squad.find((q) => q.id === k - 100); if (m && !this.safeMate(m)) mate = m; else this.playerSpawnPoint = this.defaultSpawn(); }
       if (!mate && this.playerSpawnPoint >= 0 && this.playerSpawnPoint < 100) { const s = this.points[this.playerSpawnPoint]; if (s.owner === 0 && !s.contested) spot = { ...POINTS[this.playerSpawnPoint], pi: this.playerSpawnPoint }; }
       if (!mate && this.playerSpawnPoint >= 100) { const d = this.defaultSpawn(); if (d >= 0 && d < 100) spot = { ...POINTS[d], pi: d }; else if (d >= 100) mate = this.squad.find((q) => q.id === d - 100) ?? null; }
     } else if (this.mode === 'waves') {
-      spot = { ...POINTS[2], pi: 2 };
+      spot = { ...POINTS[waveFlag()], pi: waveFlag() };
     } else if (!initial && this.mode === 'frontline') {
       const f = this.frontFlag(u.team); if (f >= 0 && Math.random() < 0.8) spot = { ...POINTS[f], pi: f };
     } else if (!initial) {
@@ -489,10 +490,9 @@ export class Game {
     if (mate) { // 2-3 m behind the squad mate, facing the same way
       const back = 2 + Math.random(), side = (Math.random() - 0.5) * 1.5;
       x = mate.pos.x - Math.sin(mate.yaw) * back + Math.cos(mate.yaw) * side; z = mate.pos.z - Math.cos(mate.yaw) * back - Math.sin(mate.yaw) * side;
-      if (height(x, z) < WATER + 0.7 || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.5)) { x = mate.pos.x; z = mate.pos.z; }
       yaw = mate.yaw;
     }
-    u.pos.set(x, height(x, z), z);
+    { const [sx, sy, sz] = standNear(x, z, mate ? mate.pos.y : spot.pi >= 0 ? pointY(spot.pi) : undefined); x = sx; z = sz; u.pos.set(sx, sy, sz); u.crouch = 0; u.path = null; u.navT = 0; }
     u.vy = 0; u.vel.set(0, 0, 0);
     u.yaw = yaw;
     u.pitch = 0;
@@ -604,8 +604,9 @@ export class Game {
     let best: Unit | null = null, bestT = max, head = false;
     for (const u of this.units) {
       if (!u.alive || u.team === ignoreTeam || u.vehicle) continue;
+      const ck = 1 - 0.3 * u.crouch;
       for (const [cy, r, isHead] of [[1.95, 0.32, true], [1.3, 0.5, false], [0.6, 0.38, false]] as const) {
-        const cx = u.pos.x - o.x, cyy = u.pos.y + cy - o.y, cz = u.pos.z - o.z;
+        const cx = u.pos.x - o.x, cyy = u.pos.y + cy * ck - o.y, cz = u.pos.z - o.z;
         const tc = cx * d.x + cyy * d.y + cz * d.z; if (tc < 0) continue;
         const d2 = cx * cx + cyy * cyy + cz * cz - tc * tc; if (d2 > r * r) continue;
         const t = tc - Math.sqrt(r * r - d2);
@@ -633,6 +634,8 @@ export class Game {
     g.add(arms.right, arms.left);
   }
 
+  /** where a bot's shot starts for the rules: from its shoulder, whatever the model on screen is doing (far soldiers are not posed) */
+  gunPos(u: Unit, out: THREE.Vector3) { return out.set(u.pos.x + Math.sin(u.yaw) * 0.35, u.pos.y + EYE - 0.12 - 0.45 * u.crouch, u.pos.z + Math.cos(u.yaw) * 0.35); }
   muzzlePos(u: Unit, out: THREE.Vector3) {
     if (u.isPlayer && this.firstPerson && this.viewGun.visible) { this.viewGun.getObjectByName('muzzle')!.getWorldPosition(out); return out; }
     // pose the robot for this exact frame first, so the flash sits on the barrel even while moving/turning
@@ -755,7 +758,6 @@ export class Game {
   explode(p: THREE.Vector3, owner: Unit, gad: Gadget = GADGETS[0]) {
     const R = gad.radius;
     if (world) for (const it of world.inRadius(p, R * 0.8)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, owner); }
-    this.buildings?.blast(p, R, gad.dmg, this.fx);
     this.fx.explosion(p, gad.id === 'airbomb' ? 7 : gad.id === 'shell' ? 5 : 4, gad.id === 'grenade' ? 'grenade' : gad.id === 'shell' || gad.id === 'airbomb' ? 'shell' : 'rocket');
     { const bd = this.camera.position.distanceTo(p); sfx.boom(bd, p); if (bd < 40) this.combat = Math.min(1, this.combat + 0.25); }
     for (const u of this.units) {
@@ -779,7 +781,7 @@ export class Game {
     if (u.empT > this.time) { u.fireT = 0.4; return; } // EMP: weapons offline
     const w = u.prim;
     u.fireT = 1 / w.botRate;
-    const from = this.muzzlePos(u, new THREE.Vector3());
+    const from = this.gunPos(u, new THREE.Vector3());
     const tp = tmpV.copy(t.pos).setY(t.pos.y + 1.25);
     const dist = from.distanceTo(tp);
     // hit chance from distance, aim settle, target motion
@@ -811,8 +813,8 @@ export class Game {
           if (md < 2.5 && md > 0.2 && Math.random() < 0.7) { const rx = -Math.cos(this.camYaw), rz = Math.sin(this.camYaw); sfx.whizz(Math.max(-1, Math.min(1, (cx * rx + cz * rz) / md))); } }
       }
     }
+    const pdx = from.distanceToSquared(this.camera.position); if (pdx < 3600) this.muzzlePos(u, from); // what you see starts at the barrel
     this.fx.tracer(from, end, u.team, fxKind(w));
-    const pdx = from.distanceToSquared(this.camera.position);
     this.fx.flash(from, fxKind(w), tmpV2.copy(end).sub(from).normalize(), pdx < 900); u.model.kick = 1; if (pdx < 900) this.ejectShell(u);
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 150 && Math.random() < 0.6) sfx.shoot(pd, w.id, from);
@@ -833,24 +835,47 @@ export class Game {
     u.vel.x += (sx - u.vel.x) * Math.min(1, acc * dt);
     u.vel.z += (sz - u.vel.z) * Math.min(1, acc * dt);
     if (jump && u.onGround) { u.vy = 7.5; u.onGround = false; }
+    const oy = u.pos.y, H = BODY_H - 0.5 * u.crouch;
     let nx = u.pos.x + u.vel.x * dt, nz = u.pos.z + u.vel.z * dt;
-    // obstacles (push out of cylinders when below their top)
-    for (const o of obstacles) {
+    // walls, crates, houses, trees
+    const q = pushOut(nx, nz, oy, undefined, H, u.onGround ? STEP_UP : 0.3);
+    if (q.hit) { const ex = q.x - nx, ez = q.z - nz, l = Math.hypot(ex, ez); if (l > 1e-5) { const v = (u.vel.x * ex + u.vel.z * ez) / l; if (v < 0) { u.vel.x -= (ex / l) * v; u.vel.z -= (ez / l) * v; } } nx = q.x; nz = q.z; }
+    for (const o of obstacles) { // round obstacles (the fort in WAVES)
       const dx = nx - o.x, dz = nz - o.z; const rr = o.r + 0.45;
       if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
       const d2 = dx * dx + dz * dz;
-      if (d2 < rr * rr && u.pos.y < o.top - 0.3) { const d = Math.sqrt(d2) || 0.01; nx = o.x + dx / d * rr; nz = o.z + dz / d * rr; }
+      if (d2 < rr * rr && oy < o.top - 0.3) { const d = Math.sqrt(d2) || 0.01; nx = o.x + dx / d * rr; nz = o.z + dz / d * rr; }
     }
     // world bounds and water
     const lim = MAP * 0.95;
     nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
-    if (height(nx, nz) < WATER + 0.6) { nx = u.pos.x; nz = u.pos.z; u.vel.x *= -0.2; u.vel.z *= -0.2; }
+    if (height(nx, nz) < WATER + 0.6 && floorAt(nx, nz, oy) < WATER + 0.6) { nx = u.pos.x; nz = u.pos.z; u.vel.x *= -0.2; u.vel.z *= -0.2; }
     u.pos.x = nx; u.pos.z = nz;
-    const g = height(nx, nz);
-    u.vy -= GRAV * dt; u.pos.y += u.vy * dt;
-    if (u.pos.y <= g) { u.pos.y = g; u.vy = 0; u.onGround = true; }
-    else if (u.onGround && u.pos.y - g < 0.6 && u.vy <= 0) { u.pos.y = g; u.vy = 0; } // stick to slopes going down
-    else u.onGround = false;
+    u.vy -= GRAV * dt; let ny = oy + u.vy * dt;
+    if (u.vy > 0) { const c = ceilingAt(nx, nz, oy) - H - 0.05; if (ny > c) { ny = Math.max(oy, c); u.vy = 0; } }
+    const g = floorAt(nx, nz, u.onGround ? oy : Math.max(oy, ny) - STEP_UP + 0.12);
+    if (ny <= g) { u.pos.y = g; u.vy = 0; u.onGround = true; }
+    else if (u.onGround && ny - g < 0.6 && u.vy <= 0) { u.pos.y = g; u.vy = 0; } // stick to slopes and stairs going down
+    else { u.pos.y = ny; u.onGround = false; }
+  }
+
+  /** walking direction toward a spot nearby: straight when nothing is in the way, else along a short path around it */
+  steerTo(u: Unit, tx: number, tz: number, ty?: number): [number, number] {
+    const dx = tx - u.pos.x, dz = tz - u.pos.z, d = Math.hypot(dx, dz) || 1;
+    if (d < 0.9) return [dx / d, dz / d];
+    if (u.navT <= this.time || Math.abs(u.navX - tx) > 1.5 || Math.abs(u.navZ - tz) > 1.5) {
+      u.navX = tx; u.navZ = tz; u.navT = this.time + 0.7 + Math.random() * 0.5;
+      u.path = clearWalk(u.pos.x, u.pos.z, u.pos.y, tx, tz) ? null : findPath(u.pos.x, u.pos.z, u.pos.y, tx, tz, ty); u.noPath = !u.path && !clearWalk(u.pos.x, u.pos.z, u.pos.y, tx, tz);
+    }
+    const p = u.path; if (!p || !p.length) return [dx / d, dz / d];
+    while (p.length > 1 && Math.hypot(p[0][0] - u.pos.x, p[0][1] - u.pos.z) < 0.75) p.shift();
+    const ex = p[0][0] - u.pos.x, ez = p[0][1] - u.pos.z, l = Math.hypot(ex, ez) || 1; return [ex / l, ez / l];
+  }
+  /** a random standing spot on the flag's own floor, at most r from the pole */
+  spotAt(pi: number, x: number, z: number, out: THREE.Vector3) {
+    const p = POINTS[pi], y = pointY(pi);
+    for (let k = 1; k > 0; k -= 0.2) { const sx = p.x + (x - p.x) * k, sz = p.z + (z - p.z) * k, f = floorAt(sx, sz, y + 0.2); if (Math.abs(f - y) < 2 && fits(sx, sz, f)) return out.set(sx, f, sz); }
+    return out.set(p.x + 1, y, p.z + 1);
   }
 
   // ---------- AI ----------
@@ -872,7 +897,7 @@ export class Game {
     this.radio(0, team === 0 ? `Push on to ${POINTS[FL_CHAIN[k]].name}!` : `Fall back and hold ${POINTS[FL_CHAIN[k]].name}!`);
   }
   computeFronts(team: number) {
-    if (this.mode !== 'conquest') { const f = this.mode === 'waves' ? 2 : FL_CHAIN[this.flK]; this.fronts[team] = [f, f]; this.defendPt[team] = -1; return; }
+    if (this.mode !== 'conquest') { const f = this.mode === 'waves' ? waveFlag() : FL_CHAIN[this.flK]; this.fronts[team] = [f, f]; this.defendPt[team] = -1; return; }
     if (this.final) { this.fronts[team] = [this.finalPoint]; this.defendPt[team] = -1; return; }
     if (team === 0 || !this.frontScore.length) {
       const terr = (tm: number, i: number) => { if (this.points[i].owner === tm) return 0; let m = routeCost(i, BASES[tm].x, BASES[tm].z); this.points.forEach((s, j) => { if (s.owner === tm) m = Math.min(m, routeCost(i, POINTS[j].x, POINTS[j].z)); }); return m; };
@@ -912,13 +937,13 @@ export class Game {
 
   pickGoal(u: Unit) {
     const o = this.tactics.orderOf(u);
-    if (o) { u.goalPoint = o.pt; this.tactics.goalFor(u, o, u.goal); u.ordV = o.v; u.wpOn = o.wp; u.flank = 0; return; }
+    if (o) { u.goalPoint = o.pt; { this.tactics.goalFor(u, o, u.goal); if (o.tactic !== 'overwatch') this.spotAt(o.pt, u.goal.x, u.goal.z, u.goal); } u.ordV = o.v; u.wpOn = o.wp; u.flank = 0; return; }
     u.wpOn = false;
     const best = this.wantPoint(u);
     u.goalPoint = best;
     const p = POINTS[best];
     const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.7;
-    u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r);
+    this.spotAt(best, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, u.goal);
     // some of a group heading to the same point take a flanking route (groups of 3+)
     const same = this.units.filter((o) => o.alive && o.team === u.team && o.goalPoint === u.goalPoint && !o.isPlayer).length;
     u.flank = same >= 3 && Math.random() < 0.45 ? (Math.random() < 0.5 ? -1 : 1) : 0;
@@ -995,7 +1020,7 @@ export class Game {
     let throttle = 0, steer = 0;
     if (u.revT > 0) { u.revT -= dt; throttle = -1; steer = u.strafe; }
     else if (dg > pt.r * 0.6) {
-      const f = flowDir(u.goalPoint, v.pos.x, v.pos.z, true);
+      const f = flowDir(u.goalPoint, v.pos.x, v.pos.z, true, v.pos.y);
       let dx0 = f ? f[0] : pt.x - v.pos.x, dz0 = f ? f[1] : pt.z - v.pos.z; const l0 = Math.hypot(dx0, dz0) || 1; dx0 /= l0; dz0 /= l0;
       // steer around rocks and walls ahead
       const clear = v.spec.half[0] + 1.6;
@@ -1054,8 +1079,8 @@ export class Game {
         const dx = v.pos.x - u.pos.x, dz = v.pos.z - u.pos.z, d = Math.hypot(dx, dz);
         if (d < 3.5 + v.spec.half[2]) { this.enterVehicle(u, v); return; }
         if (!u.target) {
-          u.yaw = turn(u.yaw, Math.atan2(dx, dz), dt * 6);
-          this.moveUnit(u, dx / d, dz / d, 7.6, dt, false);
+          const [wx, wz] = this.steerTo(u, v.pos.x, v.pos.z, v.pos.y); u.yaw = turn(u.yaw, Math.atan2(wx, wz), dt * 6);
+          this.moveUnit(u, wx, wz, 7.6, dt, false);
           return;
         }
       }
@@ -1076,7 +1101,7 @@ export class Game {
       u.lastX = u.pos.x; u.lastZ = u.pos.z;
     }
     if (u.goalPoint < 0) this.pickGoal(u);
-    let wishX = 0, wishZ = 0, speed = 6.4;
+    let wishX = 0, wishZ = 0, speed = 6.4, crouch = false;
     const dxg = u.goal.x - u.pos.x, dzg = u.goal.z - u.pos.z; const dg = Math.hypot(dxg, dzg);
     if (u.target) {
       const t = u.target;
@@ -1087,7 +1112,7 @@ export class Game {
       u.aimErr = Math.max(0, u.aimErr - dt * 1.2);
       // anti-vehicle: fire rockets at enemy vehicles
       if (t.vehicle && u.rockets > 0 && u.gad.id === 'rocket' && d < 75 && u.fireT <= -0.5 && Math.abs(angDiff(u.yaw, want)) < 0.2 && u.aimErr < 0.4) {
-        const from = this.muzzlePos(u, new THREE.Vector3());
+        const from = this.gunPos(u, new THREE.Vector3());
         const tp = t.pos.clone(); tp.y += 1;
         tp.x += (Math.random() - 0.5) * d * 0.05; tp.z += (Math.random() - 0.5) * d * 0.05;
         this.launchRocket(u, from, tp.sub(from).normalize());
@@ -1099,7 +1124,7 @@ export class Game {
       if (u.nades > 0 && u.nadeCd <= 0 && !t.vehicle && d > 9 && d < 30 && Math.abs(angDiff(u.yaw, want)) < 0.3) {
         let n = 0; for (const e of this.units) if (e.alive && e.team === t.team && !e.vehicle && Math.abs(e.pos.x - t.pos.x) < 5 && Math.abs(e.pos.z - t.pos.z) < 5) n++;
         if (n >= 2) {
-          const from = this.muzzlePos(u, new THREE.Vector3()); const g = NADE;
+          const from = this.gunPos(u, new THREE.Vector3()); const g = NADE;
           const ang = 0.5 * Math.asin(Math.min(1, (g.grav * d) / (g.speed * g.speed))) + (Math.random() - 0.5) * 0.08;
           const dir = new THREE.Vector3(Math.sin(want) * Math.cos(ang), Math.sin(ang), Math.cos(want) * Math.cos(ang));
           this.launchRocket(u, from, dir, g); u.nades--; u.nadeCd = 10;
@@ -1115,7 +1140,8 @@ export class Game {
         const c = u.cover; u.peekT -= dt;
         if (u.peekT <= 0) { u.peek = !u.peek; u.peekT = u.peek ? 1.4 + Math.random() * 1.3 : 0.7 + Math.random() * 0.8; }
         const tx = u.peek ? c.px : c.x, tz = u.peek ? c.pz : c.z, ddx = tx - u.pos.x, ddz = tz - u.pos.z, dd = Math.hypot(ddx, ddz);
-        if (dd > 0.2) { wishX = ddx / dd; wishZ = ddz / dd; }
+        if (dd > 0.2) [wishX, wishZ] = dd > 2 ? this.steerTo(u, tx, tz) : [ddx / dd, ddz / dd];
+        crouch = c.low && !u.peek && dd < 1.5;
         speed = dd > 2 ? 6.4 : 3.2;
         if (!u.peek && Math.hypot(c.x - u.pos.x, c.z - u.pos.z) < 1.2) { canShoot = false; if (u.mag < u.prim.mag * 0.6 && u.reloadT <= 0) u.reloadT = u.prim.reload; }
       } else {
@@ -1128,7 +1154,7 @@ export class Game {
         const ord = this.tactics.orderOf(u);
         if (ord && ord.tactic === 'overwatch' && !u.wpOn) { /* overwatch holds its spot and covers the attack */ }
         else if (ord && u.wpOn && !u.cover) { const wx = ord.wx - u.pos.x, wz = ord.wz - u.pos.z, wd = Math.hypot(wx, wz); if (wd < 7) u.wpOn = false; else { wishX += (wx / wd) * 0.8; wishZ += (wz / wd) * 0.8; } }
-        else if (!u.squad && !u.cover) { const pt = POINTS[u.goalPoint], pd = Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z); if (pd > pt.r + 6) { const f = flowDir(u.goalPoint, u.pos.x, u.pos.z); if (f) { const k = pd > 40 ? 0.9 : 0.6; wishX += f[0] * k; wishZ += f[1] * k; } } }
+        else if (!u.squad && !u.cover) { const pt = POINTS[u.goalPoint], pd = Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z); if (pd > pt.r + 6) { const f = flowDir(u.goalPoint, u.pos.x, u.pos.z, false, u.pos.y, u.lane); if (f) { const k = pd > 40 ? 0.9 : 0.6; wishX += f[0] * k; wishZ += f[1] * k; } } }
         speed = 4.2;
       }
       // shooting
@@ -1149,15 +1175,15 @@ export class Game {
         if (u.wpOn && ord) {
           // tactic waypoint first (flank route / overwatch spot), straight there; then on to the point
           const wx = ord.wx - u.pos.x, wz = ord.wz - u.pos.z, wd = Math.hypot(wx, wz);
-          if (wd < 7) u.wpOn = false; else { dirX = wx / wd; dirZ = wz / wd; }
-        } else if (ord && ord.tactic === 'overwatch') { /* hold the overwatch spot: straight to the slot */ }
+          if (wd < 7) u.wpOn = false; else { const d = this.steerTo(u, ord.wx, ord.wz); if (u.noPath) u.wpOn = false; else [dirX, dirZ] = d; }
+        } else if (ord && ord.tactic === 'overwatch') [dirX, dirZ] = this.steerTo(u, u.goal.x, u.goal.z);
         else if (!(u.squad && this.squadOrder !== 'attack' && this.player.alive) && Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2) {
-          const f = flowDir(u.goalPoint, u.pos.x, u.pos.z);
+          const f = flowDir(u.goalPoint, u.pos.x, u.pos.z, false, u.pos.y, u.lane);
           if (f) { dirX = f[0]; dirZ = f[1]; }
           // flankers swing wide on the approach instead of walking straight in
           const pd = Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z);
-          if (u.flank && pd > pt.r + 8 && pd < 60) { const k = 0.6 * Math.min(1, (pd - pt.r - 8) / 12); const ox = dirX; dirX += dirZ * u.flank * k; dirZ -= ox * u.flank * k; }
-        }
+          if (u.flank && pd > pt.r + 8 && pd < 60) { const k = 0.6 * Math.min(1, (pd - pt.r - 8) / 12); const ox = dirX, oz = dirZ; if (clearWalk(u.pos.x, u.pos.z, u.pos.y, u.pos.x + (ox + oz * u.flank * k) * 4, u.pos.z + (oz - ox * u.flank * k) * 4)) { dirX += oz * u.flank * k; dirZ -= ox * u.flank * k; } }
+        } else [dirX, dirZ] = this.steerTo(u, u.goal.x, u.goal.z, u.goal.y);
         // avoid obstacles ahead
         for (const o of obstacles) {
           const ox = o.x - u.pos.x, oz = o.z - u.pos.z; const od = Math.hypot(ox, oz);
@@ -1171,7 +1197,7 @@ export class Game {
         const ld = u.lead;
         if (ld && ld.alive && !ld.vehicle && ld.goalPoint === u.goalPoint && Math.hypot(pt.x - ld.pos.x, pt.z - ld.pos.z) > pt.r + 6) {
           const lx = ld.pos.x - u.pos.x, lz = ld.pos.z - u.pos.z, l2 = Math.hypot(lx, lz);
-          if (l2 > 6) { const k = Math.min(1, (l2 - 6) / 10); dirX = dirX * (1 - k) + (lx / l2) * k; dirZ = dirZ * (1 - k) + (lz / l2) * k; }
+          if (l2 > 6 && l2 < 40 && Math.abs(ld.pos.y - u.pos.y) < 2 && clearWalk(u.pos.x, u.pos.z, u.pos.y, u.pos.x + (lx / l2) * 5, u.pos.z + (lz / l2) * 5)) { const k = Math.min(1, (l2 - 6) / 10); dirX = dirX * (1 - k) + (lx / l2) * k; dirZ = dirZ * (1 - k) + (lz / l2) * k; }
         }
         if (u.detour) { const ddx = dirX, ddz = dirZ; dirX = ddx + ddz * u.detour; dirZ = ddz - ddx * u.detour; u.detour *= Math.pow(0.4, dt); if (Math.abs(u.detour) < 0.05) u.detour = 0; }
         const l = Math.hypot(dirX, dirZ) || 1; wishX = dirX / l; wishZ = dirZ / l;
@@ -1181,28 +1207,31 @@ export class Game {
         if (!u.lead && u.grp >= 0 && dg > 30) { const g = this.groups[u.team][u.grp]; if (g && g.some((m) => m !== u && m.alive && !m.vehicle && m.lead === u && m.pos.distanceToSquared(u.pos) > 14 * 14)) speed = 5.4; }
       } else if (!(u.squad && this.squadOrder !== 'attack') && Math.random() < dt * 0.5) {
         const o = this.tactics.orderOf(u);
-        if (o) this.tactics.goalFor(u, o, u.goal);
-        else { const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8; u.goal.set(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r); }
+        if (o) { this.tactics.goalFor(u, o, u.goal); if (o.tactic !== 'overwatch') this.spotAt(o.pt, u.goal.x, u.goal.z, u.goal); }
+        else { const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8; this.spotAt(u.goalPoint, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, u.goal); }
       }
       if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; } else if (u.mag < u.prim.mag * 0.5) u.reloadT = u.prim.reload;
     }
+    // nobody strafes off a roof or a bridge
+    if (u.target && u.onGround && (wishX || wishZ)) { const l = Math.hypot(wishX, wishZ), f = floorAt(u.pos.x + (wishX / l) * 1.1, u.pos.z + (wishZ / l) * 1.1, u.pos.y); if (f < u.pos.y - 1.3) { u.strafe = -u.strafe; wishX = wishZ = 0; } }
+    u.crouch += ((crouch ? 1 : 0) - u.crouch) * Math.min(1, dt * 8);
     this.moveUnit(u, wishX, wishZ, speed, dt, false);
   }
 
   /** A spot behind cover (relative to the target) within 10 m, plus a lean-out spot beside it with line of sight. */
   findCover(u: Unit, t: Unit) {
-    let best: { x: number; z: number; px: number; pz: number } | null = null, bd = 1e9;
-    for (const o of obstacles) {
-      if (Math.abs(o.x - u.pos.x) > 11 || Math.abs(o.z - u.pos.z) > 11) continue;
-      const gh = height(o.x, o.z); if (o.top - gh < 1.1 || o.r < 0.5) continue;
-      let ax = o.x - t.pos.x, az = o.z - t.pos.z; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
-      const x = o.x + ax * (o.r + 0.55), z = o.z + az * (o.r + 0.55);
-      const du = Math.hypot(x - u.pos.x, z - u.pos.z); if (du > 10 || du > bd || al < 10) continue;
-      if (height(x, z) < WATER + 0.6 || obstacles.some((q) => q !== o && Math.hypot(x - q.x, z - q.z) < q.r + 0.4)) continue;
-      for (const sd of [1, -1]) {
-        const px = x + az * sd * (o.r + 0.75), pz = z - ax * sd * (o.r + 0.75);
-        if (lineOfSight(px, height(px, pz) + EYE, pz, t.pos.x, t.pos.y + 1.4, t.pos.z)) { best = { x, z, px, pz }; bd = du; break; }
-      }
+    let best: Unit['cover'] = null, bd = 10; const y0 = u.pos.y, tried = new Set<number>();
+    for (let gx = -8; gx <= 8; gx += 4) for (let gz = -8; gz <= 8; gz += 4) for (const o of near(u.pos.x + gx, u.pos.z + gz)) {
+      if (tried.has(o.id)) continue; tried.add(o.id);
+      const top = o.y + o.hy - y0; if (o.ramp || top < 0.9 || o.y - o.hy > y0 + 0.4 || Math.max(o.hx, o.hz) > 3.4 || Math.max(o.hx, o.hz) < 0.4) continue;
+      let ax = o.x - t.pos.x, az = o.z - t.pos.z; const al = Math.hypot(ax, az); if (al < 10) continue; ax /= al; az /= al;
+      const ext = (x: number, z: number) => Math.min(o.hx / Math.max(1e-3, Math.abs(x * o.c - z * o.s)), o.hz / Math.max(1e-3, Math.abs(x * o.s + z * o.c)));
+      const e = ext(ax, az) + 0.6, x = o.x + ax * e, z = o.z + az * e, du = Math.hypot(x - u.pos.x, z - u.pos.z); if (du > bd) continue;
+      const f = floorAt(x, z, y0 + 0.5); if (Math.abs(f - y0) > 1.6 || height(x, z) < WATER + 0.6 || !fits(x, z, f)) continue;
+      const low = top < 1.55, ty = t.pos.y + 1.4;
+      if (low) { if (lineOfSight(x, f + EYE, z, t.pos.x, ty, t.pos.z) && !lineOfSight(x, f + 0.8, z, t.pos.x, ty, t.pos.z)) { best = { x, z, px: x, pz: z, low }; bd = du; } continue; }
+      if (lineOfSight(x, f + 1.2, z, t.pos.x, ty, t.pos.z)) continue;
+      for (const sd of [1, -1]) { const w = ext(az * sd, -ax * sd) + 0.7, px = x + az * sd * w, pz = z - ax * sd * w; if (fits(px, pz, f) && lineOfSight(px, f + EYE, pz, t.pos.x, ty, t.pos.z)) { best = { x, z, px, pz, low }; bd = du; break; } }
     }
     return best;
   }
@@ -1210,13 +1239,13 @@ export class Game {
   squadGoal(u: Unit) {
     const i = this.squad.indexOf(u);
     if (this.squadOrder === 'attack' && this.squadPoint >= 0) {
-      if (u.goalPoint !== this.squadPoint) { u.goalPoint = this.squadPoint; const p = POINTS[this.squadPoint]; const a = Math.random() * 6.28; u.goal.set(p.x + Math.cos(a) * p.r * 0.5, 0, p.z + Math.sin(a) * p.r * 0.5); }
+      if (u.goalPoint !== this.squadPoint) { u.goalPoint = this.squadPoint; const p = POINTS[this.squadPoint]; const a = Math.random() * 6.28; this.spotAt(this.squadPoint, p.x + Math.cos(a) * p.r * 0.5, p.z + Math.sin(a) * p.r * 0.5, u.goal); }
       return;
     }
     const base = this.squadOrder === 'hold' ? this.squadHold : this.player.pos;
     const ang = (this.squadOrder === 'hold' ? 0 : this.player.yaw) + Math.PI + (i - 1) * 0.7;
     const r = this.squadOrder === 'hold' ? 3 : 4.5;
-    u.goal.set(base.x + Math.sin(ang) * r, 0, base.z + Math.cos(ang) * r);
+    u.goal.set(base.x + Math.sin(ang) * r, base.y, base.z + Math.cos(ang) * r);
     // keep a valid nearest point for the code paths that need one
     let best = 0, bd = 1e9; POINTS.forEach((p, k) => { const d = Math.hypot(p.x - u.pos.x, p.z - u.pos.z); if (d < bd) { bd = d; best = k; } });
     u.goalPoint = best;
@@ -1395,34 +1424,24 @@ export class Game {
 
   /** Jump in front of a low wall/rock: vault over it instead of bumping into it. */
   tryMantle(u: Unit, dx: number, dz: number) {
-    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    let best: Obstacle | null = null, bestA = 1e9;
-    for (const o of obstacles) {
-      const ox = o.x - u.pos.x, oz = o.z - u.pos.z; const along = ox * dx + oz * dz;
-      if (along < 0 || along > o.r + 1.3) continue;
-      if (Math.abs(ox * dz - oz * dx) > o.r + 0.25) continue;
-      const h = o.top - u.pos.y; if (h < 0.5 || h > 2.4) continue;
-      if (along < bestA) { bestA = along; best = o; }
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const y = u.pos.y;
+    for (let d = 0.5; d < 1.5; d += 0.2) {
+      const x = u.pos.x + dx * d, z = u.pos.z + dz * d, top = floorAt(x, z, y + 2.1 - STEP_UP);
+      if (top < y + 0.6) continue; if (ceilingAt(x, z, top - 0.5) < top + 1.1) continue; // no room above it
+      // climb onto it when it is deep enough to stand on, else over it
+      const x1 = x + dx * 0.45, z1 = z + dz * 0.45, on = Math.abs(floorAt(x1, z1, top + 0.1) - top) < 0.3 && fits(x1, z1, top);
+      if (on) this.mantleB.set(x1, top, z1);
+      else { let ok = false; for (let e = 0.7; e < 2.6; e += 0.3) { const px = x + dx * e, pz = z + dz * e, f = floorAt(px, pz, top); if (f > top - 0.2 && !fits(px, pz, f)) continue; if (f < WATER + 0.6 || !fits(px, pz, f)) continue; this.mantleB.set(px, f, pz); ok = true; break; } if (!ok) return false; }
+      this.mantleA.copy(u.pos); this.mantleTop = top + 0.3; this.mantleT = 0; this.slideT = 0; sfx.mantle(); return true;
     }
-    if (!best) return false;
-    // land on the far side; walls are made of several cylinders, so walk forward until clear
-    let bx = 0, bz = 0, ok = false;
-    for (let d = bestA + best.r + 0.7; d < bestA + best.r + 3.2; d += 0.4) {
-      bx = u.pos.x + dx * d; bz = u.pos.z + dz * d; const bh = height(bx, bz);
-      if (bh < WATER + 0.6 || Math.abs(bh - u.pos.y) > 2.2) break;
-      if (obstacles.some((o) => Math.hypot(bx - o.x, bz - o.z) < o.r + 0.45 && o.top > bh + 0.3)) continue;
-      ok = true; break;
-    }
-    if (!ok) return false;
-    this.mantleA.copy(u.pos); this.mantleB.set(bx, height(bx, bz), bz); this.mantleTop = best.top + 0.35; this.mantleT = 0; this.slideT = 0;
-    sfx.mantle(); return true;
+    return false;
   }
   updateMantle(u: Unit, dt: number) {
     this.mantleT += dt / 0.5; const k = Math.min(1, this.mantleT), e = k * k * (3 - 2 * k);
     const base = this.mantleA.y + (this.mantleB.y - this.mantleA.y) * e;
     u.pos.set(this.mantleA.x + (this.mantleB.x - this.mantleA.x) * e, base + Math.max(0, this.mantleTop - base) * Math.sin(Math.PI * Math.min(1, k * 1.1)), this.mantleA.z + (this.mantleB.z - this.mantleA.z) * e);
     u.vy = 0; u.vel.set(0, 0, 0); u.onGround = false;
-    if (k >= 1) { this.mantleT = -1; u.pos.y = height(u.pos.x, u.pos.z); u.onGround = true; u.vel.set(this.mantleB.x - this.mantleA.x, 0, this.mantleB.z - this.mantleA.z).setLength(4); }
+    if (k >= 1) { this.mantleT = -1; u.pos.y = this.mantleB.y; u.onGround = true; u.vel.set(this.mantleB.x - this.mantleA.x, 0, this.mantleB.z - this.mantleA.z).setLength(4); }
   }
 
   // ---------- capture points ----------
@@ -1441,7 +1460,7 @@ export class Game {
     for (let i = 0; i < POINTS.length; i++) {
       const p = POINTS[i], s = this.points[i];
       const n: [number, number] = [0, 0];
-      for (const u of this.units) if (u.alive && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) < p.r && !(u.vehicle && (isAir(u.vehicle) || u.vehicle.spec.kind === 'boat'))) n[u.team]++; // gunships can't capture or contest
+      for (const u of this.units) if (u.alive && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) < p.r && Math.abs(u.pos.y - pointY(i)) < 6 && !(u.vehicle && (isAir(u.vehicle) || u.vehicle.spec.kind === 'boat'))) n[u.team]++; // gunships can't capture or contest
       s.present = n;
       s.contested = n[0] > 0 && n[1] > 0;
       const prevOwner = s.owner;
@@ -1478,13 +1497,17 @@ export class Game {
     }
   }
 
+  private flip = false;
   viewFrustum = new THREE.Frustum(); private projM = new THREE.Matrix4();
   update(dt: number) {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
-    if (this.over) { this.fx.update(dt); updateDying(dt, height, this.deathFx); return; }
+    if (this.over) { this.fx.update(dt); updateDying(dt, floorAt, this.deathFx); return; }
     this.time += dt; this.combat = Math.max(0, this.combat - dt * 0.06);
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, b.gad); } }
-    for (const u of this.units) {
+    // whoever is handled last in a frame acts on fresher information, so the order turns around every frame (this was why Ember kept winning)
+    this.flip = !this.flip; const nU = this.units.length;
+    for (let k = 0; k < nU; k++) {
+      const u = this.units[this.flip ? nU - 1 - k : k]; if (!u) continue;
       if (!u.alive) {
         if (u.wave) continue;
         if (!u.isPlayer || this.autopilot) { u.respawnT -= dt; if (u.respawnT <= 0 && (!u.squad || this.player.alive)) this.spawn(u); }
@@ -1521,8 +1544,8 @@ export class Game {
       if (!far && this.viewFrustum.intersectsSphere(robotSphere)) {
         // feet follow the ground: height of the terrain under each foot relative to the body
         const cy = Math.cos(u.yaw), sy = Math.sin(u.yaw);
-        m.footL = u.onGround ? Math.max(-0.25, Math.min(0.25, height(u.pos.x - cy * 0.16, u.pos.z + sy * 0.16) - u.pos.y)) : 0;
-        m.footR = u.onGround ? Math.max(-0.25, Math.min(0.25, height(u.pos.x + cy * 0.16, u.pos.z - sy * 0.16) - u.pos.y)) : 0;
+        m.footL = u.onGround ? Math.max(-0.25, Math.min(0.25, floorAt(u.pos.x - cy * 0.16, u.pos.z + sy * 0.16, u.pos.y) - u.pos.y)) : 0;
+        m.footR = u.onGround ? Math.max(-0.25, Math.min(0.25, floorAt(u.pos.x + cy * 0.16, u.pos.z - sy * 0.16, u.pos.y) - u.pos.y)) : 0;
         m.reload = u.reloadT > 0 ? 1 - u.reloadT / u.prim.reload : -1;
         m.sprint += ((u.isPlayer ? (this.sprinting ? 1 : 0) : u.moveAmt > 0.95 && !u.target ? 1 : 0) - m.sprint) * Math.min(1, dt * 6);
         m.air += ((u.onGround ? 0 : 1) - m.air) * Math.min(1, dt * 8); m.jet = u.jetOn || u.jetT > 0; m.throwT = Math.max(0, m.throwT - dt);
@@ -1549,7 +1572,7 @@ export class Game {
         if (v.waitT > 1.2) {
           let best: Unit | null = null, bd = 70 * 70;
           if (v.spec.kind !== 'boat') for (const u of this.units) if (u.alive && u.team === v.team && !u.isPlayer && !u.squad && !u.vehicle && !u.claim && !u.target) { const d = u.pos.distanceToSquared(v.pos); if (d < bd) { bd = d; best = u; } }
-          if (!best && v.waitT > 3) { best = this.units.find((u) => !u.alive && u.team === v.team && !u.isPlayer && !u.squad) ?? null; if (best) { this.spawn(best); best.pos.set(v.pos.x + 4, height(v.pos.x + 4, v.pos.z), v.pos.z); if (isAir(v) || v.spec.kind === 'boat') { this.enterVehicle(best, v); best = null; v.waitT = 0; } } }
+          if (!best && v.waitT > 3) { best = this.units.find((u) => !u.alive && u.team === v.team && !u.isPlayer && !u.squad) ?? null; if (best) { this.spawn(best); { const [sx, sy, sz] = standNear(v.pos.x + 4, v.pos.z); best.pos.set(sx, sy, sz); } if (isAir(v) || v.spec.kind === 'boat') { this.enterVehicle(best, v); best = null; v.waitT = 0; } } }
           if (best) { v.claimedBy = best; best.claim = v; best.claimT = 0; v.waitT = 0; }
         }
       } else v.waitT = 0;
@@ -1577,7 +1600,7 @@ export class Game {
         this.fx.dust(tmpV, -sy * v.speed * 0.15 + (Math.random() - 0.5), 0.8 + Math.random(), -cy * v.speed * 0.15 + (Math.random() - 0.5), v.spec.kind === 'tank' ? 1.6 : 1.1);
       }
       // vehicles flatten crates, fences and glass they drive into (barrels go off)
-      if (!isAir(v) && v.spec.kind !== 'boat' && Math.abs(v.speed) > 2) for (const it of world.inRadius(v.pos, v.spec.half[0] + 0.3)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, v.driver ?? this.player); }
+      if (!isAir(v) && v.spec.kind !== 'boat' && Math.abs(v.speed) > 2) for (const it of [...world.inRadius(v.pos, v.spec.half[0] + 0.3), ...world.inRadius(tmpV.set(v.pos.x + Math.sin(v.yaw) * v.spec.half[2] * Math.sign(v.speed), v.pos.y, v.pos.z + Math.cos(v.yaw) * v.spec.half[2] * Math.sign(v.speed)), v.spec.half[0] + 0.5)]) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, v.driver ?? this.player); }
       // damaged vehicles smoke
       v.smokeT -= dt;
       if (v.smokeT <= 0) {
@@ -1615,7 +1638,7 @@ export class Game {
     }
     this.updatePoints(dt);
     this.updateSupplies(dt);
-    this.kits.update(dt); this.tactics.update(dt); this.fpv.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.buildings?.update(dt, this.fx); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
+    this.kits.update(dt); this.tactics.update(dt); this.fpv.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
     // fronts + group leaders every 2 s
     this.frontT -= dt;
     if (this.frontT <= 0) {
@@ -1636,7 +1659,7 @@ export class Game {
     this.hitMarker = Math.max(0, this.hitMarker - dt * 5);
     this.killMark = Math.max(0, this.killMark - dt * 2.5);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
-    this.fx.update(dt); updateDying(dt, height, this.deathFx);
+    this.fx.update(dt); updateDying(dt, floorAt, this.deathFx);
     if (this.mode !== 'waves' && (this.tickets[0] <= 0 || this.tickets[1] <= 0)) {
       this.over = true; this.winner = this.tickets[0] > 0 ? 0 : 1;
       this.events.push({ type: 'over', data: this.winner });
