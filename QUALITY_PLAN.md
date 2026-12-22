@@ -261,4 +261,4 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - **Natt** alltid i Silo 9 (`SOLO_NIGHT` i `src/variants.ts`). De fem närmaste taklamporna lyser på riktigt, N ger mörkerseende.
 - **Larm**: en vakt som sett spelaren kallar in 2 till 3 till efter 30 sekunder om han inte stoppas. Han syns genom väggar medan tiden går. Förstärkningen kommer från en dörr spelaren inte ser och går till platsen där spelaren senast sågs. Högst 6 på väg samtidigt, 20 sekunders paus efter ett larm. Lamporna blinkar rött och hornet tutar två gånger.
 - En vakt som inget anar ser 24 m i mörkret (45 m när han är vaksam) och tar dubbel skada.
-- Nybörjarspelaren: normal 11 av 24, lätt 10 av 10, svår 0 av 14.
+- Nybörjarspelaren: normal 11 av 24, lätt 9 av 10, svår 0 av 14.
