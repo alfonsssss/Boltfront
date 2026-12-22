@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const { execFileSync } = require('ch
     const ok = await p.waitForFunction(() => window.__state() === 'over' && document.querySelector('.overlay.show button'), null, { timeout: 60000 }).then(() => true, () => false); await p.waitForTimeout(2500); await shot();
     console.log(n, ok ? 'result' : 'NO RESULT', await p.evaluate(() => { const g = window.__game(), s = g.stats; return JSON.stringify({ map: window.__save().map, mode: g.mode, t: Math.round(g.time), tickets: g.tickets.map(Math.round), k: s.kills, d: s.deaths, multi: s.multi, xp: window.__save().xp }); }));
     execFileSync('python3', ['tools/montage.py', `${out}${n}.jpg`, '2', '960', ...files]);
-    if (n < 3) { const btn = await p.$('.overlay.show .mbig, .overlay.show .go, .overlay.show button'); await btn.click(); await p.waitForTimeout(1500); if (await p.$eval('.big-banner', (e) => e.classList.contains('show') && /VICTORY|DEFEAT/i.test(e.textContent)).catch(() => false)) { bad++; console.log('VICTORY LEFT OVER'); } }
+    if (n < 3) { await p.click('.enext'); await p.waitForTimeout(1500); if (await p.$eval('.big-banner', (e) => e.classList.contains('show') && /VICTORY|DEFEAT/i.test(e.textContent)).catch(() => false)) { bad++; console.log('VICTORY LEFT OVER'); } }
   }
   console.log(bad ? bad + ' problems' : 'all good'); await b.close();
 })();

@@ -194,7 +194,7 @@ body.rm.emped #gl{animation:none;filter:saturate(.4) brightness(1.1)}
 .sgo{min-width:11.5em;font-size:1.85em;padding:.3em .8em .36em}
 .sgo.wait{background:#8d8778}
 .sright{display:flex;align-items:center;justify-content:flex-end;gap:.9em;min-width:0}
-.spots{display:flex;gap:.3em;align-items:center}
+.spots{display:flex;gap:.3em;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0}
 .spots>span{font-size:max(12px,.9em);color:var(--mut);margin-right:.25em;white-space:nowrap}
 .spot{min-width:2.5em;height:2.5em;padding:0 .55em;border:0;border-radius:2px;font-size:max(13px,1em);color:var(--bone);background:rgba(241,234,219,.13)}
 .spot:hover{background:rgba(241,234,219,.26)}

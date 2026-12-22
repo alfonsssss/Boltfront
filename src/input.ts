@@ -43,7 +43,8 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
   addEventListener('blur', () => { input.keys.clear(); input.fire = false; input.aim = false; input.qAim = false; });
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('wheel', (e) => { input.wheel += Math.sign(e.deltaY); }, { passive: true });
-  document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; if (!input.locked) { input.fire = false; input.aim = false; } });
+  let lockedAt = 0;
+  document.addEventListener('pointerlockchange', () => { const was = input.locked; input.locked = document.pointerLockElement === canvas; if (input.locked && !was) lockedAt = performance.now(); if (!input.locked) { input.fire = false; input.aim = false; } });
   canvas.addEventListener('mousedown', (e) => {
     if (input.touch) return;
     if (!input.locked) { requestLock(); return; }
@@ -51,7 +52,8 @@ export function initInput(canvas: HTMLCanvasElement, touchMode: boolean) {
     if (e.button === 2) input.aim = true;
   });
   addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
-  addEventListener('mousemove', (e) => { if (input.locked) { input.lookX += e.movementX; input.lookY += e.movementY; } });
+  // the browser reports the cursor's jump to the middle as movement when it is captured: that must not turn the soldier
+  addEventListener('mousemove', (e) => { if (input.locked && performance.now() - lockedAt > 120) { input.lookX += e.movementX; input.lookY += e.movementY; } });
 }
 
 /** Build on-screen touch controls into the given root. */

@@ -188,7 +188,7 @@ async function boot() {
   const startPlay = () => {
     initAudio(); applySound();
     if (state === 'start') { game.equipPlayer(); tut.begin(!save.tut && !game.autopilot, !helpChipShown, game); helpChipShown = true; } // first battle ever: short tutorial; first battle of a session: 'Press H for help' chip
-    hide(); state = 'play';
+    hide(); state = 'play'; input.lookX = input.lookY = 0; // mouse movement on the result screen must not turn the soldier
     requestLock();
     Platform.gameplayStart();
   };
@@ -269,7 +269,7 @@ async function boot() {
     if (state !== 'dead' || game.over) return;
     if (game.player.respawnT > 0.01) { deployWanted = true; return; }
     deployWanted = false; game.spawn(game.player);
-    hide(); state = 'play'; requestLock();
+    hide(); state = 'play'; input.lookX = input.lookY = 0; requestLock();
   };
   let orbitA = 0;
   const countUp = (root: ParentNode) => root.querySelectorAll<HTMLElement>('[data-n]').forEach((el, k) => {

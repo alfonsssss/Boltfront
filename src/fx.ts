@@ -336,7 +336,7 @@ export class FX {
   }
   /** bullet hole on any surface, turned to face out of it */
   private hole(p: THREE.Vector3, n: THREE.Vector3, m: Mat) {
-    if (p.y < WATER || m === 'grass' || m === 'leaf') return; const i = this.decalI = (this.decalI + 1) % this.decals.count, s = (m === 'snow' || m === 'sand' ? 1.3 : m === 'metal' ? 0.5 : 0.8) * (0.8 + Math.random() * 0.45);
+    if (p.y < WATER || m === 'grass' || m === 'leaf') return; const i = this.decalI = (this.decalI + 1) % this.decals.count, s = (m === 'snow' || m === 'sand' ? 1.3 : m === 'metal' ? 0.45 : m === 'wood' ? 0.5 : 0.65) * (0.8 + Math.random() * 0.45);
     this.tq.setFromUnitVectors(this.tv.set(0, 1, 0), n); this.tm.compose(this.tv.copy(p).addScaledVector(n, 0.012), this.tq, this.tv2.set(s, 1, s));
     this.decals.setMatrixAt(i, this.tm); this.decals.instanceMatrix.needsUpdate = true; this.decalBirth.setX(i, this.time); this.decalBirth.needsUpdate = true; this.decalHalo.setXYZ(i, ...this.tc.set(CHIP[m].halo).toArray() as [number, number, number]); this.decalHalo.needsUpdate = true;
   }
@@ -479,7 +479,7 @@ export class FX {
       if (!f.on) continue; f.t += dt; if (f.t < 0) continue; f.m.visible = true; const k = f.t / f.life;
       if (k >= 1) { f.on = false; f.m.visible = false; continue; }
       const pop = 1 - (1 - Math.min(1, k * 5)) ** 3; // fast pop, then a slow shrink as the smoke rises
-      f.m.scale.setScalar(f.r * (0.3 + 0.8 * pop) * (1 - 0.55 * Math.max(0, (k - 0.35) / 0.65))); f.m.position.y += dt * (0.4 + 2.2 * k);
+      f.m.scale.setScalar(f.r * (0.3 + 0.8 * pop) * (1 - 0.55 * Math.max(0, (k - 0.35) / 0.65)) * Math.max(0.01, Math.min(1, (f.m.position.distanceTo(this.eye) - 1) / (f.r * 2.2)))); // a billow right in front of the lens would fill the screen f.m.position.y += dt * (0.4 + 2.2 * k);
       (f.m.material as THREE.ShaderMaterial).uniforms.uK.value = k;
     }
     for (let i = this.chunks.length - 1; i >= 0; i--) {
