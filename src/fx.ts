@@ -157,6 +157,7 @@ export class FX {
   flakes: THREE.InstancedMesh; flakeP: Float32Array; flakeV: Float32Array; flakeT: Float32Array; flakeR: Float32Array; flakeN = 0;
   muzzleLights: THREE.PointLight[] = []; mlT: number[] = []; mlI = 0;
   boomLight = new THREE.PointLight('#ffa64d', 0, 30, 1.6); boomT = 0;
+  eye = new THREE.Vector3(); // the camera: debris right in front of it is not drawn
   fireballs: Fireball[] = []; chunks: Chunk[] = []; chunkMesh!: THREE.InstancedMesh;
   decals!: THREE.InstancedMesh; decalBirth!: THREE.InstancedBufferAttribute; decalI = 0; time = 0;
   shake = 0; reduceMotion = false; partMul = 1; lightsOn = true;
@@ -454,7 +455,7 @@ export class FX {
       if (c.p.y < g) { c.p.y = g; if (c.v.y < 0) c.v.y = -c.v.y * 0.35; c.v.x *= 0.55; c.v.z *= 0.55; c.av.multiplyScalar(0.6); if (c.v.y < 1) c.v.y = 0; }
       if (c.smoke > 0) { c.smoke -= dt; if (Math.random() < dt * 30) this.soft.emit(c.p, 0, 0.5, 0, 0.8, c.s * 2, c.s * 6, this.tc.set('#5a5550'), this.tc2.set('#a8a29b'), 0.45, -0.2, 1); }
     }
-    for (let i = 0; i < this.chunks.length; i++) { const c = this.chunks[i]; const sc = c.s * Math.min(1, c.t); this.tq.setFromEuler(c.r); this.tm.compose(c.p, this.tq, this.tv.set(sc, sc * 0.8, sc)); this.chunkMesh.setMatrixAt(i, this.tm); }
+    for (let i = 0; i < this.chunks.length; i++) { const c = this.chunks[i]; const sc = c.p.distanceToSquared(this.eye) < 9 ? 0 : c.s * Math.min(1, c.t); this.tq.setFromEuler(c.r); this.tm.compose(c.p, this.tq, this.tv.set(sc, sc * 0.8, sc)); this.chunkMesh.setMatrixAt(i, this.tm); }
     this.chunkMesh.count = this.chunks.length; this.chunkMesh.instanceMatrix.needsUpdate = true;
     for (const g of this.rings) {
       if (!g.on) continue; g.t += dt; const k = g.t / g.life;

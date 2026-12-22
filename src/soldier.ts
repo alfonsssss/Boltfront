@@ -2,6 +2,7 @@
 // Every soldier on screen is one instance in ONE BatchedMesh (body), one in a second (weapon) and one in a shadow-only batch,
 // so a whole battle of soldiers costs a handful of draw calls. The pose is worked out here (feet planted by two-bone IK, both
 // hands on the weapon) and sent to the shader in a small float texture, together with the colours of that soldier.
+import { loadPacked } from './packed';
 import * as THREE from 'three';
 import { buildGun, worldGun, worldGunMat } from './guns';
 import { surfaceMaterial, shadowPass } from './kit';
@@ -68,7 +69,7 @@ const NB = BONES.length, HIPS = 0, SPINE = 1, CHEST = 2, NECK = 3, HEAD = 4;
 const REST: THREE.Vector3[] = [];
 const parts: Record<string, THREE.BufferGeometry> = {};
 export async function loadSoldiers(url = './models/soldier.bin') {
-  const buf = await (await fetch(url)).arrayBuffer(), dv = new DataView(buf), hl = dv.getUint32(0, true);
+  const buf = await loadPacked(url), dv = new DataView(buf), hl = dv.getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as { joints: Record<string, number[]>; parts: Record<string, [number, number, number]> }, o0 = 4 + hl;
   BONES.forEach((b, i) => { REST[i] = new THREE.Vector3(...(head.joints[b] as [number, number, number])); });
   for (const [name, [off, nv, ni]] of Object.entries(head.parts)) {
@@ -156,7 +157,10 @@ class Crowd {
     const mk = (nv: number, ni: number, mat: THREE.Material) => { const b = new THREE.BatchedMesh(N, nv, ni, mat); b.sortObjects = false; b.frustumCulled = false; b.matrixAutoUpdate = false; scene.add(b); return b; };
     this.body = mk(v + lv, i + li, bodyMat(this.tex)); this.body.receiveShadow = true; this.body.name = 'soldiers';
     this.shadow = mk(lv, li, new THREE.MeshBasicMaterial()); this.shadow.castShadow = true; this.shadow.layers = shadowOnly; this.shadow.customDepthMaterial = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.tex, 'soldierDepth');
-    this.xray = mk(lv, li, skinned(new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.45, depthTest: false, depthWrite: false }), this.tex, 'soldierX')); this.xray.renderOrder = 10;
+    // only the part behind something shows: the silhouette is pulled 1.3 m towards the eye (same place on screen) and drawn where it is still hidden
+    const xm = skinned(new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.4, depthFunc: THREE.GreaterDepth, depthWrite: false }), this.tex, 'soldierX'), skin = xm.onBeforeCompile;
+    xm.onBeforeCompile = (sh, r) => { skin(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n mvPosition.xyz *= max(0.2, 1.0 - 1.3 / max(0.1, -mvPosition.z)); gl_Position = projectionMatrix * mvPosition;'); };
+    this.xray = mk(lv, li, xm); this.xray.renderOrder = 10;
     for (const k of KITS) { this.hi[k] = this.body.addGeometry(parts[k]); this.lo[k] = this.body.addGeometry(parts[k + '_lo']); this.slo[k] = this.shadow.addGeometry(parts[k + '_lo']); this.xlo[k] = this.xray.addGeometry(parts[k + '_lo']); }
     for (let n = 0; n < N; n++) for (const b of [this.body, this.shadow, this.xray]) { b.addInstance(0); b.setVisibleAt(n, false); }
     this.makeGuns(60000);

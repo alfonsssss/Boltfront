@@ -214,7 +214,7 @@ export class Kits {
         if (!sh) { sh = new THREE.Mesh(shieldGeo, shieldMat(u.team)); sh.renderOrder = 5; this.shields.set(u, sh); }
         if (sh.parent !== u.model.root) u.model.root.add(sh);
         const su = (sh.material as THREE.ShaderMaterial).uniforms; su.uDmg.value = 1 - u.shieldHp / SHIELD_HP; su.uT.value = g.time;
-        su.uA.value = Math.min(1, u.shieldT * 3, (SHIELD_T - u.shieldT) * 6 + 0.2) * (u.isPlayer ? 0.35 : 1);
+        su.uA.value = Math.min(1, u.shieldT * 3, (SHIELD_T - u.shieldT) * 6 + 0.2) * (u.isPlayer ? 0.35 : Math.min(1, Math.max(0, (u.pos.distanceTo(g.camera.position) - 3) / 3))); // a teammate's shield never fills the player's view
         sh.visible = true;
       } else if (sh && sh.visible) sh.visible = false;
     }

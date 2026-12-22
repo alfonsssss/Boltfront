@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGlb } from './packed';
 import { shared } from './gfx';
 import { rimMaterial, addOutline } from './style3d';
 
@@ -93,7 +92,7 @@ export const defaultOptic = (id: string): OpticId => def(id).mount?.optic ?? 'ir
 const MODELS = new Map<string, Part[]>();
 export async function loadGunModels(url = './models/guns.glb') {
   try {
-    const gl = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+    const gl = await loadGlb(url);
     for (const node of gl.scene.children) {
       const list: Part[] = [];
       node.updateMatrixWorld(true);

@@ -287,6 +287,7 @@ body.has-streak .tb.streak{display:flex;background:var(--amber);color:var(--ink)
 .is-touch .tut,.is-touch .helpchip{left:46%;max-width:min(24em,36vw);font-size:13px}
 @media (max-height:420px){.is-touch .tb{scale:.84;transform-origin:100% 100%}.is-touch .stick{scale:.84;transform-origin:0 100%}}
 @media (max-height:520px){.end h1{font-size:4.6em}.end{padding:.6em 1.4em;gap:.6em 1.6em}.eline{margin:.2em 0 .45em}.enum{margin-bottom:.5em}}
+@media (max-width:1500px){.spots>span{display:none}}
 @media (max-width:1000px){.spots>span{display:none}.sgo{min-width:9.5em}.strip{gap:.8em}}
 @media (max-width:760px),(max-aspect-ratio:1/1){.strip{grid-template-columns:1fr;gap:.5em;text-align:center}.sright{justify-content:center;flex-wrap:wrap}.lpanel{bottom:11em;max-height:calc(100vh - 12em)}.end{grid-template-columns:1fr;overflow:auto;align-content:start}.end h1{font-size:4em}}
 .rm .toast.show,.rm .big-banner.show{animation-name:rmmsg}

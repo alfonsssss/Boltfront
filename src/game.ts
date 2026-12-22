@@ -1533,7 +1533,7 @@ export class Game {
   viewFrustum = new THREE.Frustum(); private projM = new THREE.Matrix4();
   update(dt: number) {
     this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.viewFrustum.setFromProjectionMatrix(this.projM);
-    if (this.over) { this.overT += dt; this.player.protectT = 1; if (this.overT > 0.9) { this.fx.update(dt); updateDying(dt, floorAt, this.deathFx); return; } }
+    if (this.over) { this.overT += dt; this.player.protectT = 1; if (this.overT > 0.9) { this.fx.eye.copy(this.camera.position); this.fx.update(dt); updateDying(dt, floorAt, this.deathFx); return; } }
     this.time += dt; this.combat = Math.max(0, this.combat - dt * 0.06);
     if (CUR.lava) { // Volcano Isle: the lava rises and falls, and burns whoever is in it
       const y = lavaTide(this.time), up = y > lavaLevel.value + 1e-4; setLava(y); this.lavaT -= dt;
@@ -1697,7 +1697,7 @@ export class Game {
     this.hitMarker = Math.max(0, this.hitMarker - dt * 5);
     this.killMark = Math.max(0, this.killMark - dt * 2.5);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
-    this.fx.update(dt); updateDying(dt, floorAt, this.deathFx);
+    this.fx.eye.copy(this.camera.position); this.fx.update(dt); updateDying(dt, floorAt, this.deathFx);
     if (this.mode !== 'waves' && !this.over && (this.tickets[0] <= 0 || this.tickets[1] <= 0)) {
       this.over = true; this.winner = this.tickets[0] > 0 ? 0 : 1;
       this.events.push({ type: 'over', data: this.winner });

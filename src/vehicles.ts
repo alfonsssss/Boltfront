@@ -3,8 +3,7 @@ import { height, normalAt, obstacles, MAP, WATER, world } from './terrain';
 import { groundAt, pushOut } from './solids';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGlb } from './packed';
 import { compact, surfaceMaterial } from './kit';
 import { stylePatch } from './style3d';
 import { buildRobot, seatRobot } from './soldier';
@@ -43,7 +42,7 @@ export interface Vehicle {
 
 // ---------- models (tools/blender/vehicles.py -> public/models/vehicles.glb), painted per team, one shared surface material ----------
 const nodes: Record<string, THREE.Object3D> = {}, geos = new Map<string, THREE.BufferGeometry>();
-export async function loadVehicles(url = './models/vehicles.glb') { for (const o of (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene.children) nodes[o.name] = o; }
+export async function loadVehicles(url = './models/vehicles.glb') { for (const o of (await loadGlb(url)).scene.children) nodes[o.name] = o; }
 const PAINT = ['#5f86a0', '#a2573a'], BAND = ['#2ad4ea', '#ff8a1e'];
 function geo(name: string, team: number) {
   const k = name + team; let g = geos.get(k); if (!g) geos.set(k, g = compact(nodes[name], { paint: ['metal', new THREE.Color(PAINT[team])], band: ['metal', new THREE.Color(BAND[team]).multiplyScalar(1.3)] })); return g;

@@ -292,7 +292,7 @@ async function boot() {
         <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div><div><b data-n="${s.caps}">0</b><span>flags taken</span></div><div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
         <div class="exp"><div class="xr"><span>${RANKS[after]}</span><b>+<span data-n="${xp}">0</span> XP</b></div><div class="xbar"><i class="xpfill" style="width:${startPct}%"></i></div>
           ${newUn.length ? `<div class="enew">New: ${newUn.join(', ')}</div>` : after > before ? '<div class="enew">Promoted</div>' : ''}${nx ? `<div class="enx">${nx.left.toLocaleString('en')} XP to ${nx.u.name}</div>` : ''}</div>
-        <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kills and ${mvp.caps} flags</div>
+        <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kill${mvp.kills === 1 ? "" : "s"} and ${mvp.caps} flag${mvp.caps === 1 ? "" : "s"}</div>
       </div>
       <div>
         <div class="next"><img alt="" src="${mapImg(next.id)}"><div class="nt">Next battle<b>${next.name}</b></div><button class="go enext"><span>${W ? 'TRY AGAIN' : 'NEXT BATTLE'}</span></button></div>

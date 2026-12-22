@@ -103,3 +103,8 @@ Each has its own buildings, floor plan, light and one thing no other map has.
 ## Phase 6: performance
 - `tools/perf.cjs`, player's view in a 32 soldier fight, shadows included: 137 to 150 draw calls (worst 202) and 288 000 to 353 000 triangles
   (worst 408 000). Goal: 250 and 500 000. Before the rebuild: about 600 and 1.5 million.
+- Models are gzipped in the build (`src/packed.ts`): folder 5.3 MB instead of 9. On a 20 Mbit/s line, without a graphics card, PLAY shows after 8.7 s
+  and the battle runs after 12.3 s (`tools/load.cjs`). A computer with a graphics card has to be measured by hand.
+- Marked enemies glow red only where something hides them; a teammate's shield and flying debris no longer fill the view.
+- Last beginner run (24 battles on Normal): 17 won, 32 s per life, first enemy after 1 to 4.5 s, first kill within 30 s in 20 of 24.
+  Goal was about half won: the player's side wins more often than that.

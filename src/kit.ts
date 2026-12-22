@@ -2,8 +2,7 @@
 // placed building, wall and prop with one BatchedMesh (one draw call, culled and LOD-switched per piece). A second batch of
 // the simplified models is only used for shadows.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGlb } from './packed';
 import kitData from './kit.json';
 import type { SolidDef } from './solids';
 
@@ -55,7 +54,7 @@ export function compact(root: THREE.Object3D, paint?: Record<string, [string, TH
 export interface Module { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry; r: number }
 export const modules: Record<string, Module> = {};
 export async function loadKit() {
-  const [gl, tex] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./models/kit.glb'), loadSurfaces('./textures/surfaces.webp')]);
+  const [gl, tex] = await Promise.all([loadGlb('./models/kit.glb'), loadSurfaces('./textures/surfaces.webp')]);
   surfaces.value = tex;
   const byName: Record<string, THREE.Object3D> = {}; for (const o of gl.scene.children) byName[o.name] = o;
   for (const id of Object.keys(KIT)) {
