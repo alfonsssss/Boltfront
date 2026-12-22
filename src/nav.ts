@@ -56,6 +56,7 @@ class Graph {
           if (flag[ca] || flag[cb]) {
             const mx = this.cx(i) + dx * cell / 2, mz = this.cx(j) + dz * cell / 2, my = extra ? ya : ya + dy / 2;
             if (!fits(mx, mz, my, R, H)) continue; if (extra && !fits(this.cx(ni), this.cx(nj), ya, R, H)) continue;
+            if (extra) { let ok = true; for (let y = this.y[b] + 1; y < ya && ok; y += 1.2) ok = fits(this.cx(ni), this.cx(nj), y, R, H); if (!ok) continue; } // the whole fall must be free: no hop through a floor
           }
           A.push(b); C.push(Math.min(250, Math.round((len / cell) * 10 * (1 + Math.abs(sl) * (extra ? 0 : 1.6)) + extra + (flag[cb] ? 1 : 0)))); deg[b]++;
         }
@@ -186,4 +187,10 @@ export function clearWalk(x: number, z: number, y: number, tx: number, tz: numbe
 export function navStats() {
   const f = fields[2][0]; let un = 0; for (let k = 0; k < foot.n; k++) if (f[k] >= 1e9) un++;
   return { nodes: foot.n, edges: foot.adj.length, cut: un, veh: veh.n, base: BASES.map((b) => POINTS.map((_, i) => [Math.round(routeCost(i, b.x, b.z)), ...fields[i].map((l) => l[foot.node(b.x, b.z)] / 10), vfields[i][veh.node(b.x, b.z + Math.sign(-b.z) * 8)] / 10])) };
+}
+/** the walk down the field from a place, node by node: [x, y, z, cost] (test aid) */
+export function navTrace(pi: number, x: number, z: number, y?: number, steps = 40) {
+  const f = fields[pi][0], out: number[][] = []; let k = foot.node(x, z, y);
+  for (let s = 0; s < steps && k >= 0; s++) { out.push([foot.cx(foot.x[k]), +foot.y[k].toFixed(1), foot.cx(foot.z[k]), f[k]]); let b = -1, bc = f[k]; for (let e = foot.start[k]; e < foot.start[k + 1]; e++) { const q = foot.adj[e], c = f[q] + foot.cost[e]; if (f[q] < f[k] && (b < 0 || c < bc)) { bc = c; b = q; } } k = b; }
+  return out;
 }

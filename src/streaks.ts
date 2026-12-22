@@ -6,6 +6,7 @@ import { rimMaterial } from './style3d';
 import type { Game, Unit, Gadget } from './game';
 import { buildVehicle, type Vehicle } from './vehicles';
 import { height, rayHitWorld, lineOfSight, BASES, MAP, WATER, world } from './terrain';
+import { CUR } from './maps';
 import { TEAM_COLORS } from './robot';
 import { sfx } from './audio';
 
@@ -19,6 +20,11 @@ export const STREAKS: { id: StreakId; kills: number; name: string; desc: string 
   { id: 'mech', kills: 10, name: 'TITAN MECH', desc: 'Drop in and pilot a mech for 45 s' },
   { id: 'laser', kills: 12, name: 'ORBITAL LASER', desc: 'Pick a spot: a beam from orbit burns a path for 6 s' },
 ];
+/** under a roof nothing can fall from the sky: spy drone, EMP, and round again every six kills */
+const INDOOR: { id: StreakId; kills: number }[] = [{ id: 'spy', kills: 3 }, { id: 'emp', kills: 6 }];
+/** the reward for exactly `ks` kills in a row, and the next one after it */
+export function streakAt(ks: number): StreakId | null { if (!CUR.indoor) return STREAKS.find((q) => q.kills === ks)?.id ?? null; const m = ks > 0 ? ((ks - 1) % 6) + 1 : 0; return INDOOR.find((q) => q.kills === m)?.id ?? null; }
+export function nextStreak(ks: number): { id: StreakId; kills: number } | null { for (let k = ks + 1; k <= ks + 6; k++) { const id = streakAt(k); if (id) return { id, kills: k }; } return null; }
 export const streakById = (id: StreakId) => STREAKS.find((s) => s.id === id)!;
 const SPY_T = 15, DRONE_T = 25, DRONE_HP = 220, DRONE_R = 40, MECH_T = 45, BOT_CD = 60;
 const SPY_CD = 120; // one spy drone per team every 2 minutes (user's rule)
@@ -85,7 +91,7 @@ export class Streaks {
   onKill(a: Unit) {
     if (a.vehicle && a.vehicle.spec.kind === 'mech') return; // mech kills don't chain more streaks
     a.ks++;
-    const s = STREAKS.find((q) => q.kills === a.ks); if (!s) return;
+    const sid = streakAt(a.ks); if (!sid) return; const s = streakById(sid);
     if (a.isPlayer) {
       this.avail.push(s.id); sfx.ready();
       this.g.events.push({ type: 'streakReady', data: s.name });

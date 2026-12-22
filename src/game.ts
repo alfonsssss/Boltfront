@@ -1096,7 +1096,7 @@ export class Game {
       else if (u.goalPoint !== this.wantPoint(u) || (this.tactics.orderOf(u)?.v ?? u.ordV) !== u.ordV) this.pickGoal(u);
       // stuck detection
       const moved = Math.hypot(u.pos.x - u.lastX, u.pos.z - u.lastZ);
-      if (moved < 0.3 && !u.target) { u.stuckT += 0.4; if (u.stuckT > 1.2) { u.detour = (Math.random() < 0.5 ? -1 : 1) * 1.3; u.stuckT = 0; if (u.onGround) u.vy = 7; } }
+      if (moved < 0.3 && !u.target && Math.hypot(u.goal.x - u.pos.x, u.goal.z - u.pos.z) > 1.5) { u.stuckT += 0.4; if (u.stuckT > 1.2) { u.detour = (Math.random() < 0.5 ? -1 : 1) * 1.3; u.stuckT = 0; if (u.onGround) u.vy = 7; } }
       else u.stuckT = 0;
       u.lastX = u.pos.x; u.lastZ = u.pos.z;
     }
@@ -1178,7 +1178,7 @@ export class Game {
           const wx = ord.wx - u.pos.x, wz = ord.wz - u.pos.z, wd = Math.hypot(wx, wz);
           if (wd < 7) u.wpOn = false; else { const d = this.steerTo(u, ord.wx, ord.wz); if (u.noPath) u.wpOn = false; else [dirX, dirZ] = d; }
         } else if (ord && ord.tactic === 'overwatch') [dirX, dirZ] = this.steerTo(u, u.goal.x, u.goal.z);
-        else if (!(u.squad && this.squadOrder !== 'attack' && this.player.alive) && Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2) {
+        else if (!(u.squad && this.squadOrder !== 'attack' && this.player.alive) && (Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) > pt.r + 2 || Math.abs(pointY(u.goalPoint) - u.pos.y) > 2.5)) {
           const f = flowDir(u.goalPoint, u.pos.x, u.pos.z, false, u.pos.y, u.lane);
           if (f) { dirX = f[0]; dirZ = f[1]; }
           // flankers swing wide on the approach instead of walking straight in

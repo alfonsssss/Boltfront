@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const { execFileSync } = require('ch
   await p.addInitScript(() => localStorage.setItem('boltfront_v1', JSON.stringify({ xp: 24000, xp10: true, battles: 6, sound: false, tut: true })));
   await p.goto(`http://localhost:${port}/?noauto&mapid=${map}&map=${wx}`); await p.waitForFunction(() => window.__save && !document.getElementById('pre'), null, { timeout: 90000 });
   await p.click('.hplay'); await p.waitForTimeout(2500);
-  await p.evaluate(() => { const g = window.__game(); g._up = g.update.bind(g); g.update = () => {}; g.updateCamera = () => {}; document.querySelector('.hud').style.display = 'none'; g.viewGun.visible = false; });
+  await p.evaluate(() => { const g = window.__game(); g._up = g.update.bind(g); g.update = () => {}; g.updateCamera = () => {}; document.head.insertAdjacentHTML('beforeend', '<style>.hud, .hud ~ *, .hchip { visibility: hidden !important }</style>'); g.viewGun.visible = false; });
   const files = [];
   for (const s of spots.split(';')) {
     const [x, z, yaw, up = 0, pitch = 0] = s.split(',').map(Number), f = `/tmp/eye${files.length}.jpg`;

@@ -2,8 +2,8 @@ import { clouds } from './smoke';
 import * as THREE from 'three';
 import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
-import { STREAKS, streakById } from './streaks';
-import { POINTS, MAP, viewR, height, WATER, roadAt } from './terrain';
+import { nextStreak, streakById } from './streaks';
+import { POINTS, MAP, viewR, pointY, height, WATER, roadAt } from './terrain';
 import { solids } from './solids';
 import { CUR, waveFlag } from './maps';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
@@ -246,9 +246,9 @@ export class HUD {
       else if (p.vehicle?.spec.kind === 'heli') h = `<div class="mk">${act('X', 'Bolt:', 'rockets', p.vehicle.hrocketT ?? 0)}<span>${T ? 'Jump: up' : '<kbd>W</kbd> <kbd>S</kbd> up, down'}</span></div>`;
       else if (p.vehicle?.spec.kind === 'jet') h = `<div class="mk">${p.vehicle.air ? '' : `<b>${T ? 'Push the stick' : 'Hold W'} to take off</b>`}${act('X', 'Bolt:', 'bomb', p.vehicle.bombT ?? 0)}<span>${T ? 'Stick: speed' : '<kbd>W</kbd> <kbd>S</kbd> speed'}</span></div>`;
       else if (p.alive) {
-        const nx = STREAKS.find((q) => q.kills > p.ks), top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null, wait = top?.id === 'spy' ? Math.ceil(st.spyWait(p.team)) : 0;
+        const nx = nextStreak(p.ks), top = st.avail.length ? streakById(st.avail[st.avail.length - 1]) : null, wait = top?.id === 'spy' ? Math.ceil(st.spyWait(p.team)) : 0;
         if (top) h = `<div class="kr">${T ? '' : '<kbd>Z</kbd> '}${cap(top.name)}${wait > 0 ? ` <em>${wait} s</em>` : st.avail.length > 1 ? ` <em>+${st.avail.length - 1}</em>` : ''}</div>`;
-        else if (nx && nx.kills - p.ks === 1 && p.ks > 0) h = `<div class="kn">1 more kill: ${nx.name.toLowerCase()}</div>`;
+        else if (nx && nx.kills - p.ks === 1 && p.ks > 0) h = `<div class="kn">1 more kill: ${streakById(nx.id).name.toLowerCase()}</div>`;
       }
       if (ks.innerHTML !== h) ks.innerHTML = h;
       document.body.classList.toggle('emped', p.alive && p.empT > g.time);
@@ -328,7 +328,9 @@ export class HUD {
     c.imageSmoothingEnabled = true; c.drawImage(tmp, 0, 0, W, W);
     // roads and buildings from above
     c.fillStyle = 'rgba(226,206,164,.5)'; for (let j = 0; j < 150; j++) for (let i = 0; i < 150; i++) if (roadAt((W / 2 - (i + 0.5) * px) / s, (W / 2 - (j + 0.5) * px) / s) > 0.5) c.fillRect(i * px, j * px, px + 0.4, px + 0.4);
-    for (const q of solids) { if (q.hx * q.hz < 0.5 || Math.max(q.hx, q.hz) < 1) continue; c.save(); c.translate(W / 2 - q.x * s, W / 2 - q.z * s); c.rotate(-Math.atan2(q.s, q.c)); c.fillStyle = q.hx * q.hz > 20 ? 'rgba(58,50,46,.85)' : 'rgba(70,60,54,.8)'; c.fillRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); c.restore(); }
+    const cut = CUR.indoor ? pointY(2) + 1.2 : null; // a building is drawn as a floor plan: only what stands at chest height on the ground floor
+    if (cut !== null) { c.fillStyle = 'rgba(150,104,70,.9)'; c.fillRect(W / 2 - 26 * s, W / 2 - 36 * s, 52 * s, 72 * s); }
+    for (const q of solids) { if (cut !== null ? cut < q.y - q.hy || cut > q.y + q.hy || q.ramp : q.hx * q.hz < 0.5 || Math.max(q.hx, q.hz) < 1) continue; c.save(); c.translate(W / 2 - q.x * s, W / 2 - q.z * s); c.rotate(-Math.atan2(q.s, q.c)); c.fillStyle = q.hx * q.hz > 20 ? 'rgba(58,50,46,.85)' : 'rgba(70,60,54,.8)'; c.fillRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); c.restore(); }
     c.fillStyle = 'rgba(24,20,28,.12)'; c.fillRect(0, 0, W, W);
     return cv;
   }
