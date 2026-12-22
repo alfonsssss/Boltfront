@@ -123,12 +123,18 @@ Spec: weapons, a reason to play again, a fast start, feel. Measured with `tools/
   that are carried first, the rest in the background. Map building pauses every 14 ms, so the page never freezes.
 - While the result is read, the next map is built behind a still of the last battle.
 
+Measured on the finished build, same machine, straight after each other (`tools/load.cjs`; no graphics card, so a real computer is faster):
+
 | | before | after |
 |---|---|---|
-| PLAY can be pressed | 8.3 s | 0.1 s |
-| battle runs | 11.6 s | 6.7 to 7.0 s |
-| download before the battle | 4.4 MB | 3.3 MB |
-| next battle after reading the result | not measured | 0.4 s (1.4 s when pressed at once) |
+| PLAY can be pressed | 9.7 s | 0.1 s |
+| battle runs | 13.8 s | 7.3 to 7.7 s |
+| download before the battle | 4.4 MB | 3.7 MB |
+| next battle after reading the result | not measured | 0.5 s (up to 3.8 s when pressed at once) |
+
+- The first version of this step lost the surface textures: `prune()` threw away the texture coordinates when the models were split. Earlier, smaller
+  numbers came from that mistake. Another slip: from the "pack the weapon files" commit until the final check the built game asked for a soldier file that was
+  not there (the dev server hid it). `tools/load.cjs` and `flow.cjs` must run on `dist`, not only on the dev server.
 
 ## 3. Weapons
 - 27 guns, six gadgets and a spade. The seven invented sci-fi guns are gone; their ids live on in the saves (`rifle` is the AUG, `smg` the P90,
@@ -175,3 +181,25 @@ Spec: weapons, a reason to play again, a fast start, feel. Measured with `tools/
 - Kills with a weapon earn its sights, grips, magazines and muzzles, last a finish of its own (`ladder` in `src/attach.ts`). The result screen shows
   what was earned, a button to put it on, and how many kills the next one takes.
 - Unlocks: something at every rank up to 29, guns and gadgets up to 22. The first six ranks take about a battle each. A save from before keeps all it had.
+- Hotel Miramar (asked for by Alfons): two floors indoors, five flags, no vehicles, bots use the stairs, own floor-plan minimap and indoor streaks.
+- Arms Race: everyone for themselves, each kill hands you the next gun. Hotel 153 to 263 s. Outdoors 122 to 175 s: shorter than the 3 to 4 minutes aimed for.
+- Moments: supply crate, enemy convoy, field gun (`tools/moments.cjs`).
+
+## 5. Feel
+- `src/surface.ts` knows what everything is made of: marks, chips, dust and sound differ between stone, wood, metal, cloth, sand, snow. Props break into splinters.
+- Rooms echo short, open ground long (`setRoom`). Sounds were measured (`tools/sounds.cjs`), not listened to.
+- Double, triple and quad kills within 4.5 s, with bonus XP. Bots change cover, hold fire through smoke and call out what they see.
+- Difficulty is set per map (`foe` in `maps.ts`). A simulated beginner on Normal wins 61 of 115 (53 %, aim 45 to 55): island 14/24, snow 13/24, canyon 9/21,
+  volcano 9/22, hotel 16/24. Single maps are outside the aim (41 to 67 %), partly chance at 21 to 24 battles each. The first battle ever is on Easy.
+
+## 6. Surface
+- Headquarters: vehicle shelters, gate, command post, helicopter pad, signs to the flags. New rocks, built cover instead of loose boxes.
+- Mountain sides: the fine grain fades with distance and turned layers, ledges and cracks take over, so the tiles no longer show.
+- Menu soldier in full light, holding the gun you look at. New map and menu pictures (`tools/mapcards.cjs`, `tools/homeshot.cjs`).
+
+## Final check
+- Three battles in a row (`tools/three.cjs`) and the new player's way (`tools/flow.cjs`) pass. Found on the way and fixed: the next battle began looking at the
+  sky, many spawn buttons covered DEPLOY, explosions filled the lens.
+- A save from the version before keeps XP, battles, guns and settings.
+- Worst in a fight: 192 draw calls and 399 000 triangles (limits 250 and 500 000). Upload folder 7.4 MB, 54 files.
+- Not tested: a real graphics card, a human ear, Safari and Edge.
