@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY, lavaTide, lavaLevel, setLava, onIce } from './terrain';
 import { CUR, waveFlag } from './maps';
 import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
-import { animateGun } from './guns';
+import { animateGun, gunReady } from './guns';
 import { rimMaterial } from './style3d';
 import { buildRobot, animateRobot, setGun, setRobotFade, setRobotDamaged, strideOf, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
 import { buildGun } from './guns';
@@ -25,6 +25,10 @@ import { Boats, driveBoat, seaSpotNear } from './boats';
 export const FL_CHAIN = [1, 0, 2, 4, 3];
 import { Vehicle, VSPECS, VKind, buildVehicle, driveVehicle, aimTurret, rayVehicle , isAir } from './vehicles';
 
+import { PRIMARIES, SECONDARIES, GADGETS, NADE, RIFLE, kindOf, gk, spare, fxKind, aimSpread, hipSpread, botGun, primById, SHELL, type Weapon, type Gadget } from './arms';
+import { Gear } from './gear';
+export * from './arms';
+
 export type GameMode = 'conquest' | 'frontline' | 'waves';
 export interface BattleOpts { teamSize: number; tickets: number; difficulty: 0 | 1 | 2; vehicles: boolean; long: boolean; mode?: GameMode }
 export const DEFAULT_OPTS: BattleOpts = { teamSize: 16, tickets: 230, difficulty: 1, vehicles: true, long: false };
@@ -45,61 +49,7 @@ const KILLCAM = 2.4;
 const GRAV = 22;
 const EYE = 1.75;
 
-export interface Weapon {
-  id: string; name: string; desc: string; mag: number; rate: number; dmg: number; pellets: number; reload: number; spread: number;
-  range: number; falloff: number; zoomFov: number; recoil: number; head: number;
-  botRate: number; botDmg: number; botRange: number; gunLen: number; gunW: number;
-  mode: 'auto' | 'semi' | 'burst'; burst?: number; burstCd?: number; // burst: rounds per trigger pull + pause after
-  kick: number; // camera kick per shot (radians, recovers)
-  bloom: number; // extra spread added per shot (first shot is accurate)
-  spin?: number; // seconds to reach full fire rate (Heavy Repeater)
-  botW: number; // how often bots pick it
-  kind?: string; // behaviour/effects archetype (defaults to id): rifle smg carbine lmg scatter dmr rail pistol
-  pistol?: boolean; real?: boolean; // secondary weapon / real-world style model
-  // workshop (attach.ts): attachments, model key, ADS speed and hip-fire multipliers, suppressed
-  att?: import('./guns').Att; key?: string; adsMul?: number; hipMul?: number; sup?: boolean;
-}
-export const kindOf = (w: Weapon) => w.kind ?? w.id;
-/** model key (gun + attachments) */
-export const gk = (w: Weapon) => w.key ?? w.id;
-const FXK: Record<string, FlashKind> = { pistol: 'smg', rail: 'rail' };
-/** muzzle flash / tracer style: energy guns use their own, real guns the matching archetype (sniper = dmr flash) */
-const fxKind = (w: Weapon): FlashKind => w.real ? (w.id === 'm24' ? 'dmr' : FXK[kindOf(w)] ?? (kindOf(w) as FlashKind)) : (w.id as FlashKind);
-export const PRIMARIES: Weapon[] = [
-  { id: 'rifle', name: 'PULSE RIFLE', desc: 'All-round automatic', mode: 'auto', mag: 32, rate: 9.5, dmg: 21, pellets: 1, reload: 1.6, spread: 0.008, bloom: 0.0025, kick: 0.006, range: 260, falloff: 90, zoomFov: 48, recoil: 0.35, head: 2, botRate: 7.5, botDmg: 16, botRange: 95, gunLen: 1, gunW: 1, botW: 30 },
-  { id: 'smg', name: 'STORM SMG', desc: 'Very fast, short range', mode: 'auto', mag: 45, rate: 15, dmg: 13, pellets: 1, reload: 1.4, spread: 0.016, bloom: 0.002, kick: 0.004, range: 200, falloff: 45, zoomFov: 52, recoil: 0.22, head: 1.6, botRate: 12, botDmg: 10, botRange: 60, gunLen: 0.7, gunW: 1.1, botW: 16 },
-  { id: 'carbine', name: 'TRIDENT CARBINE', desc: '3-round burst, precise', mode: 'burst', burst: 3, burstCd: 0.3, mag: 30, rate: 16, dmg: 26, pellets: 1, reload: 1.7, spread: 0.005, bloom: 0.0015, kick: 0.007, range: 280, falloff: 110, zoomFov: 44, recoil: 0.3, head: 2, botRate: 6.5, botDmg: 18, botRange: 105, gunLen: 1, gunW: 1, botW: 14 },
-  { id: 'lmg', name: 'HEAVY REPEATER', desc: '90-round drum, spins up', mode: 'auto', spin: 0.7, mag: 90, rate: 12, dmg: 17, pellets: 1, reload: 3.2, spread: 0.014, bloom: 0.0012, kick: 0.005, range: 240, falloff: 80, zoomFov: 50, recoil: 0.3, head: 1.6, botRate: 9, botDmg: 12, botRange: 85, gunLen: 1, gunW: 1.3, botW: 10 },
-  { id: 'scatter', name: 'SCATTER CANNON', desc: 'Huge damage up close', mode: 'semi', mag: 6, rate: 1.4, dmg: 13, pellets: 9, reload: 2.2, spread: 0.065, bloom: 0, kick: 0.05, range: 70, falloff: 18, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.4, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.8, botW: 14 },
-  { id: 'dmr', name: 'VOLT MARKSMAN', desc: 'Semi-auto, hits hard', mode: 'semi', mag: 12, rate: 4, dmg: 44, pellets: 1, reload: 2.0, spread: 0.003, bloom: 0.004, kick: 0.022, range: 340, falloff: 160, zoomFov: 30, recoil: 0.8, head: 2, botRate: 1.8, botDmg: 32, botRange: 115, gunLen: 1.2, gunW: 1, botW: 8 },
-  { id: 'rail', name: 'RAIL LANCE', desc: 'Sniper: one hit to the head', mode: 'semi', mag: 5, rate: 1.1, dmg: 80, pellets: 1, reload: 2.4, spread: 0.002, bloom: 0, kick: 0.06, range: 400, falloff: 999, zoomFov: 20, recoil: 1.5, head: 1.8, botRate: 0.8, botDmg: 45, botRange: 130, gunLen: 1.6, gunW: 0.9, botW: 8 },
-  // real-world style guns
-  { id: 'ak47', name: 'AK-47', desc: 'Hard-hitting rifle, kicks', kind: 'rifle', real: true, mode: 'auto', mag: 30, rate: 10, dmg: 25, pellets: 1, reload: 1.9, spread: 0.009, bloom: 0.003, kick: 0.0085, range: 260, falloff: 95, zoomFov: 50, recoil: 0.42, head: 2, botRate: 7, botDmg: 18, botRange: 95, gunLen: 1, gunW: 1, botW: 14 },
-  { id: 'm4', name: 'M4A1', desc: 'Accurate, easy to control', kind: 'rifle', real: true, mode: 'auto', mag: 30, rate: 12, dmg: 19, pellets: 1, reload: 1.6, spread: 0.006, bloom: 0.002, kick: 0.005, range: 270, falloff: 100, zoomFov: 47, recoil: 0.3, head: 2, botRate: 8, botDmg: 15, botRange: 100, gunLen: 1, gunW: 1, botW: 14 },
-  { id: 'mp5', name: 'MP5', desc: 'Smooth SMG, low recoil', kind: 'smg', real: true, mode: 'auto', mag: 30, rate: 13.5, dmg: 15, pellets: 1, reload: 1.5, spread: 0.012, bloom: 0.0018, kick: 0.0035, range: 200, falloff: 50, zoomFov: 50, recoil: 0.2, head: 1.7, botRate: 11, botDmg: 11, botRange: 60, gunLen: 0.7, gunW: 1, botW: 10 },
-  { id: 'm249', name: 'M249', desc: '100-round box, no spin-up', kind: 'lmg', real: true, mode: 'auto', mag: 100, rate: 12.5, dmg: 18, pellets: 1, reload: 4.0, spread: 0.015, bloom: 0.0014, kick: 0.0055, range: 240, falloff: 85, zoomFov: 50, recoil: 0.32, head: 1.6, botRate: 9, botDmg: 12, botRange: 85, gunLen: 1, gunW: 1.2, botW: 6 },
-  { id: 'm870', name: 'M870', desc: 'Pump shotgun, 7 shells', kind: 'scatter', real: true, mode: 'semi', mag: 7, rate: 1.25, dmg: 14, pellets: 8, reload: 2.6, spread: 0.06, bloom: 0, kick: 0.055, range: 75, falloff: 20, zoomFov: 56, recoil: 1.2, head: 1.3, botRate: 1.2, botDmg: 55, botRange: 28, gunLen: 0.9, gunW: 1.2, botW: 8 },
-  { id: 'svd', name: 'SVD', desc: 'Marksman rifle with 3x scope', kind: 'dmr', real: true, mode: 'semi', mag: 10, rate: 3.5, dmg: 48, pellets: 1, reload: 2.2, spread: 0.003, bloom: 0.0045, kick: 0.024, range: 360, falloff: 170, zoomFov: 30, recoil: 0.85, head: 2, botRate: 1.6, botDmg: 34, botRange: 115, gunLen: 1.2, gunW: 1, botW: 5 },
-  { id: 'm24', name: 'M24', desc: 'Bolt-action sniper, 8x scope', kind: 'rail', real: true, mode: 'semi', mag: 5, rate: 0.8, dmg: 95, pellets: 1, reload: 2.8, spread: 0.002, bloom: 0, kick: 0.065, range: 420, falloff: 999, zoomFov: 18, recoil: 1.5, head: 1.8, botRate: 0.7, botDmg: 50, botRange: 130, gunLen: 1.5, gunW: 0.9, botW: 5 },
-];
-/** secondary weapons (pistols): key 2, own magazine + reserve; bots don't use them */
-export const SECONDARIES: Weapon[] = [
-  { id: 'm1911', name: 'M1911', desc: '.45 pistol, hits hard', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 8, rate: 6, dmg: 32, pellets: 1, reload: 1.3, spread: 0.008, bloom: 0.006, kick: 0.018, range: 160, falloff: 40, zoomFov: 55, recoil: 0.5, head: 2, botRate: 3, botDmg: 14, botRange: 50, gunLen: 0.5, gunW: 0.7, botW: 0 },
-  { id: 'm9', name: 'M9', desc: '15 rounds, quick to fire', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 15, rate: 7, dmg: 24, pellets: 1, reload: 1.3, spread: 0.008, bloom: 0.005, kick: 0.013, range: 160, falloff: 40, zoomFov: 55, recoil: 0.4, head: 2, botRate: 3, botDmg: 12, botRange: 50, gunLen: 0.5, gunW: 0.7, botW: 0 },
-  { id: 'm93r', name: 'M93R', desc: '3-round burst machine pistol', kind: 'pistol', pistol: true, real: true, mode: 'burst', burst: 3, burstCd: 0.28, mag: 20, rate: 18, dmg: 17, pellets: 1, reload: 1.5, spread: 0.01, bloom: 0.004, kick: 0.01, range: 150, falloff: 35, zoomFov: 55, recoil: 0.35, head: 1.8, botRate: 3, botDmg: 12, botRange: 50, gunLen: 0.55, gunW: 0.7, botW: 0 },
-  { id: 'revolver', name: '.357 REVOLVER', desc: '6 rounds, big damage', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 6, rate: 2.6, dmg: 52, pellets: 1, reload: 2.2, spread: 0.006, bloom: 0.01, kick: 0.035, range: 180, falloff: 55, zoomFov: 54, recoil: 0.9, head: 2, botRate: 2, botDmg: 20, botRange: 50, gunLen: 0.6, gunW: 0.7, botW: 0 },
-  { id: 'magnum', name: '.50 HAND CANNON', desc: '7 rounds, huge kick', kind: 'pistol', pistol: true, real: true, mode: 'semi', mag: 7, rate: 2.2, dmg: 60, pellets: 1, reload: 1.8, spread: 0.007, bloom: 0.012, kick: 0.045, range: 190, falloff: 60, zoomFov: 54, recoil: 1.1, head: 2, botRate: 2, botDmg: 22, botRange: 55, gunLen: 0.6, gunW: 0.8, botW: 0 },
-];
-export interface Gadget { id: string; name: string; desc: string; count: number; speed: number; grav: number; radius: number; dmg: number; vMul: number }
-export const GADGETS: Gadget[] = [
-  { id: 'rocket', name: 'ROCKET LAUNCHER', desc: '3 straight-flying rockets', count: 3, speed: 70, grav: 2, radius: 6.5, dmg: 130, vMul: 2.2 },
-  { id: 'grenade', name: 'GRENADES', desc: '5 thrown grenades', count: 5, speed: 26, grav: 22, radius: 5.5, dmg: 110, vMul: 1.2 },
-];
-export const SHELL: Gadget = { id: 'shell', name: 'SHELL', desc: '', count: 0, speed: 120, grav: 5, radius: 7, dmg: 220, vMul: 1.6 };
-export const RIFLE = PRIMARIES[0];
-const NADE = GADGETS[1];
 const classHeavy = (u: Unit) => { const k = kindOf(u.prim); return k === 'lmg' || k === 'scatter' ? 1.4 : k === 'smg' || k === 'rail' ? 0.7 : 1; };
-const BOT_W = PRIMARIES.reduce((a, w) => a + w.botW, 0);
 export const ROCKETS_MAX = 3;
 
 export interface Unit {
@@ -118,7 +68,7 @@ export interface Unit {
   vehicle: Vehicle | null; claim: Vehicle | null; claimT?: number; revT: number; vStuck: number; squad: boolean;
   // cover / flank / grenade AI, assist tracking
   cover: { x: number; z: number; px: number; pz: number; low: boolean } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number;
-  flank: number; nades: number; nadeCd: number; playerHitT: number; supplyT: number;
+  flank: number; nades: number; nadeCd: number; tool?: string; toolN?: number; toolT?: number; playerHitT: number; supplyT: number;
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
   role: number; grp: number; lead: Unit | null; ordV: number; wpOn: boolean;
   // class + ability state
@@ -127,7 +77,7 @@ export interface Unit {
 }
 
 export interface PointState { owner: number; ctl: number; contested: boolean; present: [number, number] }
-export interface Rocket { m: THREE.Mesh; v: THREE.Vector3; team: number; owner: Unit; t: number; gad: Gadget }
+export interface Rocket { lock?: Vehicle | null; m: THREE.Mesh; v: THREE.Vector3; team: number; owner: Unit; t: number; gad: Gadget }
 export interface FeedItem { killer: string; kTeam: number; victim: string; vTeam: number; rocket: boolean; t: number; w: string; me: boolean }
 
 const BOT_NAMES = ['Viking', 'Hawk', 'Ghost', 'Raven', 'Maverick', 'Atlas', 'Falcon', 'Nomad', 'Striker', 'Ranger', 'Wolf', 'Cobra', 'Saber', 'Titan', 'Bishop', 'Drake', 'Hunter', 'Reaper', 'Badger', 'Condor', 'Forge', 'Gunner', 'Havoc', 'Jaguar', 'Kodiak', 'Lancer', 'Onyx', 'Phantom', 'Quarry', 'Rook', 'Sentry', 'Vandal'];
@@ -152,11 +102,11 @@ export class Game {
   killer: Unit | null = null;
   playerSpawnPoint = -1; // -1 = base
   camYaw = 0; camPitch = 0; aimZoom = 0;
-  kickP = 0; kickY = 0; bloomV = 0; spinT = 0; burstLeft = 0; trigHeld = false; viewKick = 0; viewGunId = '';
-  heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; steamT = 0; dmgNumbers = true;
+  kickP = 0; kickY = 0; bloomV = 0; crouchOn = false; braced = false; gunLow = 0; burstLeft = 0; trigHeld = false; viewKick = 0; viewGunId = '';
+  heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; dmgNumbers = true;
   recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
-  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; mode: GameMode = 'conquest'; waves: Waves | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; jets!: Jets; boats!: Boats; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
+  playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; gear!: Gear; mode: GameMode = 'conquest'; waves: Waves | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; jets!: Jets; boats!: Boats; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
   novice = false; // test aid (with autopilot): the AI plays like a beginner and enemies treat it like the real player
   /** enemies go easier on a real person (see DIFF) */
@@ -193,7 +143,7 @@ export class Game {
   vAim = new THREE.Vector3();
   firstPerson = true; // always first person on foot (vehicles use a chase camera)
   sightType = 'iron'; sightY = 0.15; sightZ = 0.1; viewPistol = false;
-  viewGun: THREE.Group;
+  viewGun: THREE.Group; private viewReady = false;
   deathFx = { dust: (p: THREE.Vector3) => this.fx.dust(p, 0, 0.6, 0, 0.7) };
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
@@ -201,11 +151,11 @@ export class Game {
     if (this.mode === 'waves') opts = { ...opts, teamSize: 8, vehicles: false };
     this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
-    this.fx = new FX(scene); this.kits = new Kits(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.jets = new Jets(this); this.boats = new Boats(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.fpv = new Fpv(this);
+    this.fx = new FX(scene); this.kits = new Kits(this); this.gear = new Gear(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.jets = new Jets(this); this.boats = new Boats(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.fpv = new Fpv(this);
     scene.add(this.worldRoot);
     this.buildPoints();
     this.viewGun = new THREE.Group(); this.viewGun.visible = false;
-    this.setViewGun('rifle');
+    this.setViewGun(RIFLE.id);
     camera.add(this.viewGun); if (!camera.parent) scene.add(camera);
     let id = 0, nameI = 0;
     for (let team = 0; team < 2; team++) {
@@ -302,9 +252,9 @@ export class Game {
     if (u.isPlayer) sfx.click();
   }
 
-  damageVehicle(v: Vehicle, dmg: number, attacker: Unit, explosive: boolean) {
+  damageVehicle(v: Vehicle, dmg: number, attacker: Unit, explosive: boolean, pierce = 0) {
     if (!v.alive || v.team === attacker.team) return;
-    const mul = explosive ? 1 : v.spec.kind === 'tank' ? 0.05 : v.spec.kind === 'mech' ? 0.12 : v.spec.kind === 'heli' ? 0.18 : v.spec.kind === 'jet' ? 0.2 : v.spec.kind === 'boat' ? 0.3 : 0.35;
+    const mul = explosive ? 1 : pierce ? pierce * (v.spec.kind === 'tank' ? 0.35 : 0.6) : v.spec.kind === 'tank' ? 0.05 : v.spec.kind === 'mech' ? 0.12 : v.spec.kind === 'heli' ? 0.18 : v.spec.kind === 'jet' ? 0.2 : v.spec.kind === 'boat' ? 0.3 : 0.35;
     v.hp -= dmg * mul;
     const d = v.driver as Unit | null;
     if (d) {
@@ -398,6 +348,13 @@ export class Game {
       this.worldRoot.add(g); this.crates.push({ g, lamp, pi: i, p: new THREE.Vector3(x, 0, z) });
     });
   }
+  /** more ammunition for the player: 2 = everything, 1 = one magazine for each gun; false = nothing was missing */
+  topUp(k: 1 | 2) {
+    const u = this.player, guns = [this.playerPrim, this.playerSec]; this.slotMag[this.slot] = u.mag; this.slotRes[this.slot] = this.reserve; let any = false;
+    guns.forEach((w, i) => { const full = spare(w); if (this.slotRes[i] < full) { this.slotRes[i] = k === 2 ? full : Math.min(full, this.slotRes[i] + w.mag); any = true; } if (k === 2 && this.slotMag[i] < w.mag) { this.slotMag[i] = w.mag; any = true; if (i === this.slot) u.reloadT = 0; } });
+    if (k === 2 && u.gad.id !== 'ammobox' && u.rockets < u.gad.count) { u.rockets = u.gad.count; any = true; }
+    u.mag = this.slotMag[this.slot]; this.reserve = this.slotRes[this.slot]; return any;
+  }
   /** supply crates: walk up to one at a point your team owns */
   updateSupplies(dt: number) {
     this.supplyCd -= dt;
@@ -407,8 +364,7 @@ export class Game {
         if (!u.alive || u.vehicle || u.team !== owner) continue;
         if (Math.abs(u.pos.x - c.p.x) > 2.3 || Math.abs(u.pos.z - c.p.z) > 2.3) continue;
         if (u.isPlayer && !this.autopilot) {
-          if (this.supplyCd > 0 || (u.rockets >= u.gad.count && u.hp >= 100 && u.mag >= u.prim.mag && this.reserve >= u.prim.mag * (this.slot ? 4 : 5))) continue;
-          u.rockets = u.gad.count; u.hp = Math.min(100, u.hp + 50); u.mag = u.prim.mag; u.reloadT = 0; this.reserve = u.prim.mag * (this.slot ? 4 : 5); { const o = 1 - this.slot, ow = o ? this.playerSec : this.playerPrim; this.slotMag[o] = ow.mag; this.slotRes[o] = ow.mag * (o ? 4 : 5); } this.supplyCd = 12;
+          if (this.supplyCd > 0) continue; const hurt = u.hp < 100; if (hurt) u.hp = Math.min(100, u.hp + 50); if (!this.topUp(2) && !hurt) continue; this.supplyCd = 12;
           this.events.push({ type: 'supply' }); sfx.reload();
         } else if (u.supplyT < this.time && (u.rockets < u.gad.count || u.nades < 1)) { u.rockets = u.gad.count; u.nades = 1; u.supplyT = this.time + 20; }
       }
@@ -416,6 +372,7 @@ export class Game {
   }
 
   dispose() {
+    this.gear.dispose();
     for (const u of this.units) this.scene.remove(u.model.root);
     for (const v of this.vehicles) this.scene.remove(v.root);
     this.camera.remove(this.viewGun);
@@ -518,7 +475,7 @@ export class Game {
     u.pitch = 0;
     u.kit = u.isPlayer && !this.autopilot ? this.playerKit : KITS[u.id % KITS.length].id; attachKit(u); u.shieldT = 0; u.jetT = 0; u.jetLand = false; u.fuel = 1; u.jetOn = false; u.jetHold = 0; u.jetRest = 0; u.abilCd = u.isPlayer ? 0 : Math.random() * 4;
     if (u.isPlayer) { u.prim = this.playerPrim; u.gad = this.playerGad; }
-    else { let r = Math.random() * BOT_W; let k = 0; while (k < PRIMARIES.length - 1 && (r -= PRIMARIES[k].botW) > 0) k++; u.prim = PRIMARIES[k]; u.gad = GADGETS[0]; }
+    else { u.prim = botGun(gunReady); u.gad = GADGETS[0]; this.gear.issue(u); }
     u.hp = maxHp(u); u.alive = true; u.protectT = 2; u.mag = u.prim.mag; u.reloadT = 0; u.rockets = u.gad.count; u.weapon = 0;
     u.target = null; u.goalPoint = -1; u.aimErr = 1; u.burst = 0; u.vehicle = null; u.claim = null; u.cover = null; u.nades = 1; u.nadeCd = 6 + Math.random() * 6; u.flank = 0;
     if (!u.squad && !u.isPlayer && spot.pi < 0 && !initial || !u.isPlayer && initial && Math.random() < 0.5) {
@@ -543,18 +500,18 @@ export class Game {
   }
   /** player: primary (slot 0) and pistol (slot 1) keep their own magazine and reserve */
   initSlots() {
-    const u = this.player; this.slot = 0; this.slotMag = [this.playerPrim.mag, this.playerSec.mag]; this.slotRes = [this.playerPrim.mag * 5, this.playerSec.mag * 4];
+    const u = this.player; this.slot = 0; this.slotMag = [this.playerPrim.mag, this.playerSec.mag]; this.slotRes = [spare(this.playerPrim), spare(this.playerSec)]; this.crouchOn = false;
     u.prim = this.playerPrim; u.mag = this.slotMag[0]; this.reserve = this.slotRes[0];
   }
   setSlot(s: number) {
     const u = this.player; if (s === this.slot && u.weapon === 0) return;
     this.slotMag[this.slot] = u.mag; this.slotRes[this.slot] = this.reserve;
     this.slot = s; u.prim = s ? this.playerSec : this.playerPrim; u.mag = this.slotMag[s]; this.reserve = this.slotRes[s];
-    u.weapon = 0; u.reloadT = 0; this.burstLeft = 0; this.spinT = 0; u.fireT = Math.max(u.fireT, 0.22); sfx.click();
+    u.weapon = 0; u.reloadT = 0; this.burstLeft = 0; u.fireT = Math.max(u.fireT, 0.22); sfx.click();
   }
 
   // ---------- damage ----------
-  damage(victim: Unit, dmg: number, attacker: Unit, rocket = false, push?: THREE.Vector3) {
+  damage(victim: Unit, dmg: number, attacker: Unit, rocket = false, push?: THREE.Vector3, cause?: string) {
     if (!victim.alive || victim.protectT > 0 || (victim.team === attacker.team && victim !== attacker)) return;
     if (victim.vehicle) { this.damageVehicle(victim.vehicle, dmg, attacker, rocket); return; }
     if (victim.isPlayer && this.hero && attacker !== victim) {
@@ -572,12 +529,12 @@ export class Game {
       this.hurtDir = Math.atan2(dx, dz) - this.camYaw;
     }
     if (attacker.isPlayer) victim.playerHitT = this.time;
-    // react to being shot: turn toward whoever is shooting (unless the current target is much closer)
-    if (!victim.isPlayer && attacker.alive && victim !== attacker && victim.target !== attacker) {
+    // react to being shot: turn toward whoever is shooting (unless the current target is much closer); a silent gun rarely gives itself away
+    if (!(attacker.prim.silent && !cause && Math.random() < 0.75) && !victim.isPlayer && attacker.alive && victim !== attacker && victim.target !== attacker) {
       const cur = victim.target;
       if (!cur || !cur.alive || cur.pos.distanceToSquared(victim.pos) > attacker.pos.distanceToSquared(victim.pos) * 1.4 || Math.random() < 0.35) { victim.target = attacker; victim.aimErr = Math.max(victim.aimErr, 0.7); victim.cover = null; }
     }
-    if (victim.hp <= 0) this.kill(victim, attacker, rocket, push);
+    if (victim.hp <= 0) this.kill(victim, attacker, rocket, push, false, cause);
   }
 
   /** Change loadout mid-battle: the player leaves the field and redeploys. Counts as a death (ticket, stats, respawn timer) but nobody gets a kill. */
@@ -596,7 +553,7 @@ export class Game {
     return true;
   }
 
-  kill(victim: Unit, attacker: Unit, rocket: boolean, push?: THREE.Vector3, inVehicle = false) {
+  kill(victim: Unit, attacker: Unit, rocket: boolean, push?: THREE.Vector3, inVehicle = false, cause?: string) {
     if (victim.vehicle) this.exitVehicle(victim);
     if (victim.claim) { victim.claim.claimedBy = null; victim.claim = null; }
     victim.alive = false; victim.hp = 0; victim.deaths++; victim.model.uni.uFlash.value = 0;
@@ -613,11 +570,11 @@ export class Game {
     else this.scene.remove(victim.model.root);
     this.fx.impact(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 'robot', this.teamCol[victim.team]);
     sfx.clang(this.player.pos.distanceTo(victim.pos), victim.pos);
-    const w = attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.real ? kindOf(attacker.prim) : attacker.prim.id;
+    const id = cause ?? (attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.id), w = !cause && !attacker.vehicle && !rocket ? kindOf(attacker.prim) : id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
     if (attacker.isPlayer && attacker !== victim) {
-      this.stats.kills++; this.stats.killsBy[w] = (this.stats.killsBy[w] ?? 0) + 1; sfx.kill(); this.killMark = 1; this.events.push({ type: 'kill', data: victim.name }); this.xp(100, 'KILL');
+      this.stats.kills++; this.stats.killsBy[id] = (this.stats.killsBy[id] ?? 0) + 1; sfx.kill(); this.killMark = 1; this.events.push({ type: 'kill', data: victim.name }); this.xp(100, 'KILL');
       this.streak++; this.stats.best = Math.max(this.stats.best, this.streak);
       if ([3, 5, 8, 12, 16, 20].includes(this.streak)) this.events.push({ type: 'streak', data: this.streak });
     } else if (victim.team !== 0 && this.time - victim.playerHitT < 6 && this.player.alive) { this.stats.assists++; this.xp(50, 'ASSIST'); }
@@ -644,7 +601,7 @@ export class Game {
 
   private viewLeft: { o: THREE.Object3D; p: THREE.Vector3; r: THREE.Euler; m: THREE.Vector3 } | null = null;
   setViewGun(id: string) {
-    if (this.viewGunId === id) return;
+    const have = gunReady(id.split('|')[0]); if (this.viewGunId === id && this.viewReady === have) return; this.viewReady = have;
     this.viewGun.clear();
     const sc = this.viewPistol = SECONDARIES.some((w) => w.id === id.split('|')[0]), S = sc ? 0.8 : 0.54;
     const g = buildGun(id, '#8ff8ff', false, '#3f7f9c'); g.rotation.y = Math.PI; g.scale.setScalar(S); // camera looks down -Z
@@ -680,40 +637,42 @@ export class Game {
   /** Current cone half-width of the next shot (same formula playerFire uses), for the crosshair. */
   spreadNow() {
     const u = this.player, w = u.prim; if (u.weapon === 1) return 0.01;
-    const moving = u.moveAmt > 0.2 ? 1 : 0;
-    const wk = kindOf(w), aimK = this.aimZoom > 0.5 ? (wk === 'rail' ? 0 : wk === 'scatter' ? 0.75 : wk === 'dmr' ? 0.15 : 0.35) : (wk === 'rail' ? 6 : wk === 'dmr' ? 2.5 : 1) * (w.hipMul ?? 1);
-    return w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.bloomV * (this.aimZoom > 0.5 ? 0.6 : 1);
+    const aim = this.aimZoom > 0.5, moving = u.moveAmt > 0.2 ? 1.4 * (w.steady ?? 1) : 0;
+    const rest = w.brace ? (this.braced ? 0.45 : 2.2) : 1 - 0.25 * u.crouch;
+    return w.spread * (aim ? aimSpread(w) : hipSpread(w)) * (1 + moving + (u.onGround ? 0 : 2)) * rest + this.bloomV * (aim ? 0.6 : 1) * (w.brace && this.braced ? 0.4 : 1);
   }
 
-  playerFire(rateMul = 1) {
+  playerFire() {
     const u = this.player;
     if (u.empT > this.time) { u.fireT = 0.4; sfx.dry(); return; } // hit by an enemy EMP
     const camDir = tmpN; this.camera.getWorldDirection(camDir);
     if (u.weapon === 1) {
+      if (this.gear.playerUse(u)) return;
       if (u.rockets <= 0) { u.weapon = 0; return; }
-      u.rockets--; u.fireT = u.gad.id === 'grenade' ? 0.7 : 0.9;
+      u.rockets--; u.fireT = u.gad.thrown ? 0.7 : 0.9;
       // aim point
       const o = this.camera.position;
       const dist = Math.min(rayHitWorld(o, camDir, 300), this.rayTargets(o, camDir, 300, 0).t);
       const target = tmpV2.copy(o).addScaledVector(camDir, dist);
       const from = this.muzzlePos(u, new THREE.Vector3());
       const dir = target.sub(from).normalize();
-      if (u.gad.id === 'grenade') { dir.copy(camDir); dir.y += 0.22; dir.normalize(); }
-      this.launchRocket(u, from, dir);
-      this.recoil = 1; if (u.gad.id === 'grenade') sfx.click(); else sfx.rocket();
-      if (u.rockets <= 0) setTimeout(() => { if (this.player.weapon === 1) this.player.weapon = 0; }, 600);
+      if (u.gad.thrown) { dir.copy(camDir); dir.y += 0.22; dir.normalize(); }
+      this.launchRocket(u, from, dir).lock = u.gad.id === 'stinger' ? this.gear.locked : null;
+      this.recoil = 1; if (u.gad.thrown) sfx.throw(); else sfx.rocket();
+      if (u.rockets <= 0) setTimeout(() => { if (this.player.weapon === 1 && !this.gear.hold()) this.player.weapon = 0; }, 700);
       return;
     }
     if (u.mag <= 0) { this.startReload(u); u.fireT = 0.25; return; }
     const w = u.prim;
-    u.mag--; u.fireT = 1 / (w.rate * rateMul); this.stats.shots++;
-    const moving = u.moveAmt > 0.2 ? 1 : 0;
-    const wk = kindOf(w), aimK = this.aimZoom > 0.5 ? (wk === 'rail' ? 0 : wk === 'scatter' ? 0.75 : wk === 'dmr' ? 0.15 : 0.35) : (wk === 'rail' ? 6 : wk === 'dmr' ? 2.5 : 1) * (w.hipMul ?? 1);
-    // first shot is accurate; holding the trigger blooms the spread
-    const spread = w.spread * aimK * (1 + moving * 1.2 + (u.onGround ? 0 : 2)) + this.bloomV * (this.aimZoom > 0.5 ? 0.6 : 1);
+    u.mag--; u.fireT = 1 / w.rate; this.stats.shots++;
+    const spread = this.spreadNow(); // the first shot is accurate; holding the trigger opens it
     this.bloomV = Math.min(0.035, this.bloomV + w.bloom);
     const o = this.camera.position.clone();
     const from = this.muzzlePos(u, new THREE.Vector3());
+    if (w.shot) { // a grenade or a bolt that flies: aimed where the crosshair points
+      const dist = Math.min(rayHitWorld(o, camDir, 200), this.rayTargets(o, camDir, 200, 0).t), d = o.clone().addScaledVector(camDir, Math.max(4, dist)).sub(from).normalize();
+      this.launchRocket(u, from, d, w.shot); this.afterShot(u, w, from, camDir); return;
+    }
     let anyHit = false, head = false;
     const dmgTo = new Map<Unit, number>();
     for (let k = 0; k < w.pellets; k++) {
@@ -733,7 +692,7 @@ export class Game {
         this.streaks.hitDrone(hit.drone, w.dmg, u); this.fx.impact(end, 'metal');
       } else if (hit.veh && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
-        this.damageVehicle(hit.veh, w.dmg, u, false);
+        this.damageVehicle(hit.veh, w.dmg, u, false, w.veh);
         this.fx.impact(end, 'metal'); sfx.clang(0);
       } else if (hit.unit && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
@@ -754,16 +713,19 @@ export class Game {
       if (was && !unit.alive && head) { this.stats.heads++; this.xp(50, 'HEADSHOT'); }
     }
     if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; if (head) sfx.headshot(); else sfx.hit(); }
-    this.fx.flash(from, fxKind(w), camDir, true, (this.firstPerson ? 0.16 : 0.8) * (w.sup ? 0.35 : 1)); u.model.kick = 1;
+    this.afterShot(u, w, from, camDir);
+  }
+  /** flash, kick, casing and sound of the player's own shot */
+  private afterShot(u: Unit, w: Weapon, from: THREE.Vector3, camDir: THREE.Vector3) {
+    this.fx.flash(from, fxKind(w), camDir, true, (this.firstPerson ? 0.16 : 0.8) * (w.kind === 'bow' ? 0.01 : w.sup ? 0.35 : 1)); u.model.kick = 1;
     this.recoil = Math.min(1.6, this.recoil + w.recoil);
     // camera kick that recovers (crosshair climbs a little while firing, then settles)
-    const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1);
+    const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1) * (w.brace ? (this.braced ? 0.4 : 1.7) : 1 - 0.2 * u.crouch);
     // recoil pattern: steady vertical climb + a lateral drift that sways left/right over the spray, plus a little noise
     this.shotN++;
     this.kickP += kk; this.kickY += (Math.sin(this.shotN * 0.55) * 0.45 + (Math.random() - 0.5) * 0.6) * kk; this.viewKick = 1;
     this.heat = Math.min(1, this.heat + 0.09 + w.recoil * 0.1);
     this.ejectShell(u);
-    if (w.id === 'rail') this.steamT = 1.2;
     if (!this.reduceShake()) this.fx.shake = Math.min(0.5, this.fx.shake + kk * 4);
     sfx.shoot(0, w.sup ? 'sup' : w.id); this.combat = Math.min(1, this.combat + 0.03);
     if (u.mag <= 0) this.startReload(u);
@@ -771,16 +733,21 @@ export class Game {
 
   startReload(u: Unit) { if (u.reloadT > 0 || u.mag === u.prim.mag) return; if (u.isPlayer && !this.autopilot && this.reserve <= 0) { sfx.dry(); return; } u.reloadT = u.prim.reload; if (u.isPlayer) sfx.reload(); }
 
-  launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3, gad: Gadget = u.gad) {
-    if (gad.id === 'grenade') u.model.throwT = 0.5; // throw motion
-    let m = this.rocketPool.pop();
-    if (!m) { m = new THREE.Mesh(this.rocketGeo, this.rocketMat); m.add(new THREE.Mesh(this.rocketFlameGeo, this.rocketFlameMat)); }
-    m.scale.set(1, 1, 1);
+  launchRocket(u: Unit, from: THREE.Vector3, dir: THREE.Vector3, gad: Gadget = u.gad): Rocket {
+    if (gad.thrown) u.model.throwT = 0.5; // throw motion
+    let m: THREE.Mesh | undefined;
+    if (gad.thrown || gad.bolt) m = this.gear.mesh(gad, u.team);
+    else {
+      m = this.rocketPool.pop();
+      if (!m) { m = new THREE.Mesh(this.rocketGeo, this.rocketMat); m.add(new THREE.Mesh(this.rocketFlameGeo, this.rocketFlameMat)); }
+      m.scale.set(1, 1, 1); m.children[0].visible = gad.id !== 'm79'; if (gad.id === 'm79') m.scale.set(0.5, 0.3, 0.5);
+      if (gad.id === 'shell') m.scale.set(1.6, 0.8, 1.6);
+    }
     m.position.copy(from); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-    if (gad.id === 'shell') m.scale.set(1.6, 0.8, 1.6);
-    this.scene.add(m);
-    this.rockets.push({ m, v: dir.clone().multiplyScalar(gad.speed), team: u.team, owner: u, t: 4, gad });
+    this.scene.add(m); const r: Rocket = { m, v: dir.clone().multiplyScalar(gad.speed), team: u.team, owner: u, t: gad.thrown || gad.bolt ? 8 : 4, gad };
+    this.rockets.push(r); return r;
   }
+  private endRocket(i: number, keep = false) { const r = this.rockets[i]; this.rockets.splice(i, 1); if (keep) return; if (r.gad.thrown || r.gad.bolt) this.gear.free(r.m); else { this.scene.remove(r.m); this.rocketPool.push(r.m); } }
 
   /** oil barrels go off a moment after they are broken (chains through other barrels) */
   booms: { p: THREE.Vector3; owner: Unit; t: number; gad: Gadget }[] = [];
@@ -788,7 +755,7 @@ export class Game {
   explode(p: THREE.Vector3, owner: Unit, gad: Gadget = GADGETS[0]) {
     const R = gad.radius;
     if (world) for (const it of world.inRadius(p, R * 0.8)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, owner); }
-    this.fx.explosion(p, gad.id === 'airbomb' ? 7 : gad.id === 'shell' ? 5 : 4, gad.id === 'grenade' ? 'grenade' : gad.id === 'shell' || gad.id === 'airbomb' ? 'shell' : 'rocket');
+    this.fx.explosion(p, gad.id === 'airbomb' ? 7 : gad.id === 'shell' ? 5 : 4, gad.id === 'grenade' || gad.id === 'm79' ? 'grenade' : gad.id === 'shell' || gad.id === 'airbomb' || gad.id === 'charge' ? 'shell' : 'rocket');
     { const bd = this.camera.position.distanceTo(p); sfx.boom(bd, p); if (bd < 40) this.combat = Math.min(1, this.combat + 0.25); }
     for (const u of this.units) {
       if (!u.alive) continue;
@@ -796,7 +763,7 @@ export class Game {
       if (d < R) {
         const push = tmpV2.copy(u.pos).sub(p).setY(0).normalize().multiplyScalar(10).setY(6);
         const wall = u.isPlayer && !lineOfSight(p.x, p.y + 0.4, p.z, u.pos.x, u.pos.y + 1.2, u.pos.z) ? 0.3 : 1; // cover helps the player against blasts
-        if (u.team !== owner.team) this.damage(u, (gad.dmg * (1 - d / R) + 25) * wall, owner, true, push.clone());
+        if (u.team !== owner.team) this.damage(u, (gad.dmg * (1 - d / R) + 25) * wall, owner, true, push.clone(), gad.id === 'shell' || gad.id === 'airbomb' ? undefined : gad.id);
         if (u.alive && !u.vehicle) { u.vy = Math.max(u.vy, 5 * (1 - d / R)); u.onGround = false; }
       }
     }
@@ -915,7 +882,7 @@ export class Game {
    *  (about as far by route from Tide's flags as from Ember's). Both teams get the same fronts so the fights meet. */
   /** point can't be captured right now (FRONTLINE: all but the active one; WAVES: all) */
   locked(i: number) { return this.mode === 'waves' || (this.mode === 'frontline' && FL_CHAIN[this.flK] !== i); }
-  primById(id: string) { return PRIMARIES.find((w) => w.id === id) ?? RIFLE; }
+  primById(id: string) { return primById(id); }
   endGame(winner: number) { if (this.over) return; this.over = true; this.winner = winner; this.events.push({ type: 'over', data: winner }); }
   /** FRONTLINE: the active point was captured; the line moves toward the losing team and the next point opens (neutral) */
   flCaptured(team: number) {
@@ -1143,6 +1110,7 @@ export class Game {
       u.pitch = Math.atan2(t.pos.y - u.pos.y, d);
       u.aimErr = Math.max(0, u.aimErr - dt * 1.2);
       // anti-vehicle: fire rockets at enemy vehicles
+      this.gear.bot(u, t, d, want, dt);
       if (t.vehicle && u.rockets > 0 && u.gad.id === 'rocket' && d < 75 && u.fireT <= -0.5 && Math.abs(angDiff(u.yaw, want)) < 0.2 && u.aimErr < 0.4) {
         const from = this.gunPos(u, new THREE.Vector3());
         const tp = t.pos.clone(); tp.y += 1;
@@ -1242,6 +1210,7 @@ export class Game {
         if (o) { this.tactics.goalFor(u, o, u.goal); if (o.tactic !== 'overwatch') this.spotAt(o.pt, u.goal.x, u.goal.z, u.goal); }
         else { const p = POINTS[u.goalPoint]; const a = Math.random() * Math.PI * 2, r = Math.random() * p.r * 0.8; this.spotAt(u.goalPoint, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, u.goal); }
       }
+      this.gear.botIdle(u, dt);
       if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; } else if (u.mag < u.prim.mag * 0.5) u.reloadT = u.prim.reload;
     }
     // nobody strafes off a roof or a bridge
@@ -1391,8 +1360,13 @@ export class Game {
     const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
     const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
     const wishX = fx * my - fz * mx, wishZ = fz * my + fx * mx;
-    const sprint = (k.has('ShiftLeft') || k.has('ShiftRight') || input.sprintTouch) && my > 0.3 && !input.fire;
-    const speed = (sprint ? 10.5 : 7) * (this.aimZoom > 0.5 ? 0.6 : 1);
+    const sprint = (k.has('ShiftLeft') || k.has('ShiftRight') || input.sprintTouch) && my > 0.3 && !input.fire && this.gear.meleeT <= 0;
+    // C: crouch (while running it is a slide); standing up needs room above
+    if (input.slidePressed && !sprint && u.onGround) { this.crouchOn = !this.crouchOn; input.slidePressed = false; }
+    if (sprint || input.jumpPressed || this.slideT > 0) { if (this.crouchOn) input.jumpPressed = false; this.crouchOn = false; }
+    const low = u.crouch > 0.4 && ceilingAt(u.pos.x, u.pos.z, u.pos.y) < u.pos.y + BODY_H;
+    u.crouch += ((this.crouchOn || low ? 1 : 0) - u.crouch) * Math.min(1, dt * 11); if (u.crouch < 0.002) u.crouch = 0;
+    const speed = (sprint ? 10.5 : 7) * (this.aimZoom > 0.5 ? 0.6 : 1) * (1 - 0.45 * u.crouch) * (u.weapon ? 1 : u.prim.move ?? 1);
     this.dashCd = Math.max(0, this.dashCd - dt);
     if (this.mantleT >= 0) this.updateMantle(u, dt);
     else {
@@ -1418,19 +1392,21 @@ export class Game {
     u.moveAmt = Math.min(1, Math.hypot(u.vel.x, u.vel.z) / 7);
     // weapons
     if (input.slotReq >= 0) { this.setSlot(input.slotReq); input.slotReq = -1; }
-    if (input.switchPressed) { input.switchPressed = false; if (u.weapon === 0 && u.rockets > 0) u.weapon = 1; else u.weapon = 0; sfx.click(); }
+    if (input.switchPressed) { input.switchPressed = false; if (u.weapon === 0 && (u.rockets > 0 || this.gear.hold())) u.weapon = 1; else u.weapon = 0; sfx.click(); }
     if (input.wheel) { // primary -> pistol -> gadget -> primary
-      const order = u.rockets > 0 ? 3 : 2, cur = u.weapon === 1 ? 2 : this.slot, nx = (cur + (input.wheel > 0 ? 1 : order - 1)) % order;
+      const order = u.rockets > 0 || this.gear.hold() ? 3 : 2, cur = u.weapon === 1 ? 2 : this.slot, nx = (cur + (input.wheel > 0 ? 1 : order - 1)) % order;
       if (nx === 2) { u.weapon = 1; sfx.click(); } else this.setSlot(nx); input.wheel = 0;
     }
     if (input.reloadPressed) { input.reloadPressed = false; if (u.weapon === 0) this.startReload(u); }
     u.fireT -= dt;
     const w = u.prim, pressed = input.fire && !this.trigHeld;
-    if (w.spin && input.fire && u.weapon === 0 && u.reloadT <= 0) this.spinT = Math.min(w.spin, this.spinT + dt); else this.spinT = Math.max(0, this.spinT - dt * 2);
-    if (u.reloadT > 0) { u.reloadT -= dt; this.burstLeft = 0; if (u.reloadT <= 0) { const need = u.prim.mag - u.mag, take = Math.min(need, this.reserve); u.mag += take; this.reserve -= take; } }
+    if (input.meleePressed) { input.meleePressed = false; this.gear.swing(); }
+    if (w.brace) { const ax = u.pos.x + fx * 0.85, az = u.pos.z + fz * 0.85, top = floorAt(ax, az, u.pos.y + 1.6 - STEP_UP) - u.pos.y; this.braced = u.onGround && u.moveAmt < 0.3 && (u.crouch > 0.6 || (top > 0.7 && top < 1.6)); } else this.braced = false;
+    if (this.gear.meleeT > 0) this.burstLeft = 0;
+    else if (u.reloadT > 0) { u.reloadT -= dt; this.burstLeft = 0; if (u.reloadT <= 0) { const need = u.prim.mag - u.mag, take = Math.min(need, this.reserve); u.mag += take; this.reserve -= take; } }
     else if (sprint && this.slideT <= 0) this.burstLeft = 0;
     else if (u.weapon === 1) { if (input.fire && u.fireT <= 0) this.playerFire(); }
-    else if (w.mode === 'auto') { if (input.fire && u.fireT <= 0) this.playerFire(w.spin ? 0.45 + 0.55 * (this.spinT / w.spin) : 1); }
+    else if (w.mode === 'auto') { if (input.fire && u.fireT <= 0) this.playerFire(); }
     else if (w.mode === 'semi') { if (u.fireT <= 0 && (pressed || (input.fire && u.fireT <= -0.6 / w.rate))) this.playerFire(); }
     else { // burst
       if (this.burstLeft > 0 && u.fireT <= 0) { this.playerFire(); if (--this.burstLeft <= 0 || u.mag <= 0) { this.burstLeft = 0; u.fireT = w.burstCd ?? 0.3; } }
@@ -1444,7 +1420,6 @@ export class Game {
     if (!input.fire) this.shotN = 0;
     this.heat = Math.max(0, this.heat - dt * 0.9);
     this.sprinting = sprint && u.moveAmt > 0.5;
-    if (this.steamT > 0) { this.steamT -= dt; if (Math.random() < dt * 14) this.fx.steam(this.muzzlePos(u, tmpV2)); }
     if (!input.fire) this.bloomV = Math.max(0, this.bloomV - dt * 0.08); else this.bloomV = Math.max(0, this.bloomV - dt * 0.015);
     this.viewKick = Math.max(0, this.viewKick - dt * 9);
     this.aimZoom += ((input.aim || input.qAim ? 1 : 0) - this.aimZoom) * Math.min(1, dt * 12 * (this.player.prim.adsMul ?? 1));
@@ -1659,21 +1634,26 @@ export class Game {
     }
     // rockets
     for (let i = this.rockets.length - 1; i >= 0; i--) {
-      const r = this.rockets[i]; r.t -= dt;
-      r.v.y -= r.gad.grav * dt;
+      const r = this.rockets[i]; r.t -= dt; const g = r.gad;
+      if (r.lock) this.gear.steer(r, dt);
+      r.v.y -= g.grav * dt;
       const step = r.v.length() * dt; const dir = tmpV.copy(r.v).normalize();
-      const wt = rayHitWorld(r.m.position, dir, step);
-      const hu = this.rayTargets(r.m.position, dir, step, r.team);
-      if (wt < step || hu.unit || hu.veh || r.t <= 0) {
-        const t = hu.unit || hu.veh ? Math.min(hu.t, wt) : wt;
-        const p = r.m.position.clone().addScaledVector(dir, Math.min(t, step));
-        this.explode(p, r.owner, r.gad);
-        this.scene.remove(r.m); this.rocketPool.push(r.m); this.rockets.splice(i, 1); continue;
+      const wt = rayHitWorld(r.m.position, dir, step), soft = g.thrown && g.id !== 'grenade';
+      const hu = this.rayTargets(r.m.position, dir, step, r.team), hit = !(soft && hu.unit) && (hu.unit || hu.veh) && hu.t < wt;
+      if (wt < step || hit || r.t <= 0) {
+        const p = r.m.position.clone().addScaledVector(dir, Math.min(hit ? hu.t : wt, step));
+        if (soft) { this.gear.land(r, p, hit ? hu.veh ?? null : null); this.endRocket(i, true); continue; }
+        if (g.bolt) {
+          if (hit && hu.unit) { const v = hu.unit, me = r.owner.isPlayer && !this.autopilot; this.damage(v, g.dmg * (hu.head ? 2 : 1), r.owner, false, dir.clone().multiplyScalar(4), g.id); this.fx.impact(p, 'robot', this.teamCol[v.team]); if (me) { this.stats.hits++; this.hitMarker = hu.head ? 2 : 1; if (hu.head) { sfx.headshot(); if (!v.alive) { this.stats.heads++; this.xp(50, 'HEADSHOT'); } } else sfx.hit(); } }
+          else if (r.t > 0) { this.fx.impact(p, hit ? 'metal' : 'ground'); sfx.stick(this.player.pos.distanceTo(p), p); const it = world ? world.inRadius(p, 0.6)[0] : null; if (it) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, r.owner); } }
+          this.endRocket(i); continue;
+        }
+        this.explode(p, r.owner, g); this.endRocket(i); continue;
       }
       r.m.position.addScaledVector(dir, step);
-      r.m.quaternion.setFromUnitVectors(tmpV2.set(0, 1, 0), dir);
-      this.fx.trail(r.m.position, dir);
+      if (g.thrown) { r.m.rotation.x += dt * 9; r.m.rotation.z += dt * 4; } else { r.m.quaternion.setFromUnitVectors(tmpV2.set(0, 1, 0), dir); if (!g.bolt) this.fx.trail(r.m.position, dir); }
     }
+    this.gear.update(dt);
     this.updatePoints(dt);
     this.updateSupplies(dt);
     this.kits.update(dt); this.tactics.update(dt); this.fpv.update(dt); this.streaks.update(dt); this.waves?.update(dt); this.chaos.reduceMotion = this.fx.reduceMotion; this.chaos.update(dt, this.fx, this.camera.position);
@@ -1724,7 +1704,7 @@ export class Game {
     let target: THREE.Vector3;
     if (u.alive && u.vehicle) target = tmpV.copy(u.vehicle.pos).setY(u.vehicle.pos.y + u.vehicle.spec.camUp);
     else if (u.alive) {
-      this.eyeDrop += ((this.slideT > 0 ? 0.7 : this.mantleT >= 0 ? 0.25 : 0) - this.eyeDrop) * Math.min(1, dt * 12);
+      this.eyeDrop += ((this.slideT > 0 ? 0.7 : u.crouch > 0.01 ? 0.62 * u.crouch : this.mantleT >= 0 ? 0.25 : 0) - this.eyeDrop) * Math.min(1, dt * 12);
       target = tmpV.copy(u.pos).setY(u.pos.y + 1.6 - this.eyeDrop);
     }
     else if (this.killer && this.killer.alive && this.killcamT < KILLCAM) {
@@ -1783,8 +1763,8 @@ export class Game {
     if (u.alive) { const id = u.weapon === 1 ? u.gad.id : gk(u.prim); this.setViewGun(id); setGun(u.model, id); }
     this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson && !this.over;
     const w = u.prim, gad = u.weapon === 1;
-    const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.id === 'grenade' ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
-    const anim = { dt, fire: this.viewKick, spin: w.spin ? this.spinT / w.spin : 0, leds: this.burstLeft > 0 ? this.burstLeft : u.fireT <= 0 && u.mag > 0 ? 3 : 0, reload: reloadK, charge: w.id === 'rail' ? (u.fireT <= 0 ? 1 : Math.max(0, 1 - u.fireT * w.rate)) : w.id === 'dmr' ? 0.3 + z * 0.7 : this.heat };
+    const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.thrown ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
+    const anim = { dt, fire: this.viewKick, reload: reloadK, charge: this.heat };
     if (this.viewGunGrp) animateGun(this.viewGunGrp, anim);
     if (this.viewLeft) { // left hand in a reload: to the magazine, down out of sight with it, back up with a fresh one, home to the handguard
       const { o, p, r, m } = this.viewLeft, t = reloadK, e = (a: number, b: number) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
@@ -1798,7 +1778,7 @@ export class Game {
       const sp = this.sprintA, mv = u.onGround ? u.moveAmt : 0.15;
       const bobF = sp > 0.5 ? 0.75 : 0.5, bobA = (0.012 + sp * 0.018) * mv;
       const bobY = Math.abs(Math.sin(u.walk * bobF)) * bobA * -1.2, bobX = Math.sin(u.walk * bobF) * bobA;
-      const idle = Math.sin(this.time * 1.6) * 0.003;
+      const idle = Math.sin(this.time * 1.6) * 0.003 - this.gear.view(dt, this.camera) * 0.45;
       // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
       const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none', launcher = this.sightType === 'launcher';
       const pis = this.viewPistol && !gad;

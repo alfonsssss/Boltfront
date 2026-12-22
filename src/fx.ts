@@ -243,10 +243,10 @@ export class FX {
     const len = from.distanceTo(to); if (len < 0.5) return;
     const t = this.tracers.find((x) => !x.on); if (!t) return;
     const tm = (this as any).tmats as THREE.Material[];
-    t.m.material = kind === 'rail' ? tm[2] : tm[team];
-    t.w = kind === 'rail' ? 0.14 : kind === 'cannon' ? 0.14 : kind === 'scatter' ? 0.045 : kind === 'dmr' || kind === 'lmg' ? 0.085 : 0.065;
-    t.speed = kind === 'rail' ? 2000 : 420;
-    t.seg = kind === 'rail' ? len : Math.min(len, 3.2);
+    t.m.material = tm[team];
+    t.w = kind === 'rail' ? 0.1 : kind === 'cannon' ? 0.14 : kind === 'scatter' ? 0.045 : kind === 'dmr' || kind === 'lmg' ? 0.085 : 0.065;
+    t.speed = kind === 'rail' ? 700 : 420;
+    t.seg = Math.min(len, kind === 'rail' ? 7 : 3.2);
     t.from.copy(from); t.dir.copy(to).sub(from).normalize(); t.len = len; t.d = 0; t.on = true;
     t.m.visible = true; t.m.position.copy(from); t.m.lookAt(to); t.m.scale.set(t.w, t.w, 0.01);
   }
@@ -254,7 +254,7 @@ export class FX {
   /** Muzzle flash: additive star + short light. dir = firing direction. */
   flash(p: THREE.Vector3, kind: FlashKind = 'rifle', dir?: THREE.Vector3, light = true, sc = 1) {
     const rot = Math.random() * 3;
-    const col = kind === 'rail' || kind === 'dmr' ? this.tc.set('#a8c4ff').multiplyScalar(4) : this.tc.set('#ffd9a0').multiplyScalar(sc < 0.6 ? 1.7 : 3);
+    const col = this.tc.set('#ffd9a0').multiplyScalar(sc < 0.6 ? 1.7 : 3);
     const size = sc * (kind === 'smg' ? 0.45 : kind === 'scatter' ? 0.9 : kind === 'rail' ? 0.7 : kind === 'cannon' ? 2.2 : kind === 'lmg' ? 0.75 : kind === 'dmr' ? 0.7 : 0.62);
     this.add.emit(p, 0, 0, 0, 0.06, size, size * 1.15, col, col, 1, 0, 0, 1 + rot);
     if (dir) {
@@ -265,12 +265,10 @@ export class FX {
         this.tv.copy(p).addScaledVector(dir, sc * k * (kind === 'cannon' ? 2.2 : kind === 'scatter' ? 1.0 : 0.55));
         this.add.emit(this.tv, dir.x * 2, dir.y * 2, dir.z * 2, 0.07, size * (0.7 - k * 0.3 + sp * k), size * 0.6, col, this.tc2.set('#ff8a3a').multiplyScalar(2), 0.8, 0, 0, 0);
       }
-      if (kind === 'rail' && sc >= 1) this.ring(p, 0.2, 1.4, 0.25, dir);
-      if (kind === 'dmr' && sc >= 1) this.ring(p, 0.1, 0.6, 0.15, dir);
     }
     if (light && this.lightsOn && !this.reduceMotion) {
       const i = this.mlI = (this.mlI + 1) % this.muzzleLights.length; const l = this.muzzleLights[i];
-      l.color.set(kind === 'rail' ? '#8fb0ff' : '#ffc870'); l.position.copy(p); if (sc < 1 && dir) l.position.addScaledVector(dir, 1.4); l.intensity = kind === 'cannon' ? 40 : sc < 1 ? 3 : 8; this.mlT[i] = 0.06;
+      l.color.set('#ffc870'); l.position.copy(p); if (sc < 1 && dir) l.position.addScaledVector(dir, 1.4); l.intensity = kind === 'cannon' ? 40 : sc < 1 ? 3 : 8; this.mlT[i] = 0.06;
     }
   }
 
@@ -394,6 +392,13 @@ export class FX {
   smoke(p: THREE.Vector3, s: number) {
     const c0 = this.tc.set('#4f4a46'), c1 = this.tc2.set('#a19a93');
     this.soft.emit(p, (Math.random() - 0.5) * 0.6, 1.2 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6, 1.4 + Math.random() * 0.8, s * 0.5, s * 1.6, c0, c1, 0.5, -0.2, 0.6, 0, 0.1);
+  }
+  /** smoke grenade: n new puffs somewhere in a ball of radius r (n may be a fraction) */
+  cloud(x: number, y: number, z: number, r: number, n: number) {
+    for (n = n + Math.random(); n >= 1; n--) {
+      const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r * 0.72; this.tv.set(x + Math.cos(a) * q, y - 1.2 + Math.random() * r * 0.62, z + Math.sin(a) * q);
+      const g = 0.62 + Math.random() * 0.16; this.soft.emit(this.tv, Math.cos(a) * 0.25, 0.08, Math.sin(a) * 0.25, 5.4 + Math.random() * 1.8, 4.2, 8, this.tc.setRGB(g, g * 0.985, g * 0.95), this.tc2.setRGB(g * 0.9, g * 0.89, g * 0.87), 0.96, 0, 0.3, 0, 0.1);
+    }
   }
   /** Rocket exhaust: small flame + light smoke puff. */
   trail(p: THREE.Vector3, dir: THREE.Vector3) {

@@ -229,6 +229,11 @@ body.rm.emped #gl{animation:none;filter:saturate(.4) brightness(1.1)}
 .exp .xr{display:flex;justify-content:space-between;align-items:baseline;font-size:1.1em}
 .exp .xr b{color:var(--amber2);font-size:1.25em}
 .xbar{height:8px;margin:.3em 0;background:rgba(0,0,0,.5)}.xbar i{display:block;height:100%;background:var(--amber);transition:width 1.3s cubic-bezier(.3,.8,.3,1)}
+/* what the weapons of this battle earned */
+.elad{display:flex;flex-direction:column;gap:.55em;max-width:30em}.elad>div{display:grid;grid-template-columns:1fr auto;gap:.1em .8em;align-items:center}.elad b{font-size:1.08em}.elad .xbar{grid-column:1/-1;height:.32em}.elad span{color:var(--mut);font-size:max(12px,1em)}.elad em{font-style:normal;color:var(--amber2);margin-right:.7em}.elad .b2{padding:.2em .8em;min-height:0}
+.reticle.locked i{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
+/* inside a smoke cloud */
+.veil{position:absolute;inset:0;background:#a9a69d;opacity:0;pointer-events:none}
 .enew{color:var(--amber2);font-size:1.1em}
 .enx{color:var(--mut);font-size:max(12px,1em)}
 .next{position:relative;overflow:hidden;background:var(--solid);display:flex;flex-direction:column}
@@ -274,6 +279,8 @@ body.rm.emped #gl{animation:none;filter:saturate(.4) brightness(1.1)}
 .tb.order{display:none}
 .tb.use{right:calc(166px + var(--sar));bottom:calc(164px + var(--sab));width:56px;height:56px;display:none}
 body.can-use .tb.use{display:flex;background:var(--amber);color:var(--ink)}
+.tb.spade{right:calc(270px + var(--sar));bottom:calc(64px + var(--sab));width:56px;height:56px;display:none}
+body.can-spade .tb.spade{display:flex;background:var(--amber);color:var(--ink)}
 .tb.streak{right:calc(202px + var(--sar));bottom:calc(126px + var(--sab));width:52px;height:52px;display:none}
 body.has-streak .tb.streak{display:flex;background:var(--amber);color:var(--ink)}
 .pausebtn{right:calc(12px + var(--sar));top:calc(10px + var(--sat));width:42px;height:42px;border-radius:2px;border:0}

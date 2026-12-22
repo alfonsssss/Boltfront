@@ -27,7 +27,7 @@ export const weaponName = (id: string) => (ALLW.find((w) => w.id === id) ?? GADG
 export const kitName = (id: string) => (KITS.find((k) => k.id === id) ?? KITS[0]).name;
 
 // stat bars (relative to the best primary in each stat)
-const st = (w: Weapon) => ({ dmg: w.dmg * w.pellets, rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
+const st = (w: Weapon) => ({ dmg: Math.sqrt(w.dmg * w.pellets), rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
 const mx = { dmg: 0, rate: 0, range: 0, ctl: 0 };
 for (const w of PRIMARIES) { const s = st(w); for (const k of Object.keys(mx) as (keyof typeof mx)[]) mx[k] = Math.max(mx[k], s[k]); }
 export const statBars = (w: Weapon) => {

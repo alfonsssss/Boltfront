@@ -1,3 +1,4 @@
+import { clouds } from './smoke';
 import * as THREE from 'three';
 import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
@@ -34,14 +35,18 @@ export const ICON: Record<string, string> = {
   pistol: '<path d="M14 9h30v6H28l-2 2h-3l-3 9h-7l3-11h-2z"/>',
   rocket: '<path d="M6 11h44l6 4-6 4H6zM18 19h5v5h-5z"/>',
   grenade: '<circle cx="30" cy="16" r="7"/><path d="M27 7h6v3h-6z"/>',
+  spade: '<path d="M4 13h32v4H4zM36 9h12l10 6-10 6H36z"/>',
+  bow: '<path d="M4 14h42v3H4zM40 4c8 4 8 19 0 23l-2-2c5-5 5-14 0-19zM10 17h8l-3 7h-4z"/>',
+  launcher: '<path d="M4 14l16-2h6V8h28v10H26l-2 1H14L8 24H2z"/>',
+  charge: '<path d="M18 12h24v12H18zM24 6h2v6h-2zM30 8h8v4h-8z"/>',
   tank: '<path d="M8 16h44l4 6H4zM18 10h18v6H18zM36 12h20v2H36z"/>',
   buggy: '<path d="M6 14h48v5H6zM18 8h20l4 6H14z"/><circle cx="14" cy="21" r="4"/><circle cx="46" cy="21" r="4"/>',
 };
 export const CONTROLS_HTML = `
   <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
   <div class="row"><span class="mouse"></span> Look &nbsp;<b>Click</b> Fire &nbsp;<b>Right</b>/<kbd>Q</kbd> Aim</div>
-  <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
-  <div class="row"><kbd>R</kbd> Reload <kbd>1</kbd><kbd>2</kbd> Gun/pistol <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
+  <div class="row"><kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump/vault <kbd>C</kbd> Crouch/slide <kbd>Shift</kbd><kbd>Shift</kbd> Dash</div>
+  <div class="row"><kbd>R</kbd> Reload <kbd>V</kbd> Spade <kbd>1</kbd><kbd>2</kbd> Gun/pistol <kbd>E</kbd> Gadget <kbd>F</kbd> Vehicle</div>
   <div class="row"><kbd>X</kbd> Class ability <kbd>Z</kbd> Streak reward <kbd>T</kbd> Squad order <kbd>N</kbd> Night vision <kbd>H</kbd> Help</div>`;
 
 import { RANKS, rankXp, rankOf, unlocksAt } from './progress';
@@ -57,7 +62,7 @@ export class HUD {
   constructor(root: HTMLElement) {
     this.root = root;
     root.innerHTML = `
-    <div class="hud">
+    <div class="veil"></div><div class="hud">
       <div class="top">
         <div class="tk t0"><b>0</b><div class="bar"><i></i></div><span class="tn"></span></div>
         <div class="compass"><div class="cticks">${Array.from({ length: 12 }, (_, i) => `<span class="${i % 3 ? 'dot' : ''}">${i % 3 ? '·' : 'NESW'[i / 3]}</span>`).join('')}</div>
@@ -148,7 +153,7 @@ export class HUD {
     const scoped = onFoot && (st === 'scope' || st === 'scope2') && ads > 0.8;
     const sc = $('.scope', r); sc.classList.toggle('show', scoped); sc.classList.toggle('dmr', st === 'scope2');
     const ret = $('.reticle', r); const gadAim = p.alive && !veh && p.weapon === 1 && g.aimZoom > 0.6; // rocket / grenade: own aiming reticle
-    ret.className = gadAim ? 'reticle show ' + (p.gad.id === 'rocket' ? 'launcher' : 'lob') : 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
+    ret.className = gadAim ? 'reticle show ' + (p.gad.thrown ? 'lob' : 'launcher' + (g.gear.locked ? ' locked' : '')) : 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
     // capture progress if standing in a point
     let inPt = -1;
     POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
@@ -186,10 +191,11 @@ export class HUD {
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
     $('.cross', r).style.display = p.alive && ads < 0.6 && !gadAim ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);
+    { let v = 0; const c = g.camera.position; if (p.alive && !veh) for (const q of clouds) { const d = Math.hypot(c.x - q.x, c.y - q.y, c.z - q.z) / (q.r * Math.min(1, q.t * 1.6)); v = Math.max(v, Math.min(1, (1 - d) * 2.4) * Math.min(1, (q.life - q.t) / 2)); } $<HTMLElement>('.veil', r).style.opacity = String(Math.max(0, v) * 0.78); }
     $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * (this.reduceMotion ? 0.35 : 0.8) + (p.alive && p.hp < 35 ? 0.35 : 0));
     const hd = $<HTMLElement>('.hdir', r); hd.style.opacity = String(g.hurtFlash); hd.style.transform = `translate(-50%,-50%) rotate(${-g.hurtDir}rad)`;
     // killfeed
-    const fh = g.feed.map((f) => `<div class="${f.me ? 'me' : ''}"><b style="color:${TEAM_COLORS[f.kTeam]}">${f.killer}</b><svg viewBox="0 0 60 28" fill="currentColor">${ICON[f.w] ?? ICON.rifle}</svg><b style="color:${TEAM_COLORS[f.vTeam]}">${f.victim}</b></div>`).join('');
+    const fh = g.feed.map((f) => `<div class="${f.me ? 'me' : ''}"><b style="color:${TEAM_COLORS[f.kTeam]}">${f.killer}</b><svg viewBox="0 0 60 28" fill="currentColor">${ICON[({ xbow: 'bow', m79: 'launcher', stinger: 'rocket' } as Record<string, string>)[f.w] ?? f.w] ?? ICON.rifle}</svg><b style="color:${TEAM_COLORS[f.vTeam]}">${f.victim}</b></div>`).join('');
     const fe = $('.feed', r); if (fe.innerHTML !== fh) fe.innerHTML = fh;
     const ord = g.squadOrder === 'follow' ? 'following you' : g.squadOrder === 'hold' ? 'holding here' : `attacking ${POINTS[g.squadPoint]?.name ?? ''}`;
     if (ord !== this.ord) { this.ord = ord; this.ordT = 5; } this.ordT -= dt; // the squad line shows when the order changes, then it goes away
@@ -225,6 +231,7 @@ export class HUD {
     const dsh = $<HTMLElement>('.dash', r); dsh.style.display = p.alive && !p.vehicle && !input.touch ? '' : 'none';
     $<HTMLElement>('.dash i', r).style.width = (1 - g.dashCd / 4) * 100 + '%'; dsh.classList.toggle('ready', g.dashCd <= 0);
     // class ability: one line, there while it can be used, is running or (jetpack) is refuelling
+    if (input.touch) document.body.classList.toggle('can-spade', p.alive && !p.vehicle && g.units.some((e) => e.alive && e.team !== p.team && !e.vehicle && e.pos.distanceToSquared(p.pos) < 9));
     { const ab = $<HTMLElement>('.abil', r), k = kitById(p.kit), jet = p.kit === 'assault', key = (q: string) => (input.touch ? '' : `<kbd>${q}</kbd> `);
       const run = p.shieldT > 0 ? `Shield ${Math.ceil(p.shieldT)} s` : '', rep = !!g.repairV, rdy = jet ? p.fuel > 0.45 : p.abilCd <= 0;
       const on = p.alive && !p.vehicle && !dr.on && (rdy || !!run || rep || jet), h = jet ? key('Space') + (input.touch ? 'Hold jump: jetpack' : 'hold: jetpack') : run || (rep ? (input.touch ? 'Hold the vehicle button: repair' : key('F') + 'hold: repair') : key('X') + cap(k.abil));

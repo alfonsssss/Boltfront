@@ -1,12 +1,12 @@
 // Splits a model file into the parts the game loads one after another (first what every battle needs, then the rest in the background).
 //   node tools/split.mjs kit    -> public/models/kit_base.glb (used on three maps or more) + kit_<map>.glb
-//   node tools/split.mjs guns   -> public/models/guns_a.glb (carried in the first battle) + guns_b.glb
+//   node tools/split.mjs guns   -> public/models/guns_a.glb (carried in the first battle) + guns/<id>.glb, one for each of the others
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune, meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { build } from 'esbuild';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -20,7 +20,9 @@ if (what === 'kit') {
   groups.kit_base = (id) => !use[id] || use[id].size > 2; for (const m of MAPS) groups[`kit_${m.id}`] = (id) => !!use[id] && use[id].size < 3 && use[id].has(m.id);
 } else {
   const { FIRST_GUNS } = await src('src/gunsets.ts'); const base = (n) => n.split('_')[0];
-  groups.guns_a = (n) => FIRST_GUNS.includes(base(n)); groups.guns_b = (n) => !FIRST_GUNS.includes(base(n));
+  groups.guns_a = (n) => FIRST_GUNS.includes(base(n)); mkdirSync('public/models/guns', { recursive: true });
+  const doc = await io.read(from), ids = new Set(doc.getRoot().listNodes().map((n) => base(n.getName())).filter((n) => n && !FIRST_GUNS.includes(n))); for (const id of ids) groups[`guns/${id}`] = (n) => base(n) === id;
+  writeFileSync('src/gunfiles.json', JSON.stringify([...ids]) + '\n');
 }
 for (const [name, keep] of Object.entries(groups)) {
   const doc = await io.read(from); let n = 0;

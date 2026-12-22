@@ -22,11 +22,13 @@ import { initInput, buildTouchControls, input, requestLock } from './input';
 import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic, setVolumes } from './audio';
 import { TEAM_COLORS, setPlayerSkin } from './robot';
 import { applyAtt, allowed } from './attach';
-import { loadGunModels } from './guns';
+import { loadGunModels, loadGun, loadAllGuns } from './guns';
 import { STREAKS, streakById } from './streaks';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
-import { isUnlocked, nextUnlock, unlocksAt } from './progress';
+import { ladder, nextStep } from './attach';
+import { ALLW } from './menu/common';
+import { isUnlocked, nextUnlock, unlocksAt, oldUnlocks } from './progress';
 import { loadSave, SAVE_KEY, type Save } from './save';
 import { createMenu, type MenuCtx } from './menu';
 import { breathe, onProgress, progress } from './breathe';
@@ -41,7 +43,7 @@ async function boot() {
   const pre = (window as any).__pre as { go: boolean; progress(p: number): void }; onProgress((p) => pre.progress(p));
   progress('ground', 0, 2); progress('build', 0, 2); progress('draw', 0, 2);
   const guess = pickMap(mapFromUrl() ?? loadSave().map); applyMap(guess); setFlagY((p) => pointY(POINTS.indexOf(p as any)));
-  let kit = Promise.all([loadKit(guess.id, true), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles(), loadGunModels('guns_a', true)]) as Promise<unknown>;
+  let kit = Promise.all([loadKit(guess.id, true), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles(), loadGunModels('guns_a', true), ...[loadSave().prim, loadSave().sec ?? 'm1911', loadSave().gad].map((id) => loadGun(id, true))]) as Promise<unknown>;
   const sdk = Platform.init().then(() => Platform.loadingStart()); // the SDK only exists after init: Loading Start must come after it
   await breathe(); await planTerrain(); mark('ground'); await sdk; mark('sdk');
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
@@ -50,6 +52,8 @@ async function boot() {
   if (save.opts.long === undefined) { save.opts = { ...save.opts, tickets: 230, teamSize: 16, long: false }; persist(); } // faster matches are the new default
   if (!save.xp10) { save.xp *= 10; save.xp10 = true; persist(); } // XP is now counted like the in-battle popups (x10)
   if (!Array.isArray(save.owned)) { save.owned = [save.prim, save.gad]; persist(); } // unlock system: old saves keep the weapons they had picked
+  if (!save.arms2) { if (save.battles > 0 || save.xp > 0) save.owned = [...new Set([...save.owned, ...oldUnlocks(save.xp)])]; save.arms2 = true; persist(); }
+  save.wk ??= {};
   const unl = (id: string) => isUnlocked(id, save.xp, save.owned);
   if (!unl(save.kit)) save.kit = 'pilot'; if (!save.sec || !unl(save.sec)) save.sec = 'm1911'; save.att ??= {}; if (!unl(save.skin)) save.skin = 'standard';
   setPlayerSkin(save.skin);
@@ -281,6 +285,10 @@ async function boot() {
     const xp = s.xp + (W ? 0 : winner === 0 ? 1500 : 500);
     const before = rankOf(save.xp), xpBefore = save.xp;
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
+    const lad = Object.entries(s.killsBy).map(([id, n]) => ({ w: ALLW.find((q) => q.id === id), n })).filter((q) => q.w).sort((a, b) => b.n - a.n).slice(0, 2).map(({ w, n }) => {
+      const was = save.wk![w!.id] ?? 0, now = was + n; return { w: w!, was, now, got: ladder(w!).filter((q) => q.kills > was && q.kills <= now), nx: nextStep(w!, now) };
+    });
+    for (const [id, n] of Object.entries(s.killsBy)) if (ALLW.some((q) => q.id === id)) save.wk![id] = (save.wk![id] ?? 0) + n;
     persist();
     const after = rankOf(save.xp);
     const newUn: string[] = []; for (let r = before + 1; r <= after; r++) newUn.push(...unlocksAt(r).map((u) => u.name));
@@ -300,6 +308,7 @@ async function boot() {
         <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div><div><b data-n="${s.caps}">0</b><span>flags taken</span></div><div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
         <div class="exp"><div class="xr"><span>${RANKS[after]}</span><b>+<span data-n="${xp}">0</span> XP</b></div><div class="xbar"><i class="xpfill" style="width:${startPct}%"></i></div>
           ${newUn.length ? `<div class="enew">New: ${newUn.join(', ')}</div>` : after > before ? '<div class="enew">Promoted</div>' : ''}${nx ? `<div class="enx">${nx.left.toLocaleString('en')} XP to ${nx.u.name}</div>` : ''}</div>
+        ${lad.length ? `<div class="elad">${lad.map((q) => `<div><b>${q.w.name}</b>${q.nx ? `<div class="xbar"><i style="width:${Math.round((q.now / q.nx.kills) * 100)}%"></i></div>` : ''}<span>${q.got.length ? `<em>New: ${q.got.map((g) => g.name).join(', ')}</em>` : ''}${q.nx ? `${q.nx.kills - q.now} more kill${q.nx.kills - q.now === 1 ? '' : 's'} for ${q.nx.name}` : 'Mastered'}</span>${q.got.length ? `<button class="b2 eput" data-w="${q.w.id}">Put it on</button>` : ''}</div>`).join('')}</div>` : ''}
         <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kill${mvp.kills === 1 ? "" : "s"} and ${mvp.caps} flag${mvp.caps === 1 ? "" : "s"}</div>
       </div>
       <div>
@@ -307,6 +316,7 @@ async function boot() {
         <button class="b2 emenu">Main menu</button>
       </div>
     </div>`);
+    overlay.querySelectorAll<HTMLButtonElement>('.eput').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const q = lad.find((x) => x.w.id === b.dataset.w)!, a = ((save.att ??= {})[q.w.id] ??= {}) as Record<string, string>; for (const g of q.got) a[g.k] = g.id; persist(); applyLoadout(); sfx.reload(); b.textContent = 'On'; b.disabled = true; }));
     countUp(overlay); hud.clearVerdict(); document.body.classList.remove('ending'); document.body.classList.add('battle-over');
     setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
     let busy = false, ready: Promise<void> | null = null;
@@ -362,7 +372,11 @@ async function boot() {
   };
   addEventListener('keydown', (e) => { if (!shopEl || !game.waves) return; const k = +e.key; if (k >= 1 && k <= SHOP.length) { if (game.waves.buy(SHOP[k - 1].id)) sfx.click(); else sfx.deny(); shopEl.innerHTML = shopHtml(); } });
   setInterval(() => { if (shopEl && game.waves) { const sp = shopEl.querySelector('.sh span'); if (sp) sp.innerHTML = `Scrap <b>${game.waves.scrap}</b>, ${Math.ceil(game.waves.breakT)} s`; } }, 250);
+  /** kills in this battle on top of the saved ones; tells when an attachment is earned */
+  const told = new Set<string>();
+  const checkLadder = () => { for (const [id, n] of Object.entries(game.stats.killsBy)) { const w = ALLW.find((q) => q.id === id); if (!w) continue; const was = save.wk![id] ?? 0; for (const st of ladder(w)) if (st.kills > was && st.kills <= was + n && !told.has(id + st.id)) { told.add(id + st.id); hud.toast(`${w.name}: ${st.name} earned`, '', true); sfx.ready(); } } };
   hud.onEvent = (e) => {
+    if (e.type === 'kill') checkLadder();
     if (e.type === 'waveClear') { showShop(); return; }
     if (e.type === 'shopClose') { if (shopEl) closeShop(false); return; }
     if (e.type === 'pickstrike') { showStrike(); return; }
@@ -464,7 +478,7 @@ async function boot() {
   };
   let drawn = 0; (window as any).__frame = loop; (window as any).__state = () => state; (window as any).__cam = camera; (window as any).__scene = scene;
   // the loading screen stays until the first frames (with shadows) are on screen, so the menu never appears frozen
-  const hideBoot = () => { const el = document.getElementById('pre'); el?.classList.add('gone'); setTimeout(() => el?.remove(), 350); Platform.loadingStop(); void loadGunModels('guns_b'); };
+  const hideBoot = () => { const el = document.getElementById('pre'); el?.classList.add('gone'); setTimeout(() => el?.remove(), 350); Platform.loadingStop(); void loadAllGuns(); };
   // compile every shader while the loading screen is still up (parallel compile where the GPU driver supports it),
   // so the first frames don't freeze; then draw one frame behind the loading screen
   // the menu (and the battle behind it, with its soldiers, guns and vehicles) is built first so every one of its shaders is in the scene

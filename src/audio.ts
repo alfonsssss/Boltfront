@@ -108,13 +108,21 @@ function panOf(p: P) {
 
 // ---------- weapon voices: crack + mechanism + body + tail ----------
 const GUN: Record<string, { crack: number; body: number; bodyF: number; mech: number; tail: number; len: number; vol: number }> = {
-  rifle: { crack: 2600, body: 0.5, bodyF: 700, mech: 3200, tail: 0.25, len: 0.09, vol: 0.5 },
-  smg: { crack: 3400, body: 0.35, bodyF: 900, mech: 4200, tail: 0.15, len: 0.06, vol: 0.42 },
-  carbine: { crack: 2200, body: 0.55, bodyF: 600, mech: 2800, tail: 0.25, len: 0.1, vol: 0.52 },
-  lmg: { crack: 1700, body: 0.7, bodyF: 420, mech: 2200, tail: 0.3, len: 0.12, vol: 0.6 },
-  scatter: { crack: 1300, body: 1.0, bodyF: 260, mech: 1800, tail: 0.45, len: 0.3, vol: 0.9 },
-  dmr: { crack: 3000, body: 0.7, bodyF: 520, mech: 3600, tail: 0.4, len: 0.15, vol: 0.7 },
-  rail: { crack: 4200, body: 0.6, bodyF: 300, mech: 5200, tail: 0.5, len: 0.3, vol: 0.6 },
+  rifle: { crack: 2700, body: 0.55, bodyF: 640, mech: 3100, tail: 0.26, len: 0.085, vol: 0.52 },
+  smg: { crack: 3300, body: 0.42, bodyF: 860, mech: 4300, tail: 0.15, len: 0.055, vol: 0.42 },
+  mac10: { crack: 2700, body: 0.5, bodyF: 720, mech: 3300, tail: 0.14, len: 0.05, vol: 0.44 },
+  carbine: { crack: 2800, body: 0.55, bodyF: 610, mech: 2900, tail: 0.32, len: 0.09, vol: 0.55 },
+  g3: { crack: 1900, body: 0.9, bodyF: 420, mech: 2100, tail: 0.42, len: 0.14, vol: 0.72 },
+  lmg: { crack: 2000, body: 0.74, bodyF: 480, mech: 2400, tail: 0.32, len: 0.11, vol: 0.6 },
+  mg3: { crack: 2200, body: 0.62, bodyF: 540, mech: 2800, tail: 0.3, len: 0.06, vol: 0.55 },
+  scatter: { crack: 1500, body: 0.95, bodyF: 280, mech: 1900, tail: 0.38, len: 0.2, vol: 0.78 },
+  dbl: { crack: 1100, body: 1.1, bodyF: 210, mech: 1200, tail: 0.6, len: 0.36, vol: 1 },
+  sawn: { crack: 1300, body: 1.05, bodyF: 230, mech: 1200, tail: 0.5, len: 0.3, vol: 0.95 },
+  lever: { crack: 2300, body: 0.85, bodyF: 400, mech: 1700, tail: 0.5, len: 0.16, vol: 0.76 },
+  dmr: { crack: 900, body: 0.35, bodyF: 640, mech: 3400, tail: 0.05, len: 0.06, vol: 0.26 },
+  rail: { crack: 1700, body: 1.25, bodyF: 260, mech: 1500, tail: 0.9, len: 0.34, vol: 1 },
+  m79: { crack: 500, body: 1.0, bodyF: 300, mech: 1400, tail: 0.16, len: 0.12, vol: 0.62 },
+  xbow: { crack: 1200, body: 0.25, bodyF: 900, mech: 900, tail: 0.01, len: 0.04, vol: 0.3 },
   mg: { crack: 2000, body: 0.55, bodyF: 500, mech: 2600, tail: 0.25, len: 0.08, vol: 0.45 },
   ak47: { crack: 2100, body: 0.72, bodyF: 520, mech: 2500, tail: 0.32, len: 0.11, vol: 0.6 },
   m4: { crack: 2900, body: 0.5, bodyF: 680, mech: 3300, tail: 0.26, len: 0.08, vol: 0.52 },
@@ -143,15 +151,12 @@ export const sfx = {
     noiseTo(c, v.len * 1.6, v.bodyF, 0.7, A * v.body, 'lowpass');
     toneTo(c, v.bodyF * 0.35, 40, v.len * 1.5, A * 0.35 * v.body, 'sine');
     // 3. per-weapon colour
-    if (id === 'rail') { toneTo(c, 2600, 140, 0.34, A * 0.35, 'sawtooth'); toneTo(c, 90, 40, 0.3, A * 0.4, 'sine'); }
-    if (id === 'scatter' || id === 'm870') noiseTo(c, 0.45, 380, 0.5, A * 0.6, 'lowpass', 0.02);
-    if (id === 'smg' || id === 'carbine') toneTo(c, 1400, 320, 0.05, A * 0.12, 'square');
-    if (id === 'dmr') toneTo(c, 1900, 220, 0.12, A * 0.15, 'sawtooth');
+    if (id === 'scatter' || id === 'm870' || id === 'dbl' || id === 'sawn' || id === 'rail') noiseTo(c, 0.45, 380, 0.5, A * 0.6, 'lowpass', 0.02);
     // 4. mechanical click of the action (only audible close)
     if (dist < 20) { toneTo(c, v.mech, v.mech * 0.7, 0.018, A * 0.12, 'square', 0.028); noiseTo(c, 0.025, v.mech * 1.2, 3, A * 0.15, 'bandpass', 0.03); }
     // 5. echo tail (mostly through the reverb send)
     noiseTo(c, 0.25 + v.tail, 900, 0.6, A * v.tail * (0.35 + Math.min(1, dist / 60)), 'lowpass', 0.05);
-    if (near && id !== 'rail') toneTo(c, 140, 45, 0.08, 0.2, 'sine');
+    if (near && v.vol > 0.35) toneTo(c, 140, 45, 0.08, 0.2, 'sine');
   },
   /** enemy bullet passing close by the player's head */
   whizz(pan = 0) {
@@ -166,6 +171,13 @@ export const sfx = {
     noiseTo(c, 0.06, 2200 * k, 4, 0.11 * a * heavy, 'bandpass'); toneTo(c, 260 * k, 170 * k, 0.07, 0.07 * a * heavy, 'triangle'); noiseTo(c, 0.08, 300, 1, 0.12 * a * heavy, 'lowpass');
   },
   land() { const c = ui(); if (!c) return; noiseTo(c, 0.14, 260, 0.8, 0.35, 'lowpass'); toneTo(c, 180, 90, 0.1, 0.12, 'triangle'); noiseTo(c, 0.08, 2400, 3, 0.1); },
+  /** smoke grenade letting go */
+  hiss(dist = 0, p?: P) { const a = att(dist, 60); if (a < 0.03) return; const c = chain(dist, panOf(p), 0.1); if (!c) return; noiseTo(c, 0.05, 900, 1, 0.4 * a, 'lowpass'); noiseTo(c, 2.4, 5200, 0.8, 0.2 * a, 'highpass', 0.05, 2600, 0.1); },
+  /** something sticks: a bolt in wood, a charge on a wall */
+  stick(dist = 0, p?: P) { const a = att(dist, 60); if (a < 0.03) return; const c = chain(dist, panOf(p), 0.08); if (!c) return; noiseTo(c, 0.07, 700, 1.2, 0.5 * a, 'lowpass'); toneTo(c, 210, 120, 0.09, 0.25 * a, 'triangle'); noiseTo(c, 0.02, 3800, 2, 0.2 * a); },
+  throw() { noise(0.22, 900, 0.9, 0.16, 'bandpass'); tone(900, 700, 0.03, 0.05, 'square'); },
+  swing() { const c = ui(); if (c) noiseTo(c, 0.26, 700, 1.1, 0.34, 'bandpass', 0.08, 2600, 0.08); },
+  thud() { const c = ui(); if (!c) return; noiseTo(c, 0.12, 320, 0.8, 0.7, 'lowpass'); toneTo(c, 130, 55, 0.14, 0.45, 'sine'); toneTo(c, 940, 820, 0.16, 0.06, 'triangle'); },
   dry() { tone(1200, 1000, 0.03, 0.08, 'square'); },
   slide() { noise(0.5, 900, 0.7, 0.2, 'bandpass'); noise(0.4, 200, 0.8, 0.15, 'lowpass'); },
   dash() { const c = ui(); if (!c) return; noiseTo(c, 0.3, 1800, 0.8, 0.28, 'highpass', 0, 600, 0.02); toneTo(c, 240, 80, 0.22, 0.12, 'sawtooth'); noiseTo(c, 0.35, 250, 0.7, 0.2, 'lowpass'); },

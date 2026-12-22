@@ -2,7 +2,7 @@
 // The first two give XP; the third (hardest) gives a skin that is still locked for the player (or XP if all are owned).
 import { SKIN_NAMES, unlockOf, isUnlocked } from './progress';
 
-export type Metric = 'kills' | 'heads' | 'caps' | 'vkills' | 'streaks' | 'abil' | 'wave' | 'wins' | 'winFL' | 'rocketKills' | 'smgKills' | 'assists' | 'battles';
+export type Metric = 'kills' | 'heads' | 'caps' | 'vkills' | 'streaks' | 'abil' | 'wave' | 'wins' | 'winFL' | 'rocketKills' | 'smgKills' | 'spade' | 'assists' | 'battles';
 export interface ChDef { id: string; text: string; metric: Metric; n: number; tier: 0 | 1 | 2 }
 export const CHALLENGES: ChDef[] = [
   { id: 'k20', text: 'Take out 20 enemy soldiers', metric: 'kills', n: 20, tier: 0 },
@@ -13,8 +13,9 @@ export const CHALLENGES: ChDef[] = [
   { id: 'h6', text: 'Score 6 headshots', metric: 'heads', n: 6, tier: 1 },
   { id: 'v2', text: 'Destroy 2 enemy vehicles', metric: 'vkills', n: 2, tier: 1 },
   { id: 's2', text: 'Call in 2 kill-streak rewards', metric: 'streaks', n: 2, tier: 1 },
-  { id: 'r5', text: 'Take out 5 soldiers with rockets or grenades', metric: 'rocketKills', n: 5, tier: 1 },
-  { id: 'smg15', text: 'Take out 15 soldiers with the Storm SMG', metric: 'smgKills', n: 15, tier: 1 },
+  { id: 'r5', text: 'Take out 5 soldiers with explosives', metric: 'rocketKills', n: 5, tier: 1 },
+  { id: 'smg15', text: 'Take out 15 soldiers with submachine guns', metric: 'smgKills', n: 15, tier: 1 },
+  { id: 'sp3', text: 'Take out 3 soldiers with the spade', metric: 'spade', n: 3, tier: 1 },
   { id: 'w2', text: 'Win 2 battles', metric: 'wins', n: 2, tier: 2 },
   { id: 'fl1', text: 'Win a Frontline battle', metric: 'winFL', n: 1, tier: 2 },
   { id: 'wv6', text: 'Reach wave 6 in Waves', metric: 'wave', n: 6, tier: 2 },
@@ -37,12 +38,13 @@ export function ensureDay(d: DailySave | undefined, day = today()): DailySave {
   return { day, ids: pickDay(day).map((c) => c.id), prog: [0, 0, 0], done: [false, false, false] };
 }
 export const chById = (id: string) => CHALLENGES.find((c) => c.id === id)!;
+const sum = (k: Record<string, number>, ...ids: string[]) => ids.reduce((a, id) => a + (k[id] ?? 0), 0);
 /** what the battle has contributed so far to a metric */
 export function battleValue(m: Metric, st: { kills: number; heads: number; caps: number; vkills: number; streaks: number; abil: number; assists: number; killsBy: Record<string, number> }, extra: { wave: number; win: boolean; mode: string; over: boolean }) {
   switch (m) {
     case 'kills': return st.kills; case 'heads': return st.heads; case 'caps': return st.caps; case 'vkills': return st.vkills;
     case 'streaks': return st.streaks; case 'abil': return st.abil; case 'assists': return st.assists;
-    case 'rocketKills': return (st.killsBy.rocket ?? 0) + (st.killsBy.grenade ?? 0); case 'smgKills': return st.killsBy.smg ?? 0;
+    case 'rocketKills': return sum(st.killsBy, 'rocket', 'grenade', 'charge', 'stinger', 'm79'); case 'smgKills': return sum(st.killsBy, 'mp5', 'smg', 'mac10'); case 'spade': return st.killsBy.spade ?? 0;
     case 'wave': return extra.wave; case 'wins': return extra.over && extra.win && extra.mode !== 'waves' ? 1 : 0;
     case 'winFL': return extra.over && extra.win && extra.mode === 'frontline' ? 1 : 0; case 'battles': return extra.over ? 1 : 0;
   }

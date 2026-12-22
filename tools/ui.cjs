@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
     if (want('pause')) { await p.evaluate(() => { document.querySelector('.pausebtn') ? document.querySelector('.pausebtn').click() : dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); }); await p.waitForTimeout(260); await frames(2); await shot('pause'); await p.evaluate(() => document.querySelector('.presume')?.click()); await p.waitForTimeout(100); }
     await p.evaluate(() => { const g = window.__game(), P = g.player; P.protectT = 0; const e = g.units.filter((u) => u.alive && u.team === 1 && !u.vehicle).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0]; for (let i = 0; i < 40 && P.alive; i++) g.damage(P, 50, e); }); await frames(22, 45); await shot('dead');
     await p.evaluate(() => { window.__game().killcamT = 2.35; }); await frames(26, 50); await shot('deadview'); if (want('loadpanel')) { await p.evaluate(() => document.querySelector('.sload')?.click()); await frames(12); await shot('loadpanel'); }
-    await p.evaluate(() => { const g = window.__game(); g.stats.kills = 9; g.stats.caps = 2; g.stats.xp = 1450; g.tickets[1] = 0; g.tickets[0] = 14; }); await frames(6); await p.waitForTimeout(2500); await frames(2); await p.waitForTimeout(2600); await frames(1); await shot('end');
+    await p.evaluate(() => { const g = window.__game(); g.stats.kills = 9; g.stats.killsBy = { ak47: 7, m1911: 2 }; g.stats.caps = 2; g.stats.xp = 1450; g.tickets[1] = 0; g.tickets[0] = 14; }); await frames(6); await p.waitForTimeout(2500); await frames(2); await p.waitForTimeout(2600); await frames(1); await shot('end');
   }
   await b.close();
 })();

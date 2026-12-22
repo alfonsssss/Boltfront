@@ -7,7 +7,7 @@ import type { Screen } from './router';
 import { ICON, LOCK_SVG, lockTag, lk, mstatBars, weaponFacts, weaponName, kitName } from './common';
 
 type Tab = 'k' | 'p' | 'q' | 'g';
-const TABS: [Tab, string][] = [['k', 'Class'], ['p', 'Weapon'], ['q', 'Pistol'], ['g', 'Gadget']];
+const TABS: [Tab, string][] = [['k', 'Class'], ['p', 'Weapon'], ['q', 'Side arm'], ['g', 'Gadget']];
 let tab: Tab = 'k';
 const focus: Record<Tab, string | null> = { k: null, p: null, q: null, g: null };
 
@@ -42,7 +42,7 @@ export function loadoutScreen(n: Nav): Screen {
     if (tab === 'g') {
       const g = GADGETS.find((x) => x.id === id)!;
       return `<div class="dprev"><canvas data-gun="${id}" data-spin="1"></canvas></div>
-        <div class="dtx"><h3>${g.name}</h3><p>${g.desc}.</p><div class="dfacts">Blast radius ${g.radius} m, damage ${g.dmg}</div>${state(id)}</div>`;
+        <div class="dtx"><h3>${g.name}</h3><p>${g.desc}.</p><div class="dfacts">${g.facts ?? `Blast radius ${g.radius} m, damage ${g.dmg}`}</div>${state(id)}</div>`;
     }
     const w = [...PRIMARIES, ...SECONDARIES].find((x) => x.id === id)!;
     return `<div class="dprev"><canvas data-gun="${id}" data-spin="1"></canvas></div>

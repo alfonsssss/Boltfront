@@ -3,14 +3,14 @@ const { chromium } = require('playwright');
 const port = process.argv[2] || 5230;
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+  const p = await b.newPage({ viewport: { width: 640, height: 360 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(`http://localhost:${port}/?noauto&map=sunset`); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(3000);
+  await p.goto(`http://localhost:${port}/?noauto&map=sunset`); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForFunction(() => !document.getElementById('pre'), null, { timeout: 60000 }); await p.waitForTimeout(6000);
   await p.evaluate(() => { const s = window.__save(); s.xp = 1e7; });
-  await p.click('.go'); await p.waitForTimeout(600);
+  await p.click('.hplay'); await p.waitForTimeout(600);
   await p.evaluate(() => { for (const q of document.querySelectorAll('.hint,.feed,.radio')) q.style.display = 'none'; });
   const list = (await p.evaluate(() => window.__weaponsList())).map(([id, sec]) => [id, sec ? 'sec' : 'prim']);
-  list.push(['rocket', 'gad'], ['grenade', 'gad']);
+  for (const id of ['rocket', 'grenade', 'smoke', 'charge', 'stinger', 'ammobox']) list.push([id, 'gad']); const only = process.argv[3]?.split(','); if (only) list.splice(0, list.length, ...list.filter((q) => only.includes(q[0])));
   require('fs').mkdirSync('shots/aim', { recursive: true });
   const shots = [];
   for (const [id, kind] of list) for (const z of [0, 1]) {
@@ -24,7 +24,7 @@ const port = process.argv[2] || 5230;
       g._upd = g.update; g.update = () => {};
     }, [id, kind, z]);
     await p.waitForTimeout(250);
-    const f = `shots/aim/${id}-${z ? 'aim' : 'hip'}.png`; await p.screenshot({ path: f }); shots.push(f);
+    const f = `shots/aim/${id}-${z ? 'aim' : 'hip'}.jpg`; await p.screenshot({ path: f, type: 'jpeg' }); shots.push(f);
   }
   console.log(shots.length, 'shots', errs.length ? 'ERR ' + errs.join(' | ') : 'no errors');
   await b.close();

@@ -129,3 +129,49 @@ Spec: weapons, a reason to play again, a fast start, feel. Measured with `tools/
 | battle runs | 11.6 s | 6.7 to 7.0 s |
 | download before the battle | 4.4 MB | 3.3 MB |
 | next battle after reading the result | not measured | 0.4 s (1.4 s when pressed at once) |
+
+## 3. Weapons
+- 27 guns, six gadgets and a spade. The seven invented sci-fi guns are gone; their ids live on in the saves (`rifle` is the AUG, `smg` the P90,
+  `scatter` the AA-12, `rail` the M82, `dmr` the VSS, `carbine` the M16A4, `lmg` the RPK). All models: `tools/blender/guns.py`. Numbers: `src/arms.ts`.
+- What sets them apart is how they are used, not only the numbers: the AUG stays accurate on the move, the MG3 needs a crouch or something to rest on, the
+  VSS and the crossbow give nothing away, the M82 stops vehicles, the double barrel has two shots, the M79 lobs.
+- V swings the spade: one hit from behind, two from the front. C crouches (slides when running).
+- Smoke really hides: `lineOfSight` stops in it, so bots lose sight as people do. Bots throw it, put down ammo boxes, stick charges to tanks and shoot
+  Stingers at aircraft.
+- Thrown things never met the ground when they moved less than 1.2 m a frame (`rayHitWorld`); grenades fell through and went off below it. Fixed.
+- Time to kill, aimed at the chest with a steady hand, in seconds (shots), `tools/arsenal.cjs`:
+
+| Weapon | 10 m | 30 m | 80 m |
+| --- | --- | --- | --- |
+| M4A1 | 0.35 s (5.0) | 0.35 s (5.0) | 0.37 s (5.3) |
+| AK-47 | 0.30 s (4.0) | 0.30 s (4.0) | 0.37 s (4.7) |
+| M16A4 | 0.43 s (4.0) | 0.43 s (4.0) | 0.43 s (4.2) |
+| AUG A3 | 0.38 s (5.0) | 0.38 s (5.0) | 0.41 s (5.3) |
+| G3 | 0.25 s (3.0) | 0.25 s (3.0) | 0.37 s (4.0) |
+| MP5 | 0.37 s (6.0) | 0.44 s (7.0) | 1.67 s (23.1) |
+| P90 | 0.33 s (6.0) | 0.53 s (9.0) | 2.11 s (32.6) |
+| MAC-10 | 0.25 s (6.0) | 1.07 s (22.4) | 6.18 s (74.7) |
+| M870 | 0.58 s (1.7) | 8.11 s (8.5) | - |
+| DOUBLE BARREL | 0.09 s (1.4) | - | - |
+| AA-12 | 0.41 s (2.8) | - | - |
+| M1894 | 0.57 s (2.0) | 0.57 s (2.0) | 1.22 s (3.0) |
+| RPK | 0.40 s (5.0) | 0.40 s (5.0) | 0.52 s (6.2) |
+| M249 | 0.38 s (6.0) | 0.38 s (6.0) | 0.51 s (7.7) |
+| MG3 | 0.26 s (6.0) | 0.26 s (6.0) | 0.28 s (6.3) |
+| SVD | 0.57 s (3.0) | 0.57 s (3.0) | 0.86 s (4.0) |
+| VSS | 0.40 s (4.0) | 0.40 s (4.0) | 0.46 s (4.5) |
+| M24 | 1.25 s (2.0) | 1.50 s (2.2) | 4.69 s (4.2) |
+| M82 | 0.00 s (1.0) | 0.16 s (1.2) | 1.29 s (2.3) |
+| CROSSBOW | 0.33 s (1.1) | 0.36 s (1.0) | 3.23 s (2.3) |
+| M79 | 0.35 s (1.1) | 1.05 s (1.1) | 4.64 s (2.1) |
+| M1911 | 0.50 s (4.0) | 0.50 s (4.0) | 6.79 s (23.8) |
+| M9 | 0.53 s (5.0) | 0.53 s (5.0) | 2.75 s (16.1) |
+| M93R | 0.50 s (6.0) | 0.50 s (6.0) | 5.11 s (29.3) |
+| .357 REVOLVER | 0.38 s (2.0) | 0.38 s (2.0) | 2.90 s (5.8) |
+| SAWN-OFF | 0.88 s (2.3) | - | - |
+| .50 HAND CANNON | 0.45 s (2.0) | 0.45 s (2.0) | 3.55 s (7.1) |
+
+## 4. Something new every battle
+- Kills with a weapon earn its sights, grips, magazines and muzzles, last a finish of its own (`ladder` in `src/attach.ts`). The result screen shows
+  what was earned, a button to put it on, and how many kills the next one takes.
+- Unlocks: something at every rank up to 29, guns and gadgets up to 22. The first six ranks take about a battle each. A save from before keeps all it had.

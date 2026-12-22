@@ -4,7 +4,7 @@
 // hands on the weapon) and sent to the shader in a small float texture, together with the colours of that soldier.
 import { loadPacked } from './packed';
 import * as THREE from 'three';
-import { buildGun, worldGun, worldGunMat } from './guns';
+import { buildGun, worldGun, worldGunMat, gunReady } from './guns';
 import { surfaceMaterial, shadowPass } from './kit';
 import { thermalU, nightVisionU, STYLE } from './style3d';
 export { thermalU } from './style3d';
@@ -174,6 +174,7 @@ class Crowd {
     for (let n = 0; n < this.max; n++) for (const b of [this.guns, this.gunShadow]) { b.addInstance(0); b.setVisibleAt(n, false); }
   }
   gunGeo(id: string, team: number): number {
+    if (!gunReady(id.split('|')[0]) && gunReady('m4')) id = 'm4'; // still on its way: a common rifle until then
     const k = id + team; let g = this.gunIds.get(k); if (g !== undefined) return g;
     const geo = worldGun(id, team), G = this.guns as any;
     if (G._nextVertexStart + geo.attributes.position.count > G.cap || G._nextIndexStart + geo.index!.count > G.cap) { this.makeGuns(G.cap * 2); return this.gunGeo(id, team); }

@@ -1,3 +1,4 @@
+import { clouds, smokeBetween } from './smoke';
 import * as THREE from 'three';
 import { breathe, progress } from './breathe';
 import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
@@ -167,6 +168,7 @@ function foliageHit(ax: number, ay: number, az: number, dx: number, dy: number, 
 
 /** Line of sight between two points (terrain + obstacles). */
 export function lineOfSight(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  if (clouds.length && smokeBetween(ax, ay, az, bx, by, bz)) return false;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = Math.hypot(dx, dz);
   const steps = Math.max(2, Math.ceil(len / 2.5));
@@ -194,14 +196,14 @@ export function rayHitWorld(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   let best = max;
   const step = 1.2;
   let prevT = 0;
-  for (let t = step; t < max; t += step) {
+  for (let t = Math.min(step, max); ; t = Math.min(max, t + step)) { // the end point counts too: rockets and grenades ask about very short steps
     const y = o.y + d.y * t;
     if (height(o.x + d.x * t, o.z + d.z * t) > y) {
       let lo = prevT, hi = t;
       for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; height(o.x + d.x * m, o.z + d.z * m) > o.y + d.y * m ? (hi = m) : (lo = m); }
-      best = hi; break;
+      best = Math.min(hi, max - 1e-4); break;
     }
-    prevT = t;
+    if (t >= max) break; prevT = t;
   }
   for (const ob of obstacles) {
     const fx = o.x - ob.x, fz = o.z - ob.z;

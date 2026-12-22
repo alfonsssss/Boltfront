@@ -115,6 +115,8 @@
 .wopts button{min-height:var(--tap);padding:.3em .65em .35em;text-align:left;border:0;border-radius:2px;background:rgba(241,234,219,.1)}
 .wopts button:hover{background:rgba(241,234,219,.2)}
 .wopts b{display:block;font-size:max(13px,1.02em)}.wopts span{display:block;font-size:max(13px,.88em);color:var(--mut)}
+
+.wopts .locked{opacity:.62}.wopts .locked svg{width:.9em;height:.9em;vertical-align:-.1em;margin-right:.3em}.wkills{color:var(--mut);font-size:max(13px,.95em);margin:.3em 0}.wkills b{color:var(--bone)}.wkills .xbar{margin-top:.3em;height:.35em}
 .wopts .sel{background:var(--bone);color:var(--ink)}.wopts .sel span{color:#55594e}
 
 /* challenges */

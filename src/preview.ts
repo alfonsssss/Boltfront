@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildGun } from './guns';
+import { buildGun, gunReady, loadGun } from './guns';
 import { buildEnv } from './gfx';
 import { hookShadowPass } from './kit';
 import { TEAM_COLORS, buildRobot, animateRobot, setGun, setKitLook, attachSoldiers, RobotModel } from './robot';
@@ -10,7 +10,7 @@ import { TEAM_COLORS, buildRobot, animateRobot, setGun, setKitLook, attachSoldie
  */
 export class GunPreview {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(26, 2, 0.1, 20);
-  guns = new Map<string, THREE.Group>(); W = 300; H = 150; t = 0; running = false;
+  guns = new Map<string, THREE.Group>(); W = 300; H = 150; t = 0; running = false; private asked = new Set<string>(); private failed = new Set<string>();
   constructor() {
     const cv = document.createElement('canvas');
     this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -27,7 +27,7 @@ export class GunPreview {
     if (!g) {
       const inner = buildGun(id, '#8ff8ff', false, TEAM_COLORS[0]);
       const box = new THREE.Box3().setFromObject(inner); const c = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3());
-      inner.position.sub(c); g = new THREE.Group(); g.add(inner); g.scale.setScalar(Math.min(6, 1.7 / Math.max(s.x, s.y, s.z)));
+      inner.position.sub(c); g = new THREE.Group(); g.add(inner); g.scale.setScalar(Math.min(6, 1.7 / Math.max(s.x, s.z), 0.8 / s.y));
       this.guns.set(id, g);
     }
     return g;
@@ -41,6 +41,7 @@ export class GunPreview {
     cvs.forEach((cv, i) => {
       const id = cv.dataset.gun!, sel = cv.dataset.spin === '1' || !!cv.closest('.sel');
       if (!sel && cv.dataset.drawn === id) return;
+      const base = id.split('|')[0]; if (!gunReady(base) && !this.failed.has(base)) { if (!this.asked.has(base)) { this.asked.add(base); void loadGun(base).then(() => { if (!gunReady(base)) this.failed.add(base); }); } return; } // drawn when its model has arrived
       if (!sel && ++fresh > 3) return;
       const g = this.gun(id);
       this.scene.add(g); g.rotation.set(0.12, -Math.PI / 2 + 0.22, 0);
@@ -91,7 +92,7 @@ export class RobotPreview {
     this.t += dt;
     root.querySelectorAll<HTMLCanvasElement>('canvas[data-robot]').forEach((cv) => {
       const team = +(cv.dataset.team ?? 0), isPlayer = cv.dataset.player !== '0', close = cv.dataset.close === '1';
-      const m = this.bot(team, isPlayer, cv.dataset.gun ?? (cv.dataset.robot === 'player' ? playerGun : 'rifle'), cv.dataset.skin, cv.dataset.kit);
+      const m = this.bot(team, isPlayer, cv.dataset.gun ?? (cv.dataset.robot === 'player' ? playerGun : 'm4'), cv.dataset.skin, cv.dataset.kit);
       this.scene.add(m.root); m.root.position.set(0, 0, 0); m.root.rotation.y = close ? 0.5 + Math.sin(this.t * 0.5) * 0.35 : -0.55 + Math.sin(this.t * 0.4) * 0.45;
       m.kick = 0; m.stagger = 0; m.reload = -1; m.sprint = 0; m.footL = m.footR = 0; m.uni.uFlash.value = 0;
       animateRobot(m, 0, 0, close ? 0.05 : 0, this.t);
