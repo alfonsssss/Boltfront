@@ -289,6 +289,8 @@ export const sfx = {
   /** streak ready chime */
   /** three short beeps and a crackle: something is happening on the map */
   radioCall() { noise(0.12, 2400, 1.2, 0.1, 'bandpass'); tone(1180, 1180, 0.07, 0.09, 'square', 0.1); tone(1180, 1180, 0.07, 0.09, 'square', 0.24); tone(1480, 1480, 0.16, 0.09, 'square', 0.38); noise(0.18, 2100, 1.2, 0.08, 'bandpass', 0.56); },
+  /** the bunker's alarm horn, twice, only when help is called in */
+  alarm() { for (let i = 0; i < 2; i++) { tone(310, 440, 0.55, 0.09, 'sawtooth', i * 0.8); tone(155, 220, 0.55, 0.09, 'square', i * 0.8); } },
   ready() { tone(660, 660, 0.08, 0.1, 'triangle'); tone(990, 990, 0.16, 0.1, 'triangle', 0.09); },
   stinger(win: boolean) { const n = win ? [523, 659, 784, 1047] : [392, 349, 311, 262]; n.forEach((f, i) => { tone(f, f, 0.5, 0.09, 'triangle', i * 0.16); tone(f / 2, f / 2, 0.6, 0.06, 'sawtooth', i * 0.16); }); },
 };

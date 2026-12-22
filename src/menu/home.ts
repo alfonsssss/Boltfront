@@ -23,7 +23,7 @@ export function homeScreen(n: Nav): Screen {
         <button class="hmap" data-go="battle" style="background-image:url(${ctx.mapImg(CUR.id)})"><span><b>${CUR.name}</b>${modeName(s.opts.mode)}</span><em>Change</em></button>
         <nav class="hnav">${nav.map(([go, label, badge]) => `<button data-go="${go}">${label}${badge ? `<i>${badge}</i>` : ''}</button>`).join('')}</nav>
       </div>
-      <div class="hbay"><canvas data-robot="player" data-team="0" data-player="1" data-kit="${s.kit}" data-skin="${s.skin}" data-gun="${s.prim}"></canvas></div>`;
+      <div class="hbay"><canvas data-robot="player" data-team="0" data-player="1" data-kit="${CUR.solo ? 'recon' : s.kit}" data-skin="${s.skin}" data-gun="${CUR.solo ? 'mp5|m:sup' : s.prim}"></canvas></div>`;
     },
     bind: (el) => {
       // battle settings changed on the battle screen: rebuild the battle behind the menu once, now

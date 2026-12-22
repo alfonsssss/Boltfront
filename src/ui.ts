@@ -20,7 +20,7 @@ const GOALS: Record<string, string> = {
   conquest: "Capture the flags. Hold more of them to drain the enemy's tickets.",
   frontline: 'One point at a time. Take the open point to push the front toward the enemy HQ.',
   arms: 'Everyone for themselves. Each kill hands you the next gun. A spade kill also knocks the victim back one.',
-  mission: 'You are alone. Clear the rooms, reach the launch computer behind the rocket and stop the launch.',
+  mission: 'You are alone. Stop whoever sees you before he calls for help. Clear the rooms, reach the launch computer behind the rocket and stop the launch.',
   waves: 'Defend the core at C. Kill every wave, spend scrap in the shop between waves.',
 };
 export const ICON: Record<string, string> = {
@@ -199,10 +199,10 @@ export class HUD {
       const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
       const ft = g.waves ? (g.waves.state === 'break' ? `Next wave: ${g.waves.wave + 1}. Scrap ${g.waves.scrap}` : `Wave ${g.waves.wave}. Scrap ${g.waves.scrap}`)
         : g.race ? (g.race.next(p) ? `${['', '1st', '2nd', '3rd'][g.race.place(p)] ?? g.race.place(p) + 'th'} of ${g.units.length}. Next: ${g.race.next(p)!.name}` : 'Last gun: one more kill wins')
-        : g.mission ? (g.mission.at === SECTIONS.length - 1 ? 'Stop the launch: computer behind the rocket' : `${g.mission.section.name}: fight your way through`)
+        : g.mission ? (g.mission.caller ? `You were seen. Stop the guard who is calling for help: ${Math.ceil(g.mission.callT)} s` : g.mission.at === SECTIONS.length - 1 ? 'Stop the launch: computer behind the rocket' : `${g.mission.section.name}: fight your way through`)
         : g.mode === 'frontline' ? `Fight for flag ${POINTS[g.fronts[0][0]].name}` : g.final ? `Final battle at ${POINTS[g.finalPoint].name}` : g.moments?.line() ?? '';
       const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
-      $('.minfo', r).classList.toggle('final', g.final); }
+      $('.minfo', r).classList.toggle('final', g.final || !!g.mission?.caller); }
     // crosshair spread
     // the crosshair gap shows the real cone of the next shot (radians -> pixels at the current fov)
     const ph = innerHeight / 2 / Math.tan((g.camera.fov * Math.PI) / 360);

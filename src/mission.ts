@@ -1,17 +1,20 @@
 // MISSION: the player alone through Silo 9. No teams, no flags: guards stand in every room, hold their places and do not let anyone past.
 // They never go hunting. A guard who sees the player fires, changes place within a few steps of his post, keeps shooting at the wall
 // the player just went behind, and throws his one grenade when the player stays there. Whoever is down stays down.
+// A guard who has seen the player calls for help unless he is stopped within half a minute; those he calls come to where the player was seen.
+// It is night: the lamps near by are real lights, the rest is dark (N: night vision).
 // Every new part of the building is a checkpoint; a death costs a life and starts again there. The goal is the launch computer behind the rocket.
 import * as THREE from 'three';
 import type { Game, Unit, SpawnOpt } from './game';
 import { angDiff } from './game';
-import { botGun, gk, primById } from './arms';
-import { gunReady, loadGun } from './guns';
+import { botGun, gadgetById, gk, primById, SECONDARIES } from './arms';
+import { applyAtt } from './attach';
+import { gunReady, loadGun, type Att } from './guns';
 import { attachKit, maxHp } from './kits';
 import { CUR } from './maps';
 import { clearWalk, standNear } from './nav';
 import { fits } from './solids';
-import { floorAt, lineOfSight } from './terrain';
+import { floorAt, lampCol, lamps, lineOfSight } from './terrain';
 import { setGun } from './robot';
 import { input } from './input';
 import { sfx } from './audio';
@@ -34,25 +37,42 @@ export const SECTIONS: Section[] = [
 const BOXES: [number, number, number][] = [[10.4, -58.6, 0], [-20.4, -40.2, 90], [20.4, -22, 90], [14, -10.4, 90], [-20.6, 9.4, 90], [9.4, 22, 90], [-8.6, 33.2, 0]];
 export const LIVES = [8, 7, 5], HOLD = 5;
 /** one against fifty: the guards take and deal less than soldiers in a battle (per difficulty) */
-const HEALTH = [50, 60, 75], HEAVY = [100, 120, 160], DAMAGE = [0.38, 0.28, 0.25];
+const HEALTH = [45, 48, 58], HEAVY = [90, 95, 120], DAMAGE = [0.36, 0.165, 0.13];
+/** a guard who suspects nothing: how far he sees in the dark (awake: SEE_AWAKE), and what the first hits do to him */
+const SEE = 24, SEE_AWAKE = 45, AMBUSH = 2;
 /** where the player stands at the computer, and the part of the map he may use it from */
 const GOAL = { x: 0, z: 65.1, r: 2.2 };
 const GUNS: Record<Kind, string[]> = { g: ['ak47', 'm4', 'mp5', 'g3'], x: ['ak47', 'mp5'], s: ['m870', 'mac10', 'mp5'], m: ['lever', 'svd', 'g3'], h: ['m249', 'm870', 'ak47'] };
-interface Post2 { x: number; y: number; z: number; yaw: number; R: number; seen: number; lx: number; ly: number; lz: number; react: number; alert: number; look: number; mx: number; mz: number; moveT: number; duck: boolean }
+/** what the player carries here, whatever is picked for the battles: quiet guns, grenades and more ammunition. Sights, grips and finishes from the workshop stay on */
+export const GEAR = { prim: 'mp5', sec: 'm9', gad: 'grenade' };
+const QUICK = 0.5, SPARE = 1.6;
+export function missionGear(att?: Record<string, Att>) {
+  const quiet = (id: string, base: ReturnType<typeof primById>, o: Att['o']) => { const w = applyAtt(base, { o, ...att?.[id], m: 'sup' }); w.reload *= QUICK; w.res = Math.round((base.mag * (base.pistol ? 4 : 5)) * SPARE); return w; };
+  return { prim: quiet(GEAR.prim, primById(GEAR.prim), 'dot'), sec: quiet(GEAR.sec, SECONDARIES.find((w) => w.id === GEAR.sec)!, 'dot'), gad: gadgetById(GEAR.gad), kit: 'solo' as const };
+}
+export const loadGear = (track = false) => Promise.all([...Object.values(GEAR), 'ammobox'].map((id) => loadGun(id, track)));
+interface Post2 { x: number; y: number; z: number; yaw: number; R: number; seen: number; lx: number; ly: number; lz: number; react: number; alert: number; look: number; /** seconds until he calls for help, -1 = he has not seen anyone */ call: number; called: boolean; /** on his way to where the player was seen */ run: boolean; mx: number; mz: number; moveT: number; duck: boolean }
 const EYE = 1.55;
+/** the alarm: seconds a guard needs to call for help, how many come (per difficulty), how many of them at once, and the pause before the next call */
+export const CALL = 30; const HELP = [2, 3, 3], HELP_MAX = 6, CALL_PAUSE = 20;
+/** the lamps that shine for real: how many, how far and how bright */
+const LIT = 5, LAMP_R = 11, LAMP_I = 17;
 
 export class Mission {
   lives: number; at = 0; /** seconds the player has held the computer */ hold = 0; near = false; total = 0; down = 0;
   private filled = -1; private queue: { p: Post; k: number }[] = []; private queueT = 0; private info = new Map<Unit, Post2>(); private used = new Set<number>(); private nadeT = 0; private denyT = 0;
+  /** the guard who is about to call for help */ caller: Unit | null = null; callT = 0; private pauseT = 0; private alarmT = 0; private help: { x: number; y: number; z: number; from: [number, number, number]; kind: Kind }[] = []; private helpT = 0;
+  private lights: THREE.PointLight[] = []; private on: { l: THREE.Vector3 | null; k: number }[] = [];
   private arrow: THREE.Mesh; private list: Post[][];
   constructor(private g: Game) {
     this.lives = LIVES[g.opts.difficulty] ?? 5;
     this.list = SECTIONS.map((s) => s.posts.filter((p) => p[3] !== 'x' || g.opts.difficulty === 2)); this.total = this.list.reduce((n, l) => n + l.length, 0);
-    for (const id of ['mp5', 'm870', 'm4', 'lever', 'm249']) void loadGun(id);
+    void loadGear(); for (const id of [ 'm870', 'm4', 'lever', 'm249']) void loadGun(id);
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb03a').multiplyScalar(1.6), fog: false })); g.worldRoot.add(this.arrow);
     // the supply boxes of the battle maps move to their places in the building; two more like them
     while (g.crates.length < BOXES.length) { const c = g.crates[0], q = c.g.clone(true), lamp = c.lamp.clone(); (q.children[1] as THREE.Mesh).material = lamp; g.worldRoot.add(q); g.crates.push({ g: q, lamp, pi: 0, p: new THREE.Vector3() }); }
     g.crates.forEach((c, i) => { const [x, z, ry] = BOXES[i]; c.g.visible = true; c.p.set(x, 4.6, z); c.g.position.copy(c.p); c.g.rotation.y = ry * Math.PI / 180; c.lamp.color.set('#7fe07a').multiplyScalar(1.6); });
+    for (let i = 0; i < LIT; i++) { const l = new THREE.PointLight('#ffd9a0', 0, LAMP_R, 1.5); g.worldRoot.add(l); this.lights.push(l); this.on.push({ l: null, k: 0 }); }
     this.fill(1);
   }
   get section() { return SECTIONS[this.at]; }
@@ -62,7 +82,9 @@ export class Mission {
   spawnSpot(): [number, number, number] { const [x, z] = this.section.start; return standNear(x, z, 4.6); }
   spawnOptions(): SpawnOpt[] { const [x, z] = this.section.start; return [{ key: -1, x, z, yaw: 0, label: this.section.name, ok: true, why: '', squad: false }]; }
   /** the player is down (or changes loadout, which counts the same) */
-  lose() { this.hold = 0; this.lives--; for (const s of this.info.values()) { s.alert = 0; s.seen = -99; } if (this.lives <= 0) this.g.endGame(1); }
+  lose() { this.hold = 0; this.lives--; for (const s of this.info.values()) { s.alert = 0; s.seen = -99; s.call = -1; } if (this.lives <= 0) this.g.endGame(1); }
+  /** caught off his guard */
+  ambush(v: Unit) { const s = this.info.get(v); return s && !v.target && s.alert < this.g.time ? AMBUSH : 1; }
   onKill(v: Unit) { if (!this.info.delete(v)) return; this.down++; v.respawnT = 1e9; if (this.left === 0) this.g.events.push({ type: 'order', data: 'ALL GUARDS ARE DOWN' }); }
 
   /** guards up to and including this section take their places, a few at a time */
@@ -73,7 +95,20 @@ export class Mission {
     u.pos.set(x, y, z); u.model.root.position.copy(u.pos); u.yaw = yaw; u.protectT = 0; u.kit = kind === 'h' ? 'heavy' : 'assault'; attachKit(u);
     const ids = GUNS[kind], id = ids[k % ids.length]; u.prim = gunReady(id) ? primById(id) ?? u.prim : botGun(gunReady); u.mag = u.prim.mag; setGun(u.model, gk(u.prim));
     u.hp = u.hpMax = kind === 'h' ? HEAVY[D] : HEALTH[D]; u.dmgMul = DAMAGE[D]; u.shieldT = 0; u.nades = D === 0 ? 0 : 1; u.fireT = 0.3;
-    this.info.set(u, { x, y, z, yaw, R: kind === 'm' ? 5.5 : 3.6, seen: -99, lx: x, ly: y, lz: z, react: 0, alert: 0, look: yaw, mx: x, mz: z, moveT: 0, duck: false });
+    this.info.set(u, { x, y, z, yaw, R: kind === 'm' ? 5.5 : 3.6, seen: -99, lx: x, ly: y, lz: z, react: 0, alert: 0, look: yaw, call: -1, called: false, run: false, mx: x, mz: z, moveT: 0, duck: false });
+  }
+  /** the call went out: a few more come in through the nearest door the player does not see and go to where he was seen last */
+  private callHelp(s: Post2) {
+    const g = this.g, P = g.player.pos, room = HELP_MAX - this.help.length - [...this.info.values()].filter((q) => q.called && q.run).length, n = Math.min(HELP[g.opts.difficulty] ?? 3, room);
+    s.called = true; this.pauseT = g.time + CALL_PAUSE; for (const q of this.info.values()) q.call = -1; if (n <= 0) return;
+    const doors = SECTIONS.slice(Math.max(0, this.at - 1), this.at + 3).flatMap((q) => [q.start, q.way]).map(([x, z]) => standNear(x, z, 4.6)).map((p) => ({ p, d: Math.hypot(p[0] - P.x, p[2] - P.z), seen: lineOfSight(P.x, P.y + 1.6, P.z, p[0], p[1] + 1.2, p[2]) }))
+      .sort((a, b) => (a.seen ? 100 : 0) + (a.d < 12 ? 60 : 0) + a.d - (b.seen ? 100 : 0) - (b.d < 12 ? 60 : 0) - b.d);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.random(), r = 1.5 + Math.random() * 2, [x, y, z] = standNear(s.lx + Math.cos(a) * r, s.lz + Math.sin(a) * r, s.ly); this.help.push({ x, y, z, from: doors[0].p as [number, number, number], kind: i === 1 ? 's' : 'g' }); }
+    this.total += n; this.helpT = 1.5; this.alarmT = 9; sfx.alarm(); g.events.push({ type: 'order', data: 'REINFORCEMENTS CALLED IN' });
+  }
+  private helper(h: Mission['help'][number]) {
+    const [x, , z] = h.from; this.post({ p: [x, z, 0, h.kind], k: Math.floor(Math.random() * 3) }); const u = [...this.info.keys()].pop()!, s = this.info.get(u)!, t = this.g.time;
+    s.x = h.x; s.y = h.y; s.z = h.z; s.run = s.called = true; s.alert = t + 40; s.look = Math.atan2(h.x - x, h.z - z); u.yaw = s.look;
   }
   /** a shot is heard through the rooms: guards near by turn to it */
   noise(p: THREE.Vector3, silent: boolean) {
@@ -97,10 +132,11 @@ export class Mission {
     u.thinkT -= dt;
     if (u.thinkT <= 0) {
       u.thinkT = 0.12 + Math.random() * 0.1; const awake = s.alert > t || !!u.target;
-      const seen = P.alive && P.protectT <= 0 && d < 60 && Math.abs(P.pos.y - u.pos.y) < 9 && (d < 3.5 || Math.abs(angDiff(u.yaw, to)) < (awake ? 1.9 : 1.15)) && lineOfSight(u.pos.x, u.pos.y + EYE, u.pos.z, P.pos.x, P.pos.y + 1.3 - 0.5 * P.crouch, P.pos.z);
+      const seen = P.alive && P.protectT <= 0 && d < (awake ? SEE_AWAKE : SEE) && Math.abs(P.pos.y - u.pos.y) < 9 && (d < 3.5 || Math.abs(angDiff(u.yaw, to)) < (awake ? 1.9 : 1.15)) && lineOfSight(u.pos.x, u.pos.y + EYE, u.pos.z, P.pos.x, P.pos.y + 1.3 - 0.5 * P.crouch, P.pos.z);
       if (seen) {
         if (!u.target || t - s.seen > 1.2) { u.aimErr = 1; s.react = ([0.8, 0.65, 0.45][D] ?? 0.5) * (awake ? 0.7 : 1) + Math.random() * 0.3; s.moveT = 0.6 + Math.random(); // he calls it out: whoever stands close turns the same way
           for (const [o, q] of this.info) if (o !== u && o.alive && !o.target && o.pos.distanceToSquared(u.pos) < 100) { q.alert = t + 5; q.look = Math.atan2(P.pos.x - o.pos.x, P.pos.z - o.pos.z); } }
+        if (s.call < 0 && !s.called && t > this.pauseT) s.call = CALL;
         u.target = P; s.seen = t; s.lx = P.pos.x; s.ly = P.pos.y; s.lz = P.pos.z; s.alert = t + 7;
       } else if (u.target && (t - s.seen > 1.1 || !P.alive)) { u.target = null; if (t - s.seen < 3) s.look = Math.atan2(s.lx - u.pos.x, s.lz - u.pos.z); if (!P.alive) s.alert = 0; }
       // he stays where he disappeared: out with the grenade
@@ -120,10 +156,14 @@ export class Mission {
       if (u.target || s.alert > t) { const hide = u.reloadT > 0.5 || t - u.lastHurt < 1.2 || Math.random() < 0.35; this.place(u, s, hide); s.moveT = hide ? 1 + Math.random() * 1.2 : 1.6 + Math.random() * 2.2; s.duck = Math.random() < 0.3; }
       else { s.mx = s.x; s.mz = s.z; s.moveT = 1; s.duck = false; }
     }
+    if (s.run) { // called in: straight to where the player was seen, until he sees him or is there
+      if (u.target || u.noPath || Math.hypot(s.x - u.pos.x, s.z - u.pos.z) < 1.4) { s.run = false; if (u.target || u.noPath) { s.x = u.pos.x; s.y = u.pos.y; s.z = u.pos.z; } s.mx = u.pos.x; s.mz = u.pos.z; }
+      else { s.mx = s.x; s.mz = s.z; s.moveT = 1; s.duck = false; s.alert = t + 6; if (!u.target) s.look = Math.atan2(u.vel.x, u.vel.z); }
+    }
     const mx = s.mx - u.pos.x, mz = s.mz - u.pos.z, ml = Math.hypot(mx, mz); let wx = 0, wz = 0;
     if (ml > 0.35) [wx, wz] = g.steerTo(u, s.mx, s.mz, s.y);
     u.crouch += ((s.duck && ml <= 0.35 && u.target ? 1 : 0) - u.crouch) * Math.min(1, dt * 8);
-    g.moveUnit(u, wx, wz, u.target ? 3.6 : 3, dt, false);
+    g.moveUnit(u, wx, wz, s.run ? 5.6 : u.target ? 3.6 : 3, dt, false);
     // fire: at what he sees, and for a moment more at the wall the player went behind
     u.fireT -= dt; if (seesNow) s.react -= dt;
     if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.prim.mag; }
@@ -136,6 +176,11 @@ export class Mission {
   update(dt: number) {
     const g = this.g, P = g.player; if (g.over) return;
     this.queueT -= dt; if (this.queue.length && this.queueT <= 0) { this.queueT = 0.1; this.post(this.queue.shift()!); }
+    this.shine(dt);
+    this.helpT -= dt; if (this.help.length && this.helpT <= 0) { this.helpT = 0.7; this.helper(this.help.shift()!); }
+    // whoever saw the player is on the radio: half a minute to stop him
+    this.caller = null; this.callT = CALL; if (P.alive) for (const [u, s] of this.info) { if (s.call < 0 || !u.alive) continue; s.call -= dt; if (s.call <= 0) { this.callHelp(s); this.caller = null; break; } if (s.call < this.callT) { this.callT = s.call; this.caller = u; } }
+    if (this.caller) this.caller.markT = g.time + 0.2;
     // the arrow over the way on
     const [gx, gz] = this.next; this.arrow.position.set(gx, 7.6 + Math.sin(g.time * 3) * 0.1, gz); this.arrow.rotation.y = g.time * 1.6;
     if (!P.alive) return;
@@ -152,7 +197,19 @@ export class Mission {
     if (on) { const was = Math.floor(this.hold); this.hold += dt; if (Math.floor(this.hold) !== was) sfx.click(); if (this.hold >= HOLD) { sfx.capture(true); g.xp(1000, 'LAUNCH STOPPED'); g.endGame(0); } }
     else this.hold = Math.max(0, this.hold - dt * 1.5);
   }
+  /** the lamps nearest to the player are real lights; each fades out before it moves on to another lamp. Red and pulsing while help is on its way */
+  shine(dt: number) {
+    const c = this.g.camera.position, want = lamps.map((l) => ({ l, d: l.distanceToSquared(c) })).sort((a, b) => a.d - b.d).slice(0, LIT).map((q) => q.l), t = this.g.time;
+    this.alarmT = Math.max(0, this.alarmT - dt); const red = Math.min(1, this.alarmT), beat = 0.55 + 0.45 * Math.sin(t * 6);
+    lampCol.value.setRGB(1, 0.66 - 0.52 * red, 0.3 - 0.22 * red);
+    const free = want.filter((l) => !this.on.some((o) => o.l === l));
+    this.on.forEach((o, i) => {
+      const L = this.lights[i], stay = !!o.l && want.includes(o.l); o.k = Math.max(0, Math.min(1, o.k + (stay ? dt : -dt) * 4));
+      if (!stay && o.k <= 0) { o.l = free.shift() ?? null; if (o.l) { L.position.copy(o.l).y -= 0.25; L.distance = Math.max(LAMP_R, (o.l.y - 4.6) * 2.8); } }
+      L.intensity = LAMP_I * o.k * Math.max(1, (L.position.y - 4.6) / 3.2) * (red > 0 ? 1 - red + red * beat : 1); L.color.setRGB(1, 0.78 - 0.62 * red, 0.52 - 0.42 * red);
+    });
+  }
   /** the test player's way: through every section to the computer */
   goal(u: Unit) { const [x, z] = this.next, last = this.at === SECTIONS.length - 1, p = standNear(x, last ? z : z + 3.2, 4.6); u.goal.set(p[0], p[1], p[2]); u.goalPoint = 2; u.navT = 0; u.wpOn = false; u.flank = 0; }
-  dispose() { this.arrow.geometry.dispose(); (this.arrow.material as THREE.Material).dispose(); }
+  dispose() { lampCol.value.setRGB(1, 0.66, 0.3); this.arrow.geometry.dispose(); (this.arrow.material as THREE.Material).dispose(); }
 }

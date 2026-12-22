@@ -594,6 +594,7 @@ export class Game {
       const D = DIFF[this.opts.difficulty];
       if (rocket) dmg = Math.min(D.cap, dmg * D.blast); else if (attacker.vehicle) dmg *= D.blast;
     }
+    if (this.mission && attacker.isPlayer) dmg *= this.mission.ambush(victim);
     dmg = this.kits.absorb(victim, dmg, attacker, rocket); if (dmg <= 0) { victim.lastHurt = this.time; return; }
     victim.hp -= dmg; victim.lastHurt = this.time;
     victim.model.uni.uFlash.value = 1; victim.model.stagger = Math.min(1, victim.model.stagger + 0.25 + dmg / 60);
@@ -637,7 +638,7 @@ export class Game {
     const behind = Math.max(0, this.tickets[1 - victim.team] - this.tickets[victim.team]) / this.opts.tickets;
     victim.respawnT = (victim.isPlayer ? 3 : (3 + Math.random() * 2) * (1 - Math.min(0.35, behind * 2.2))) * (this.final ? 0.5 : 1);
     if (attacker !== victim) attacker.kills++; victim.ks = 0; if (attacker !== victim && attacker.squad) this.say(attacker, 'down', ['Got one.', 'Enemy down.', 'One less.'], 22);
-    if (!this.race && attacker.team !== victim.team) this.streaks.onKill(attacker);
+    if (!this.race && !this.mission && attacker.team !== victim.team) this.streaks.onKill(attacker);
     if (this.race) this.race.onKill(victim, attacker, cause);
     else if (this.mission) { if (victim.isPlayer) this.mission.lose(); else this.mission.onKill(victim); }
     else if (this.mode !== 'waves') this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
@@ -851,7 +852,7 @@ export class Game {
   booms: { p: THREE.Vector3; owner: Unit; t: number; gad: Gadget }[] = [];
   queueBoom(p: THREE.Vector3, owner: Unit, t = 0.18 + Math.random() * 0.12, gad: Gadget = GADGETS[0]) { this.booms.push({ p, owner, t, gad }); }
   explode(p: THREE.Vector3, owner: Unit, gad: Gadget = GADGETS[0]) {
-    const R = gad.radius;
+    const R = gad.radius; if (owner.isPlayer) this.mission?.noise(p, false);
     if (world) for (const it of world.inRadius(p, R * 0.8)) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, owner); }
     this.fx.explosion(p, gad.id === 'airbomb' ? 7 : gad.id === 'shell' ? 5 : 4, gad.id === 'grenade' || gad.id === 'm79' ? 'grenade' : gad.id === 'shell' || gad.id === 'airbomb' || gad.id === 'charge' ? 'shell' : 'rocket');
     { const bd = this.camera.position.distanceTo(p); sfx.boom(bd, p); if (bd < 40) this.combat = Math.min(1, this.combat + 0.25); }

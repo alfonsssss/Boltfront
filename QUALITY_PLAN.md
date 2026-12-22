@@ -254,3 +254,11 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - **Botarnas vägval**: `clearWalk` såg inte tunna väggar mellan två fria platser, så botar kunde gå rakt mot en vägg och fastna. Rättat.
 - Små fiender i Waves har vanlig storlek.
 - Nybörjarspelaren på normal efter ändringarna: båten 3 av 6, hotellet 4 av 6, ön 9 av 19, snön 4 av 6, kanjonen 3 av 6. Vulkanen hade blivit för svår (3 av 10), så `foe` gick från 1,55 till 1,4: 3 av 7.
+
+## Uppdraget: Recon, natt och larm (2026-12-22, Alfons önskemål)
+
+- **Egen utrustning** (`missionGear` i `src/mission.ts`), oavsett vad som är valt för slagen: Recon med tyst MP5 och tyst M9, omladdning på halva tiden, mer ammunition, 5 granater på E och en ammolåda på X. Ingen drönare, inga raketer och inga belöningar för flera träffar i rad. Sikten och annat från verkstaden följer med.
+- **Natt** alltid i Silo 9 (`SOLO_NIGHT` i `src/variants.ts`). De fem närmaste taklamporna lyser på riktigt, N ger mörkerseende.
+- **Larm**: en vakt som sett spelaren kallar in 2 till 3 till efter 30 sekunder om han inte stoppas. Han syns genom väggar medan tiden går. Förstärkningen kommer från en dörr spelaren inte ser och går till platsen där spelaren senast sågs. Högst 6 på väg samtidigt, 20 sekunders paus efter ett larm. Lamporna blinkar rött och hornet tutar två gånger.
+- En vakt som inget anar ser 24 m i mörkret (45 m när han är vaksam) och tar dubbel skada.
+- Nybörjarspelaren: normal 11 av 24, lätt 10 av 10, svår 0 av 14.

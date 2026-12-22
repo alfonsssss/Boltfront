@@ -48,7 +48,7 @@ button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 .compass .cnd{position:absolute;left:50%;top:1.9em;border:.3em solid transparent;border-bottom-color:var(--bone);border-top:0;transform:translateX(-50%);opacity:.8}
 .minfo{position:absolute;top:calc(3.5em + 8px + var(--sat));left:0;right:0;text-align:center;font-size:max(12px,.85em)}
 .minfo .clk{opacity:.85}.minfo .frt{margin-left:.6em;color:var(--amber2)}.minfo .frt:empty{display:none}
-.minfo.final .clk{color:#ff8a66;opacity:1}
+.minfo.final .clk{color:#ff8a66;opacity:1}.mission .minfo.final .frt{color:#ff8a66}
 .mini{position:absolute;left:calc(10px + var(--sal));top:calc(10px + var(--sat));width:calc(118px*max(.8,var(--u)));height:calc(118px*max(.8,var(--u)))}
 .feed{position:absolute;right:calc(14px + var(--sar));top:calc(10px + var(--sat));display:flex;flex-direction:column;align-items:flex-end;gap:.15em;font-size:max(12px,.86em)}
 .feed div{display:flex;align-items:center;gap:.45em;padding:.05em .4em}

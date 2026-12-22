@@ -25,7 +25,7 @@ import { applyAtt, allowed } from './attach';
 import { loadGunModels, loadGun, loadAllGuns } from './guns';
 import { STREAKS, streakById } from './streaks';
 import { RACE_GUNS } from './race';
-import { SECTIONS } from './mission';
+import { SECTIONS, loadGear, missionGear } from './mission';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { ladder, nextStep } from './attach';
@@ -45,7 +45,7 @@ async function boot() {
   const pre = (window as any).__pre as { go: boolean; progress(p: number): void }; onProgress((p) => pre.progress(p));
   progress('ground', 0, 2); progress('build', 0, 2); progress('draw', 0, 2);
   const guess = pickMap(mapFromUrl() ?? loadSave().start); applyMap(guess); setFlagY((p) => pointY(POINTS.indexOf(p as any)));
-  let kit = Promise.all([loadKit(guess.id, true), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles(), loadGunModels('guns_a', true), ...[loadSave().prim, loadSave().sec ?? 'm1911', loadSave().gad].map((id) => loadGun(id, true))]) as Promise<unknown>;
+  let kit = Promise.all([loadKit(guess.id, true), guess.solo ? loadGear(true) : null, soldierMod.loadSoldiers(), vehiclesMod.loadVehicles(), loadGunModels('guns_a', true), ...[loadSave().prim, loadSave().sec ?? 'm1911', loadSave().gad].map((id) => loadGun(id, true))]) as Promise<unknown>;
   const sdk = Platform.init().then(() => Platform.loadingStart()); // the SDK only exists after init: Loading Start must come after it
   await breathe(); await planTerrain(); mark('ground'); await sdk; mark('sdk');
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
@@ -105,6 +105,7 @@ async function boot() {
     game.playerSec = applyAtt(SECONDARIES.find((w) => w.id === save.sec) ?? SECONDARIES[0], save.att?.[save.sec ?? 'm1911']);
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
     game.playerKit = save.kit as any;
+    if (game.mission) { const m = missionGear(save.att); game.playerPrim = m.prim; game.playerSec = m.sec; game.playerGad = m.gad; game.playerKit = m.kit; } // the mission has its own gear
   };
   const applyMotion = () => { if (game) game.fx.reduceMotion = !!save.rm; hud.reduceMotion = !!save.rm; document.body.classList.toggle('rm', !!save.rm); };
   /** pick an item; returns false (and does nothing) when it is still locked */
@@ -224,7 +225,7 @@ async function boot() {
     switchMap: async (id) => {
       if (id === CUR.id) return;
       save.map = id; persist(); building++;
-      const models = loadKit(id); applyMap(pickMap(id)); await planTerrain(); await models; await buildTerrain(scene); await buildNav();
+      const models = Promise.all([loadKit(id), pickMap(id).solo ? loadGear() : null]); applyMap(pickMap(id)); await planTerrain(); await models; await buildTerrain(scene); await buildNav();
       hud.terrainImg = null; mapCache = '';
       newGame(); await breathe();
       // compile the new map's shaders now, behind the menu, so the first frames of the battle don't stall
@@ -262,7 +263,7 @@ async function boot() {
       <div class="sby">${killer ? `Taken down by<b class="${foe ? 'e' : ''}">${killer}</b>${foe ? (k!.vehicle ? k!.vehicle.spec.name.toLowerCase() : k!.prim.name) : ''}` : '<b>Redeploy</b>Pick where to go back in'}</div>
       <button class="go sgo"><span>DEPLOY</span>${touch ? '' : '<kbd>Space</kbd>'}</button>
       <div class="sright">${game.race ? `<span>Gun ${game.race.at(game.player) + 1} of ${RACE_GUNS.length}<b>${game.race.weapon(game.player).name}</b></span>` : game.mission ? `<span>${game.mission.lives === 1 ? 'Last life' : `${game.mission.lives} lives left`}<b>${game.mission.section.name}</b></span>` : `<div class="spots">${spotsHtml()}</div>`}</div>
-      ${game.race ? '' : `<div class="srow"><div class="spots rides">${ridesHtml()}</div><button class="b2 sload">Loadout</button></div>`}
+      ${game.race || game.mission ? '' : `<div class="srow"><div class="spots rides">${ridesHtml()}</div><button class="b2 sload">Loadout</button></div>`}
     </div>`);
     overlay.classList.add('dead'); document.body.classList.add('is-dead');
     overlay.querySelectorAll('.spots').forEach((q) => q.addEventListener('click', pickSpot));

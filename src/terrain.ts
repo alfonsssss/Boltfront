@@ -434,14 +434,17 @@ export async function planTerrain() {
   await breathe(); await paintGround(false); // roads must exist before cover is spread
   fillCover(put); await breathe(); await paintGround(true); progress('ground', 1);
 }
+/** the lamps of this map, and the colour they glow in (the mission's alarm turns them red) */
+export const lamps: THREE.Vector3[] = [], lampCol = { value: new THREE.Color(1, 0.66, 0.3) };
 /** pools of warm light around the lamps of the kit pieces (kind g in kit.json): one additive quad each, one draw call */
 function lampGlow() {
+  lamps.length = 0; lampCol.value.setRGB(1, 0.66, 0.3);
   const m: THREE.Matrix4[] = [], z = new THREE.Vector3(0, 0, 1), p = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-  for (const it of plan) for (const [k, x, y, w, dx, dy, dz, r] of KIT[it.id] ?? []) if (k === 'g') { p.set(x, y, w).applyMatrix4(it.m); d.set(dx, dy, dz).transformDirection(it.m); m.push(new THREE.Matrix4().compose(p, q.setFromUnitVectors(z, d), s.setScalar(r * 2))); }
+  for (const it of plan) for (const [k, x, y, w, dx, dy, dz, r] of KIT[it.id] ?? []) if (k === 'g') { p.set(x, y, w).applyMatrix4(it.m); d.set(dx, dy, dz).transformDirection(it.m); lamps.push(p.clone()); m.push(new THREE.Matrix4().compose(p, q.setFromUnitVectors(z, d), s.setScalar(r * 2))); }
   if (!m.length) return null;
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uCol: lampCol },
     vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 v; void main(){ float d = length(v); float a = max(0.0, 1.0 - d); gl_FragColor = vec4(vec3(1.0, 0.66, 0.3) * (a * a * 0.62 + pow(a, 8.0) * 0.9), 1.0); }' });
+    fragmentShader: 'uniform vec3 uCol; varying vec2 v; void main(){ float d = length(v); float a = max(0.0, 1.0 - d); gl_FragColor = vec4(uCol * (a * a * 0.62 + pow(a, 8.0) * 0.9), 1.0); }' });
   const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, m.length); m.forEach((q2, i) => im.setMatrixAt(i, q2)); im.frustumCulled = false; im.renderOrder = 2; im.name = 'lamps'; return im;
 }
 /** Second half: everything that is drawn. It all lives under one group, so switching maps swaps it in place without a page reload. Needs planTerrain() and the map's models. */

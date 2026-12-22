@@ -9,7 +9,7 @@ import { TEAM_COLORS, setKitLook } from './robot';
 import { rimMaterial } from './style3d';
 import { sfx } from './audio';
 
-export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy' | 'medic' | 'pilot';
+export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy' | 'medic' | 'pilot' | 'solo';
 export interface Kit { id: KitId; name: string; abil: string; desc: string; cd: number }
 export const KITS: Kit[] = [
   { id: 'assault', name: 'ASSAULT', abil: 'JETPACK', desc: 'Hold Space to fly, refuels by itself', cd: 8 },
@@ -19,7 +19,9 @@ export const KITS: Kit[] = [
   { id: 'medic', name: 'MEDIC', abil: 'HEAL BEACON', desc: 'Beacon heals you and nearby teammates', cd: 18 },
   { id: 'pilot', name: 'DRONE PILOT', abil: 'FPV DRONE', desc: 'Fly an attack drone from anywhere: 60 rounds, thermal view, explodes on impact', cd: 40 },
 ];
-export const kitById = (id: string) => KITS.find((k) => k.id === id) ?? KITS[0];
+/** the player's class in the mission: Recon with an ammo box instead of the spotter drone (Alfons: no drones here). Not in KITS, so nobody picks it for a battle. Quick reloads are in missionGuns (mission.ts) */
+export const SOLO: Kit = { id: 'solo', name: 'RECON', abil: 'AMMO BOX', desc: 'Reloads twice as fast and carries an ammo box', cd: 45 };
+export const kitById = (id: string) => (id === 'solo' ? SOLO : KITS.find((k) => k.id === id) ?? KITS[0]);
 export const maxHp = (u: Unit) => (u.hpMax ?? (u.kit === 'heavy' ? 125 : 100)) + (u.bonusHp ?? 0);
 export const MINE: Gadget = { id: 'mine', name: 'MINE', desc: '', count: 0, speed: 0, grav: 0, radius: 6, dmg: 150, vMul: 4 };
 const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25, BEACON_T = 7, BEACON_R = 7, BEACON_HEAL = 16;
@@ -33,7 +35,7 @@ const glowMats = TEAM_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: new
 
 export function attachKit(u: Unit) {
   // the class shows in the soldier's outfit (hard hat, hood, medic helmet...); only the player wears a jetpack
-  setKitLook(u.model, u.kit, u.isPlayer);
+  setKitLook(u.model, u.kit === 'solo' ? 'recon' : u.kit, u.isPlayer);
 }
 
 // ---------- shield (curved energy panel, cracks as it takes damage) ----------
@@ -101,6 +103,8 @@ export class Kits {
       if (u.isPlayer) g.events.push({ type: 'order', data: 'SPOTTER DRONE LAUNCHED' });
     } else if (u.kit === 'medic') {
       this.placeBeacon(u); if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
+    } else if (u.kit === 'solo') {
+      g.gear.dropAmmo(u);
     } else if (u.kit === 'pilot') {
       if (u.isPlayer && !g.autopilot) { if (!g.fpv.takeUp(u)) return false; }
       else { if (!u.target || !u.target.alive) return false; g.fpv.launchBot(u, u.target); }

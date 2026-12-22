@@ -93,6 +93,8 @@ export class Gear {
     if (Math.hypot(POINTS[k].x - u.pos.x, POINTS[k].z - u.pos.z) > POINTS[k].r || this.boxes.some((b) => b.team === u.team && b.m.position.distanceTo(u.pos) < 25)) return;
     this.toss(u, AMMO, u.yaw, 1.5); u.toolN!--;
   }
+  /** the mission class puts an ammo box down in front of the player */
+  dropAmmo(u: Unit) { this.toss(u, AMMO, u.isPlayer && !this.g.autopilot ? this.g.camYaw : u.yaw, 1.2); }
   private toss(u: Unit, gad: Gadget, yaw: number, d: number) {
     const from = this.g.gunPos(u, new THREE.Vector3()), a = 0.5 * Math.asin(Math.min(1, (gad.grav * d) / (gad.speed * gad.speed)));
     this.g.launchRocket(u, from, new THREE.Vector3(Math.sin(yaw) * Math.cos(a), Math.sin(a), Math.cos(yaw) * Math.cos(a)), gad);
