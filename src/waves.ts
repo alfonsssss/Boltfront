@@ -16,7 +16,7 @@ export type ShopId = 'dmg' | 'mag' | 'hp' | 'cd' | 'bot' | 'core' | 'turret';
 export const SHOP: { id: ShopId; name: string; desc: string; base: number; step: number; max: number }[] = [
   { id: 'dmg', name: 'DAMAGE', desc: '+15 % weapon damage', base: 120, step: 80, max: 6 },
   { id: 'mag', name: 'MAGAZINE', desc: '+25 % magazine size', base: 90, step: 60, max: 4 },
-  { id: 'hp', name: 'ARMOR', desc: '+25 max armor', base: 100, step: 70, max: 4 },
+  { id: 'hp', name: 'HEALTH', desc: '+25 max health', base: 100, step: 70, max: 4 },
   { id: 'cd', name: 'COOLDOWN', desc: '-15 % ability cooldown', base: 90, step: 60, max: 4 },
   { id: 'bot', name: 'EXTRA BOT', desc: 'Another defender joins', base: 150, step: 100, max: 5 },
   { id: 'core', name: 'CORE REPAIR', desc: '+35 % core health', base: 80, step: 0, max: 99 },

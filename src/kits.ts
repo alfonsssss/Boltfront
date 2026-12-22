@@ -15,8 +15,8 @@ export const KITS: Kit[] = [
   { id: 'assault', name: 'ASSAULT', abil: 'JETPACK', desc: 'Hold Space to fly, refuels by itself', cd: 8 },
   { id: 'engineer', name: 'ENGINEER', abil: 'MINE', desc: 'Repairs vehicles (hold F), lays mines', cd: 10 },
   { id: 'recon', name: 'RECON', abil: 'SPOTTER DRONE', desc: 'Drone marks enemies for the team', cd: 20 },
-  { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 armor, a bit slower', cd: 15 },
-  { id: 'medic', name: 'MEDIC', abil: 'REPAIR BEACON', desc: 'Beacon repairs you and nearby teammates', cd: 18 },
+  { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 health, a bit slower', cd: 15 },
+  { id: 'medic', name: 'MEDIC', abil: 'HEAL BEACON', desc: 'Beacon heals you and nearby teammates', cd: 18 },
   { id: 'pilot', name: 'DRONE PILOT', abil: 'FPV DRONE', desc: 'Fly an attack drone from anywhere: 60 rounds, thermal view, explodes on impact', cd: 40 },
 ];
 export const kitById = (id: string) => KITS.find((k) => k.id === id) ?? KITS[0];

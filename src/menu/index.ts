@@ -2,8 +2,7 @@ import './menu.css';
 import type { MenuCtx, Nav } from './ctx';
 import { Router } from './router';
 import { homeScreen } from './home';
-import { modeScreen } from './mode';
-import { mapScreen } from './map';
+import { battleScreen } from './battle';
 import { loadoutScreen } from './loadout';
 import { skinsScreen } from './skins';
 import { workshopScreen } from './workshop';
@@ -13,7 +12,6 @@ import { pauseScreen, type PauseActions } from './pause';
 import { respawnLoadout } from './respawn';
 
 export type { MenuCtx } from './ctx';
-export { nextHtml } from './common';
 
 /** The main menu (home + play flow + loadout, skins, workshop, challenges, settings) and the pause screen. */
 export function createMenu(ctx: MenuCtx) {
@@ -21,8 +19,7 @@ export function createMenu(ctx: MenuCtx) {
   const n: Nav = {
     ctx, router,
     open: {
-      mode: () => router.go(modeScreen(n)),
-      map: () => router.go(mapScreen(n)),
+      battle: () => router.go(battleScreen(n)),
       loadout: () => router.go(loadoutScreen(n)),
       skins: () => router.go(skinsScreen(n)),
       workshop: () => router.go(workshopScreen(n)),

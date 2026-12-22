@@ -334,7 +334,7 @@ export class FX {
   }
 
   explosion(p: THREE.Vector3, r: number, kind: BoomKind = 'rocket') {
-    const M = this.partMul, arc = kind === 'grenade';
+    const M = this.partMul, arc = false;
     const gh = floorAt(p.x, p.z, p.y), onGround = p.y - gh < r;
     // 1. small hot core (kept small and short so a close explosion never whites out the screen)
     if (!this.reduceMotion) this.add.emit(p, 0, 0, 0, 0.07, r * 0.3, r * 0.5, this.tc.setRGB(1.8, 1.25, 0.65), this.tc2.setRGB(1.2, 0.5, 0.15), 0.7, 0, 0, 0);

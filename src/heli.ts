@@ -109,7 +109,7 @@ export class Helis {
       aimTurret(v, Math.atan2(tx, tz), tp, dt);
       u.aimErr = Math.max(0, u.aimErr - dt * 0.8);
       if (hd < 110 && v.fireT <= 0 && v.reloadT <= 0) {
-        const err = 0.035 * (0.5 + u.aimErr + hd / 120) * (t.isPlayer && !g.autopilot ? 1.4 : 1);
+        const err = 0.035 * (0.5 + u.aimErr + hd / 120) * (t.isPlayer && g.hero ? 1.4 : 1);
         const dir = tv2.set(Math.sin(v.tYaw) * Math.cos(v.tPitch), Math.sin(v.tPitch), Math.cos(v.tYaw) * Math.cos(v.tPitch));
         dir.x += (Math.random() - 0.5) * 2 * err; dir.y += (Math.random() - 0.5) * err; dir.z += (Math.random() - 0.5) * 2 * err;
         g.vehicleFire(v, u, dir.normalize());

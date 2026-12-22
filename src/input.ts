@@ -58,6 +58,7 @@ export function buildTouchControls(root: HTMLElement) {
   const wrap = document.createElement('div'); wrap.className = 'touch';
   wrap.innerHTML = `<div class="stick"><div class="knob"></div></div>
     <button class="tb fire" aria-label="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tb aimb" aria-label="Aim"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg></button>
     <button class="tb jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 5l7 8h-4v6H9v-6H5z" fill="currentColor"/></svg></button>
     <button class="tb swap" aria-label="Switch weapon"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
     <button class="tb use" aria-label="Enter or exit vehicle"><svg viewBox="0 0 24 24"><path d="M4 15l2-6h12l2 6v4h-3v-2H7v2H4zM7 13h2M15 13h2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -75,6 +76,7 @@ export function buildTouchControls(root: HTMLElement) {
   };
   btn('.fire', () => (input.fire = true), () => (input.fire = false));
   btn('.jump', () => { input.jumpPressed = true; input.jumpHeld = true; }, () => (input.jumpHeld = false));
+  btn('.aimb', () => { input.qAim = !input.qAim; wrap.querySelector('.aimb')!.classList.toggle('held', input.qAim); }); // tap to aim, tap again to stop
   btn('.swap', () => (input.wheel = 1));
   btn('.reload', () => (input.reloadPressed = true));
   btn('.use', () => { input.usePressed = true; input.useHeld = true; }, () => (input.useHeld = false));

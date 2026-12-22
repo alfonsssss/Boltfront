@@ -22,10 +22,10 @@ export interface MenuCtx {
   applyMotion(): void;
   /** show a weather variant on the live island behind the menu */
   previewWeather(id: string): void;
-  /** top-down picture of the island (data URL) */
   /** swap the map in place (terrain, nav, decor, a fresh battle behind the menu) */
   switchMap(id: string): Promise<void>;
-  mapUrl(): string;
+  /** picture of a map (rendered from the game, public/maps) */
+  mapImg(id: string): string;
   daily(): DailySave;
   rewardText(k: number): string;
   /** battle options changed in the menu: the battle is rebuilt on DEPLOY or when home shows again */
@@ -36,5 +36,5 @@ export interface MenuCtx {
 export interface Nav {
   ctx: MenuCtx;
   router: import('./router').Router;
-  open: { mode(): void; map(): void; loadout(): void; skins(): void; workshop(): void; challenges(): void; settings(): void };
+  open: { battle(): void; loadout(): void; skins(): void; workshop(): void; challenges(): void; settings(): void };
 }

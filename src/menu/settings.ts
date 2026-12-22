@@ -14,24 +14,24 @@ export function openSettings(n: Nav, opts: { inBattle?: boolean } = {}) {
   const { ctx } = n, s = ctx.save, v = ctx.vol();
   const seg = (attr: string, vals: [string, string][], cur: string) => `<div class="mseg">${vals.map(([val, t]) => `<button ${attr}="${val}" class="${cur === val ? 'sel' : ''}">${t}</button>`).join('')}</div>`;
   const slider = (k: 'master' | 'fx' | 'music', label: string) => `<label class="mrow"><span>${label}</span><input type="range" data-vol="${k}" min="0" max="1" step="0.05" value="${v[k]}" aria-label="${label} volume"><output>${Math.round(v[k] * 100)}%</output></label>`;
-  const html = `<div class="mdh"><h2>${ICON.settings}SETTINGS</h2><button class="mbtn mclose mdone">DONE</button></div>
+  const html = `<div class="mdh"><h2>${ICON.settings}Settings</h2><button class="mbtn mclose mdone">Done</button></div>
     <div class="msets">
       <div class="mcol">
-        <section><h3>SOUND</h3>
+        <section><h3>Sound</h3>
           <div class="mrow"><span>Sound</span>${seg('data-snd', [['1', 'On'], ['0', 'Off']], s.sound ? '1' : '0')}</div>
           ${slider('master', 'Master')}${slider('fx', 'Effects')}${slider('music', 'Music')}
         </section>
-        <section><h3>GAME</h3>
+        <section><h3>Game</h3>
           <div class="mrow"><span>Damage numbers</span>${seg('data-dn', [['1', 'On'], ['0', 'Off']], s.dn !== false ? '1' : '0')}</div>
           <div class="mrow"><span>Reduce motion</span>${seg('data-rm', [['0', 'Off'], ['1', 'On']], s.rm ? '1' : '0')}</div>
         </section>
       </div>
       <div class="mcol">
-        <section><h3>CONTROLS</h3>
+        <section><h3>Controls</h3>
           <label class="mrow"><span>${ctx.touch ? 'Look' : 'Mouse'} sensitivity</span><input type="range" class="sens" min="0.3" max="2.5" step="0.05" value="${s.sens}" aria-label="Sensitivity"><output>${s.sens.toFixed(2)}</output></label>
           ${ctx.touch ? '' : `<div class="mkeys">${KEYS.map(([k, a]) => `<div>${kbd(k)}<span>${a}</span></div>`).join('')}</div>`}
         </section>
-        <section><h3>DEFAULT WEATHER</h3>${seg('data-wx', WEATHER, s.weather ?? 'random')}</section>
+        <section><h3>Weather</h3>${seg('data-wx', WEATHER, s.weather ?? 'random')}</section>
       </div>
     </div>`;
   n.router.modal(html, (m) => {

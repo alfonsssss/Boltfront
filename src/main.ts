@@ -8,7 +8,7 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import '@fontsource/barlow-condensed/latin-900.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
-import { loadKit, shadowPass } from './kit';
+import { loadKit, hookShadowPass } from './kit';
 import { buildTerrain, updateMapLod, applyMap, pointY, floorAt, coverDist, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
 import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
@@ -26,9 +26,9 @@ import { loadGunModels } from './guns';
 import { STREAKS, streakById } from './streaks';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
-import { isUnlocked, unlocksAt } from './progress';
+import { isUnlocked, nextUnlock, unlocksAt } from './progress';
 import { loadSave, SAVE_KEY, type Save } from './save';
-import { createMenu, nextHtml, type MenuCtx } from './menu';
+import { createMenu, type MenuCtx } from './menu';
 
 let save: Save;
 const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
@@ -73,7 +73,7 @@ async function boot() {
 
   applyMap(pickMap(mapFromUrl() ?? save.map));
   setFlagY((p) => pointY(POINTS.indexOf(p as any)));
-  scene.onBeforeRender = () => { shadowPass.on = false; }; { const up = sun.shadow.updateMatrices.bind(sun.shadow); sun.shadow.updateMatrices = (l) => { shadowPass.on = true; up(l); }; }
+  hookShadowPass(scene, sun);
   soldierMod.attachSoldiers(scene);
   mark('renderer'); buildTerrain(scene); mark('terrain');
   buildNav(); mark('nav');
@@ -106,7 +106,7 @@ async function boot() {
   };
   (window as any).__prims = [...PRIMARIES, ...SECONDARIES]; (window as any).__weaponsList = () => [...PRIMARIES.map((w) => [w.id, false, allowed(w, 'o')]), ...SECONDARIES.map((w) => [w.id, true, allowed(w, 'o')])];
   (window as any).__pick = pick; (window as any).__save = () => save;
-  let post: Post | null = null;
+  let post: Post | null = null; let orbit = false; // the camera circles the battlefield (result screen)
   let state: 'start' | 'play' | 'paused' | 'dead' | 'over' = 'start';
   const newGame = () => {
     // clear previous robots/fx
@@ -116,6 +116,7 @@ async function boot() {
       camera.remove(game.viewGun);
       game.dispose();
     }
+    orbit = false;
     applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
@@ -125,7 +126,7 @@ async function boot() {
     const qs = +(new URLSearchParams(location.search).get('streak') ?? 0); if (qs) game.streaks.avail = STREAKS.filter((q) => q.kills <= qs).map((q) => q.id);
   };
   newGame();
-  (window as any).__game = () => game; (window as any).__soldier = soldierMod; (window as any).__vehicles = vehiclesMod; (window as any).__newGame = newGame; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__bases = BASES; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage, floorAt, coverDist, pointY, navStats, flowDir, findPath, routeCost, solids: solidsMod };
+  (window as any).__game = () => game; (window as any).__los = (a: THREE.Vector3, b: THREE.Vector3) => lineOfSight(a.x, a.y + 1.7, a.z, b.x, b.y + 1.4, b.z); (window as any).__soldier = soldierMod; (window as any).__vehicles = vehiclesMod; (window as any).__newGame = newGame; (window as any).__renderer = renderer; (window as any).__post = () => post; (window as any).__sun = sun; (window as any).__height = height; (window as any).__points = POINTS; (window as any).__bases = BASES; (window as any).__walk = walkableTo; (window as any).__input = input; (window as any).__map = () => CUR.id; (window as any).__sfx = sfx; (window as any).__style3d = style3d; (window as any).__soldier = soldierMod; (window as any).__obstacles = () => obstacles; (window as any).__T = { lineOfSight, rayHitWorld, foliage, floorAt, coverDist, pointY, navStats, flowDir, findPath, routeCost, solids: solidsMod };
   (window as any).__setVariant = (id: VariantId) => applyVariant(id, { renderer, scene, sky, sun, hemi, fill, post: () => post });
   (window as any).__newGame = () => newGame(); (window as any).__THREE = THREE;
 
@@ -165,15 +166,15 @@ async function boot() {
         const sk = k === 2 ? skinReward(save.xp, save.owned) : null;
         if (sk) save.owned.push(sk.id); else { save.xp += XP_REWARD[k]; hud.baseXp += XP_REWARD[k]; }
         persist(); sfx.capture(true);
-        hud.banner('CHALLENGE COMPLETE', `${c.text} · ${sk ? 'New skin: ' + sk.name : '+' + XP_REWARD[k] + ' XP'}`, '#9fe07a');
+        hud.toast(`Challenge done: ${c.text}. ${sk ? 'New skin: ' + sk.name : '+' + XP_REWARD[k] + ' XP'}`, '#9cc06a');
       }
     });
   };
   /** end of battle: bank the battle's progress */
   const dailyCommit = () => { dailyCheck(); const d = daily(); d.ids.forEach((id, k) => { if (!d.done[k]) d.prog[k] = Math.min(chById(id).n, dailyVal(k)); }); persist(); };
   (window as any).__daily = () => daily(); (window as any).__dailyCheck = () => dailyCheck();
-  const show = (html: string) => { menu.close(); overlay.innerHTML = html; overlay.classList.add('show'); };
-  const hide = () => { menu.close(); overlay.classList.remove('show'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
+  const show = (html: string) => { menu.close(); document.body.classList.remove('is-dead'); overlay.classList.remove('dead'); overlay.innerHTML = html; overlay.classList.add('show'); };
+  const hide = () => { menu.close(); document.body.classList.remove('is-dead'); overlay.classList.remove('show', 'dead'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
 
   const startPlay = () => {
     initAudio(); applySound();
@@ -194,15 +195,16 @@ async function boot() {
       mainMenu: () => { sfx.click(); newGame(); showStart(); },
     });
   };
-  let deployT = 0, deathPending: string | null = null, deathT = 0;
+  let deployT = 0;
   let mapCache = '';
+  const mapImg = (id: string) => `./maps/${id}.jpg`;
   const mapUrl = () => (mapCache ||= ((hud as any).terrainImg ?? hud.renderTerrain(300)).toDataURL());
   // ---------- menu (src/menu): home, play flow, loadout, skins, workshop, challenges, settings, pause ----------
   const menuCtx: MenuCtx = {
     get save() { return save; }, persist, overlay, touch, unl, pick,
     game: () => game, newGame, startPlay, applySound, vol, applyMotion,
     previewWeather: (id) => { if (state === 'start' && id !== 'random') applyVariant(pickVariant(id), { renderer, scene, sky, sun, hemi, fill, post: () => post }); },
-    mapUrl, daily, rewardText, dirty: false,
+    mapImg, daily, rewardText, dirty: false,
     switchMap: async (id) => {
       if (id === CUR.id) return;
       save.map = id; persist();
@@ -220,39 +222,39 @@ async function boot() {
   // menu clicks are a user gesture: start the audio there, so clicks, sliders and the menu music work before the first battle
   overlay.addEventListener('pointerdown', () => { if (state === 'start' || state === 'paused') { initAudio(); applySound(); } });
   const smx = (x: number) => 50 - (x / (MAP * 2)) * 100, smz = (z: number) => 50 - (z / (MAP * 2)) * 100;
+  /** deploy points as a row of buttons: HQ, own flags, squad mates (the ones in a fight are greyed out) */
   const spotsHtml = () => {
-    const def = game.defaultSpawn();
-    if (game.playerSpawnPoint === -2 || !game.spawnOptions().some((o) => o.key === game.playerSpawnPoint && o.ok)) game.playerSpawnPoint = def;
-    const f = game.fronts[0];
-    return POINTS.map((p, i) => game.points[i].owner === 0 && !game.points[i].contested ? '' : `<div class="enemy ${f.includes(i) ? 'front' : ''}" style="left:${smx(p.x)}%;top:${smz(p.z)}%;background:${game.points[i].owner === 1 ? TEAM_COLORS[1] : '#e8e2d4'}">${p.name}</div>`).join('')
-      + game.spawnOptions().map((o) => `<button class="spot ${o.squad ? 'mate' : ''} ${o.key === game.playerSpawnPoint ? 'sel' : ''} ${o.ok ? '' : 'off'} ${o.key === def ? 'def' : ''}" data-pi="${o.key}" style="left:${smx(o.x)}%;top:${smz(o.z)}%"${o.ok ? '' : ' disabled'}>${o.label}${o.ok ? '' : `<em>${o.why}</em>`}</button>`).join('');
+    const opts = game.spawnOptions().filter((o) => o.ok || !o.squad);
+    if (game.playerSpawnPoint === -2 || !opts.some((o) => o.key === game.playerSpawnPoint && o.ok)) game.playerSpawnPoint = game.defaultSpawn();
+    return '<span>Deploy at</span>' + opts.map((o) => `<button class="spot ${o.key === game.playerSpawnPoint ? 'sel' : ''} ${o.ok ? '' : 'off'}" data-pi="${o.key}"${o.ok ? '' : ` disabled title="${o.why.toLowerCase()}"`}>${o.key === -1 ? 'Base' : o.label}</button>`).join('');
   };
-  const bindSpots = () => overlay.querySelectorAll<HTMLElement>('.spot').forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation(); if (b.classList.contains('off')) return; game.playerSpawnPoint = +b.dataset.pi!; sfx.click();
-    overlay.querySelectorAll('.spot').forEach((x) => x.classList.toggle('sel', x === b));
-  }));
-  let spotRefresh = 0;
+  const pickSpot = (e: Event) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.spot'); if (!b || b.classList.contains('off')) return;
+    e.stopPropagation(); game.playerSpawnPoint = +b.dataset.pi!; sfx.click(); overlay.querySelectorAll('.spot').forEach((x) => x.classList.toggle('sel', x === b));
+  };
+  let spotRefresh = 0, deadAt = 0, deployWanted = false;
+  /** down: a strip at the bottom with one big DEPLOY; the battle goes on behind it. The player decides when to go back in. */
   const showDeath = (killer: string) => {
-    state = 'dead';
-    deployT = 5; game.playerSpawnPoint = -2; // -2 = pick the default (closest to the front)
-    show(`<div class="panel death">
-      ${killer ? `<h2>DESTROYED</h2><div class="by">by <b style="color:${TEAM_COLORS[1]}">${killer}</b></div>` : `<h2>REDEPLOY</h2><div class="by">Pick a new loadout and a deploy point</div>`}
-      <div class="sp-title">CHOOSE DEPLOY POINT <span>FRONT: ${game.fronts[0].map((i) => POINTS[i].name).join(' + ')}</span></div>
-      <div class="smap"><img alt="" src="${mapUrl()}"><div class="spots">${spotsHtml()}</div></div>
-      <div class="dbtns"><button class="big go">DEPLOY <span class="cd"></span></button><button class="big quick">QUICK SPAWN${touch ? '' : ' <kbd>Space</kbd>'}</button></div>
-      ${menu.respawn.html()}
+    state = 'dead'; deadAt = performance.now(); deployT = 5; deployWanted = false; game.playerSpawnPoint = -2; // -2 = pick the default (closest to the front)
+    const k = game.killer, foe = !!killer && !!k && k !== game.player;
+    show(`<div class="strip">
+      <div class="sby">${killer ? `Taken down by<b class="${foe ? 'e' : ''}">${killer}</b>${foe ? (k!.vehicle ? k!.vehicle.spec.name.toLowerCase() : k!.prim.name) : ''}` : '<b>Redeploy</b>Pick where to go back in'}</div>
+      <button class="go sgo"><span>DEPLOY</span>${touch ? '' : '<kbd>Space</kbd>'}</button>
+      <div class="sright"><div class="spots">${spotsHtml()}</div><button class="b2 sload">Loadout</button></div>
     </div>`);
-    menu.respawn.bind(); bindSpots();
-    overlay.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
-    overlay.querySelector('.quick')!.addEventListener('click', (e) => { e.stopPropagation(); quickSpawn(); });
+    overlay.classList.add('dead'); document.body.classList.add('is-dead');
+    overlay.querySelector('.spots')!.addEventListener('click', pickSpot);
+    overlay.querySelector('.sgo')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
+    overlay.querySelector('.sload')!.addEventListener('click', (e) => {
+      e.stopPropagation(); sfx.click(); const old = overlay.querySelector('.lpanel'); if (old) { old.remove(); return; }
+      const d = document.createElement('div'); d.className = 'lpanel'; d.innerHTML = menu.respawn.html(); overlay.appendChild(d); menu.respawn.bind(d);
+    });
   };
-  let quickWanted = false;
-  /** spawn at the default (front) option as soon as the respawn timer allows */
-  const quickSpawn = () => { if (state !== 'dead') return; game.playerSpawnPoint = game.defaultSpawn(); quickWanted = true; deploy(); };
+  /** back in; pressed during the countdown it goes as soon as the countdown ends */
   const deploy = () => {
-    if (state !== 'dead' || game.player.respawnT > 0.01) return;
-    quickWanted = false;
-    game.spawn(game.player);
+    if (state !== 'dead' || game.over) return;
+    if (game.player.respawnT > 0.01) { deployWanted = true; return; }
+    deployWanted = false; game.spawn(game.player);
     hide(); state = 'play'; requestLock();
   };
   let orbitA = 0;
@@ -277,43 +279,37 @@ async function boot() {
     if (winner === 0) Platform.happytime();
     document.exitPointerLock?.();
     const pct = (x: number, ri: number) => ri < RANKS.length - 1 ? ((x - rankXp(ri)) / (rankXp(ri + 1) - rankXp(ri))) * 100 : 100;
-    const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after);
-    const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0;
-    const confetti = winner === 0 && !save.rm ? `<div class="confetti">${Array.from({ length: 70 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#19c9d6', '#ffcf6a', '#ffffff', '#9ff9ff'][i % 4]};animation-delay:${((i * 53) % 100) / 60}s;animation-duration:${2.6 + ((i * 29) % 10) / 6}s"></i>`).join('')}</div>` : '';
-    // MVP: best robot of the battle (kills, captures, few deaths), from either army
+    const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after), nx = nextUnlock(save.xp);
+    // best soldier of the battle (kills, flags, few deaths), from either army
     const mvp = [...game.units].sort((a, b) => (b.kills * 2 + b.caps * 3 - b.deaths * 0.5) - (a.kills * 2 + a.caps * 3 - a.deaths * 0.5))[0];
-    const rows: [string, number, number][] = [['Kills', s.kills, 100], ['Headshots', s.heads, 50], ['Captures', s.caps, 150], ['Assists', s.assists, 50]];
-    show(`${confetti}<div class="overfull ${winner === 0 ? 'win' : 'lose'}">
-      <div class="otitle">${W ? 'OVERRUN' : winner === 0 ? 'VICTORY' : 'DEFEAT'}</div>
-      <div class="osub">${W ? `You held out until wave ${reached}${best ? ' · NEW BEST!' : ` · Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? 'Tide Corps holds the island' : 'Ember Legion took the island'}</div>
-      <div class="ogrid">
-        <div class="mvp"><div class="mvl">MVP</div><canvas data-robot="mvp" data-team="${mvp.team}" data-gun="${mvp.prim.id}" data-player="${mvp.isPlayer ? 1 : 0}" data-close="1"></canvas>
-          <div class="mvn" style="color:${TEAM_COLORS[mvp.team]}">${mvp.isPlayer ? 'YOU' : mvp.name}</div><div class="mvs">${mvp.kills} kills · ${mvp.caps} captures · ${mvp.deaths} deaths</div></div>
-        <div class="ores">
-          <div class="stats">
-            <div><b data-n="${s.kills}">0</b><span>Kills</span></div><div><b data-n="${s.deaths}">0</b><span>Deaths</span></div>
-            <div><b data-n="${s.caps}">0</b><span>Captures</span></div><div><b data-n="${acc}" data-s="%">0%</b><span>Accuracy</span></div>
-          </div>
-          <div class="rew">${rows.map(([l, n, v]) => `<div><span>${l} <i>${n} × ${v}</i></span><b>+${n * v}</b></div>`).join('')}${W ? `<div><span>Waves cleared <i>${Math.max(0, reached - 1)}</i></span><b>incl.</b></div>` : `<div><span>${winner === 0 ? 'Victory bonus' : 'Battle bonus'}</span><b>+${winner === 0 ? 1500 : 500}</b></div>`}${s.best >= 3 ? `<div class="bst"><span>Best streak</span><b>${s.best}</b></div>` : ''}</div>
-          <div class="xp">+<span data-n="${xp}">0</span> XP${after > before ? ` &nbsp;·&nbsp; <b>PROMOTED TO ${RANKS[after].toUpperCase()}</b>` : ''}</div>${newUn.length ? `<div class="unl">UNLOCKED: <b>${newUn.join(' · ')}</b></div>` : ''}
-          <div class="rank"><div class="rn"><span>RANK ${after + 1}</span> ${RANKS[after]}</div><div class="bar"><i class="xpfill" style="width:${startPct}%"></i></div><div class="rx">${save.xp} / ${after < RANKS.length - 1 ? rankXp(after + 1) : rankXp(after)} XP</div></div>
-          ${nextHtml(save.xp)}
-        </div>
+    const next = W ? CUR : MAPS[(MAPS.findIndex((m) => m.id === CUR.id) + 1) % MAPS.length]; // the next battle is on the next map
+    const gap = Math.abs(game.tickets[0] - game.tickets[1]);
+    const line = W ? `You held out until wave ${reached}. ${best ? 'New best!' : `Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? (gap < 20 ? `That was close. ${CUR.name} is ours` : `${CUR.name} is ours`) : gap < 20 ? `So close. ${gap} tickets short` : `Ember Legion took ${CUR.name}`;
+    show(`<div class="end ${winner === 0 ? 'win' : 'lose'}">
+      <div>
+        <h1>${W ? 'Overrun' : winner === 0 ? 'Victory' : 'Defeat'}</h1>
+        <div class="eline">${line}</div>
+        <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div><div><b data-n="${s.caps}">0</b><span>flags taken</span></div><div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
+        <div class="exp"><div class="xr"><span>${RANKS[after]}</span><b>+<span data-n="${xp}">0</span> XP</b></div><div class="xbar"><i class="xpfill" style="width:${startPct}%"></i></div>
+          ${newUn.length ? `<div class="enew">New: ${newUn.join(', ')}</div>` : after > before ? '<div class="enew">Promoted</div>' : ''}${nx ? `<div class="enx">${nx.left.toLocaleString('en')} XP to ${nx.u.name}</div>` : ''}</div>
+        <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kills and ${mvp.caps} flags</div>
       </div>
-      <div class="dbtns"><button class="big go">NEXT BATTLE</button><button class="big tomenu quick">MAIN MENU</button></div>
+      <div>
+        <div class="next"><img alt="" src="${mapImg(next.id)}"><div class="nt">Next battle<b>${next.name}</b></div><button class="go enext"><span>${W ? 'TRY AGAIN' : 'NEXT BATTLE'}</span></button></div>
+        <button class="b2 emenu">Main menu</button>
+      </div>
     </div>`);
-    countUp(overlay); document.body.classList.add('battle-over');
+    countUp(overlay); document.body.classList.remove('ending'); document.body.classList.add('battle-over');
     setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
-    overlay.querySelector('.go')!.addEventListener('click', async () => {
-      hide();
-      await Platform.midgame();
-      newGame(); startPlay();
-    });
-    overlay.querySelector('.tomenu')!.addEventListener('click', async () => {
-      hide();
-      await Platform.midgame();
-      newGame(); showStart();
-    });
+    let busy = false;
+    const leave = async (toMenu: boolean) => {
+      if (busy) return; busy = true; const b = overlay.querySelector('.enext span'); if (b) b.textContent = 'LOADING';
+      await Platform.midgame(); await new Promise((ok) => setTimeout(ok, 40));
+      if (next.id !== CUR.id && !toMenu) await menuCtx.switchMap(next.id); else newGame();
+      hide(); if (toMenu) showStart(); else startPlay();
+    };
+    overlay.querySelector('.enext')!.addEventListener('click', () => leave(false));
+    overlay.querySelector('.emenu')!.addEventListener('click', () => leave(true));
   };
 
   // airstrike: pick the spot on a map (the battle keeps running)
@@ -324,7 +320,7 @@ async function boot() {
     strikeEl = document.createElement('div'); strikeEl.className = 'strike';
     const p = game.player, pts = POINTS.map((q, i) => `<i style="left:${smx(q.x)}%;top:${smz(q.z)}%;width:1.6em;height:1.6em;margin:-.8em;background:${game.points[i].owner < 0 ? '#e8e2d4' : TEAM_COLORS[game.points[i].owner]};font-size:.8em;font-style:normal;font-weight:700;text-align:center;line-height:1.6em;color:#141018">${q.name}</i>`).join('');
     const en = game.units.filter((u) => u.alive && u.team === 1 && (u.markT > game.time || game.streaks.spyT[0] > game.time || u.pos.distanceTo(p.pos) < 45)).map((u) => `<i class="en" style="left:${smx(u.pos.x)}%;top:${smz(u.pos.z)}%"></i>`).join('');
-    strikeEl.innerHTML = `<h2>${streakById(game.streaks.pickId).name} · ${touch ? 'TAP' : 'CLICK'} THE TARGET</h2><div class="sm"><img alt="" src="${mapUrl()}">${pts}${en}<i class="me" style="left:${smx(p.pos.x)}%;top:${smz(p.pos.z)}%"></i></div><button>CANCEL</button>`;
+    strikeEl.innerHTML = `<h2>${streakById(game.streaks.pickId).name}: ${touch ? 'tap' : 'click'} the target</h2><div class="sm"><img alt="" src="${mapUrl()}">${pts}${en}<i class="me" style="left:${smx(p.pos.x)}%;top:${smz(p.pos.z)}%"></i></div><button>Cancel</button>`;
     uiRoot.appendChild(strikeEl);
     strikeEl.querySelector('.sm')!.addEventListener('click', (ev) => {
       ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(), me = ev as MouseEvent;
@@ -336,9 +332,9 @@ async function boot() {
   (window as any).__strikeAt = (x: number, z: number) => closeStrike(x, z);
   // waves shop between waves (the battle keeps running, 20 s)
   let shopEl: HTMLElement | null = null;
-  const shopHtml = () => { const W = game.waves!; return `<div class="sh"><h2>SHOP · NEXT WAVE ${W.wave + 1}</h2><span>Scrap <b>${W.scrap}</b> · ${Math.ceil(W.breakT)} s</span></div>
+  const shopHtml = () => { const W = game.waves!; return `<div class="sh"><h2>Next wave: ${W.wave + 1}</h2><span>Scrap <b>${W.scrap}</b>, ${Math.ceil(W.breakT)} s</span></div>
     <div class="items">${SHOP.map((it, k) => `<button class="it ${W.canBuy(it.id) ? '' : 'no'}" data-id="${it.id}"><b>${it.name}</b><span>${it.desc}</span><em>${W.lv[it.id] >= it.max ? 'MAX' : W.price(it.id) + ' scrap'}</em>${it.id !== 'core' ? `<i>${W.lv[it.id]}/${it.max}</i>` : ''}${touch ? '' : `<kbd>${k + 1}</kbd>`}</button>`).join('')}</div>
-    <button class="go2">START WAVE ${W.wave + 1} NOW</button>`; };
+    <button class="go2">Start wave ${W.wave + 1} now</button>`; };
   const closeShop = (start: boolean) => { shopEl?.remove(); shopEl = null; if (start && game.waves && game.waves.state === 'break') game.waves.breakT = 0; if (state === 'play') requestLock(); };
   const showShop = () => {
     if (!game.waves || game.autopilot) return;
@@ -352,15 +348,19 @@ async function boot() {
     });
   };
   addEventListener('keydown', (e) => { if (!shopEl || !game.waves) return; const k = +e.key; if (k >= 1 && k <= SHOP.length) { if (game.waves.buy(SHOP[k - 1].id)) sfx.click(); else sfx.deny(); shopEl.innerHTML = shopHtml(); } });
-  setInterval(() => { if (shopEl && game.waves) { const sp = shopEl.querySelector('.sh span'); if (sp) sp.innerHTML = `Scrap <b>${game.waves.scrap}</b> · ${Math.ceil(game.waves.breakT)} s`; } }, 250);
+  setInterval(() => { if (shopEl && game.waves) { const sp = shopEl.querySelector('.sh span'); if (sp) sp.innerHTML = `Scrap <b>${game.waves.scrap}</b>, ${Math.ceil(game.waves.breakT)} s`; } }, 250);
   hud.onEvent = (e) => {
     if (e.type === 'waveClear') { showShop(); return; }
     if (e.type === 'shopClose') { if (shopEl) closeShop(false); return; }
     if (e.type === 'pickstrike') { showStrike(); return; }
-    if (e.type === 'died') { if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); state = 'dead'; deathPending = e.data; deathT = performance.now() + (e.data === '' ? 0 : game.killer && game.killer.alive ? 3100 : 600); }
+    if (e.type === 'died') { if (game.over) return; if (strikeEl) closeStrike(null); if (shopEl) closeShop(false); document.exitPointerLock?.(); showDeath(e.data); }
     if (e.type === 'laststand') { setLastStand(e.data === 0 ? 1 : 0.6); }
     if (e.type === 'final') { setLastStand(1); }
-    if (e.type === 'over') { sfx.stinger(e.data === 0); orbitA = Math.atan2(camera.position.x, camera.position.z); setTimeout(() => showOver(e.data), 1800); }
+    if (e.type === 'over') { // slow motion and one big word, then the result
+      sfx.stinger(e.data === 0); if (strikeEl) closeStrike(null); if (state === 'dead') hide(); state = 'over'; document.body.classList.add('ending');
+      hud.banner(game.waves ? 'Overrun' : e.data === 0 ? 'Victory' : 'Defeat', '', e.data === 0 ? '#7fe0e8' : '#ff9f6b', true);
+      setTimeout(() => { orbitA = Math.atan2(camera.position.x, camera.position.z); orbit = true; showOver(e.data); }, 2100);
+    }
   };
 
   document.addEventListener('pointerlockchange', () => {
@@ -369,8 +369,8 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyN' && state === 'play' && game.player.alive) { nvOn = !nvOn; sfx.click(); game.events.push({ type: 'order', data: nvOn ? 'NIGHT VISION ON' : 'NIGHT VISION OFF' }); }
     if (e.code === 'KeyP' && state === 'play') { document.exitPointerLock?.(); if (touch || !document.pointerLockElement) showPause(); }
-    if (e.code === 'Enter' && state === 'dead') deploy();
-    if (e.code === 'Space' && state === 'dead' && deathPending === null) quickSpawn();
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && state === 'dead' && performance.now() - deadAt > 500) deploy(); // not the jump that was already on its way
+    if (e.code === 'Enter' && !e.repeat && state === 'over') overlay.querySelector<HTMLElement>('.enext')?.click();
   });
   // touch: a pause button
   if (touch) {
@@ -396,22 +396,20 @@ async function boot() {
       // in the start screen the player robot just stands at base
       // the battle waits behind the start card until the player deploys (robots stand at their bases)
       if (state === 'start') { input.lookX = input.lookY = 0; game.camYaw += dt * 0.05; game.player.protectT = 1; }
-      if (state !== 'start' || game.autopilot) game.update(dt);
+      if (state !== 'start' || game.autopilot) game.update(game.over ? dt * 0.4 : dt);
     }
     dailyT -= dt; if (dailyT <= 0 && (state === 'play' || state === 'dead')) { dailyT = 0.5; dailyCheck(); }
-    if (state === 'dead' && deathPending !== null) { if (now >= deathT || game.killcamT >= 3.2) { const k = deathPending; deathPending = null; showDeath(k); } }
-    if (state === 'dead' && deathPending === null) {
-      const cd = overlay.querySelector('.cd'); const left = Math.max(0, game.player.respawnT);
-      if (cd) cd.textContent = left > 0.01 ? `(${Math.ceil(left)})` : '';
-      overlay.querySelector('.go')?.classList.toggle('wait', left > 0.01);
+    if (state === 'dead') {
+      const left = Math.max(0, game.player.respawnT), go = overlay.querySelector('.sgo'), t = left > 0.01 ? `DEPLOY IN ${Math.ceil(left)}` : 'DEPLOY';
+      if (go) { go.classList.toggle('wait', left > 0.01); const sp = go.firstElementChild!; if (sp.textContent !== t) sp.textContent = t; }
       deployT -= dt;
-      if (left <= 0.01 && (quickWanted || (game.autopilot && deployT < -6))) deploy(); // quick spawn queued; idle auto deploy only for autopilot tests (player chooses when to deploy)
-      // squad mates move and get into fights: refresh the spawn buttons a few times a second
-      spotRefresh -= dt;
-      if (spotRefresh <= 0) { spotRefresh = 0.3; const box = overlay.querySelector('.spots'); if (box) { box.innerHTML = spotsHtml(); bindSpots(); } }
+      if (left <= 0.01 && (deployWanted || (game.autopilot && deployT < -6))) deploy(); // idle deploy only for autopilot tests: the player chooses when to go back in
+      spotRefresh -= dt; // squad mates move and get into fights: refresh the deploy points a few times a second
+      if (spotRefresh <= 0) { spotRefresh = 0.3; const box = overlay.querySelector('.spots'), h = spotsHtml(); if (box && box.innerHTML !== h) box.innerHTML = h; }
     }
     if ((window as any).__view) (window as any).__view(camera); else game.updateCamera(dt);
-    if (game.over) { // slow orbit around the battlefield after the battle
+    if (state === 'start') game.viewGun.visible = false; // the menu shows the battlefield, not the gun
+    if (game.over && orbit) { // slow orbit around the battlefield after the battle
       orbitA += dt * 0.07;
       camera.position.lerp(tmpCam.set(Math.sin(orbitA) * 150, 70, Math.cos(orbitA) * 150), Math.min(1, dt * 1.2));
       camera.lookAt(0, 4, 0);

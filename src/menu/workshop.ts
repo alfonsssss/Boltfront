@@ -11,17 +11,17 @@ export function workshopScreen(n: Nav): Screen {
   const { ctx } = n, s = () => ctx.save;
   const gunId = () => (slot === 'p' ? s().prim : s().sec ?? 'm1911');
   return {
-    id: 'workshop', title: 'WORKSHOP', cls: 'workshop',
+    id: 'workshop', title: 'Workshop', cls: 'workshop',
     html: () => {
       const id = gunId(), base = ALLW.find((w) => w.id === id)!, a = s().att?.[id], w = applyAtt(base, a);
       const zoom = w.zoomFov <= 20 ? '8x' : w.zoomFov <= 32 ? '3x' : '1x';
       return `<div class="wsplit">
         <div class="wleft">
-          <div class="wsw2">${(['p', 's'] as const).map((k) => { const q = ALLW.find((x) => x.id === (k === 'p' ? s().prim : s().sec ?? 'm1911'))!; return `<button data-ws="${k}" class="${slot === k ? 'sel' : ''}"><span>${k === 'p' ? 'PRIMARY' : 'PISTOL'}</span><b>${q.name}</b></button>`; }).join('')}</div>
+          <div class="wsw2">${(['p', 's'] as const).map((k) => { const q = ALLW.find((x) => x.id === (k === 'p' ? s().prim : s().sec ?? 'm1911'))!; return `<button data-ws="${k}" class="${slot === k ? 'sel' : ''}"><span>${k === 'p' ? 'Weapon' : 'Pistol'}</span><b>${q.name}</b></button>`; }).join('')}</div>
           <div class="dprev"><canvas data-gun="${w.key}" data-spin="1"></canvas></div>
-          <div class="dfacts">${weaponFacts(w)} · Zoom ${zoom}${w.sup ? ' · Suppressed' : ''}</div>
+          <div class="dfacts">${weaponFacts(w)}, zoom ${zoom}${w.sup ? ', suppressed' : ''}</div>
           ${mstatBars(w)}
-          <button class="mbtn wsr">RESET TO FACTORY</button>
+          <button class="mbtn wsr">Remove all</button>
         </div>
         <div class="wright">${SLOTS.map((sl) => {
           const ok = allowed(base, sl.k), cur = current(base, a, sl.k);

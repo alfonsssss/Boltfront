@@ -135,7 +135,7 @@ export class Jets {
         if (to.dot(tv2) > 0.992 && dist < (airT ? 170 : 140)) {
           v.reloadT = Math.max(0, v.reloadT - dt); v.fireT -= dt;
           if (v.fireT <= 0 && v.reloadT <= 0) {
-            const err = 0.02 * (0.6 + u.aimErr) * (t.isPlayer && !g.autopilot ? 1.4 : 1);
+            const err = 0.02 * (0.6 + u.aimErr) * (t.isPlayer && g.hero ? 1.4 : 1);
             to.x += (Math.random() - 0.5) * 2 * err; to.y += (Math.random() - 0.5) * err; to.z += (Math.random() - 0.5) * 2 * err;
             g.vehicleFire(v, u, to.normalize());
           }

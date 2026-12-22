@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildGun } from './guns';
 import { buildEnv } from './gfx';
+import { hookShadowPass } from './kit';
 import { TEAM_COLORS, buildRobot, animateRobot, setGun, setKitLook, attachSoldiers, RobotModel } from './robot';
 
 /**
@@ -16,10 +17,10 @@ export class GunPreview {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); this.renderer.setSize(this.W, this.H, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.environment = buildEnv(this.renderer, '#5f6f9a', '#e8b98a', '#4a4038');
-    const key = new THREE.DirectionalLight('#ffd9b0', 2.4); key.position.set(2, 3, 2); this.scene.add(key);
+    const key = new THREE.DirectionalLight('#ffe6c8', 4.2); key.position.set(2, 3, 2); this.scene.add(key);
     const rim = new THREE.DirectionalLight('#7fd8ff', 1.6); rim.position.set(-3, 1, -2); this.scene.add(rim);
-    this.scene.add(new THREE.HemisphereLight('#9ab0d8', '#3a3430', 0.6));
-    this.cam.position.set(0, 0.25, 2.3); this.cam.lookAt(0, 0, 0);
+    this.scene.add(new THREE.HemisphereLight('#c8d4e8', '#5a5044', 1.6));
+    this.cam.position.set(0, 0.22, 2.02); this.cam.lookAt(0, 0, 0);
   }
   private gun(id: string) {
     let g = this.guns.get(id);
@@ -42,8 +43,8 @@ export class GunPreview {
       if (!sel && cv.dataset.drawn === id) return;
       if (!sel && ++fresh > 3) return;
       const g = this.gun(id);
-      this.scene.add(g); g.rotation.set(0.12, -Math.PI / 2 + Math.sin(i * 1.7) * 0.4, 0);
-      if (sel) g.rotation.y = -Math.PI / 2 + this.t * 0.9;
+      this.scene.add(g); g.rotation.set(0.12, -Math.PI / 2 + 0.22, 0);
+      if (cv.dataset.spin === '1') g.rotation.y = -Math.PI / 2 + this.t * 0.9; else if (sel) g.rotation.y = -Math.PI / 2 + Math.sin(this.t * 1.1) * 0.5;
       cv.dataset.drawn = sel ? '' : id;
       this.renderer.render(this.scene, this.cam); this.scene.remove(g);
       if (cv.width !== this.W * 2) { cv.width = this.W * 2; cv.height = this.H * 2; }
@@ -53,13 +54,13 @@ export class GunPreview {
 }
 
 /**
- * Garage / MVP close-up: one small renderer draws a slowly turning robot on a lit platform into any
+ * Garage / MVP close-up: one small renderer draws a slowly turning soldier into any
  * <canvas data-robot> (data-team, data-gun, data-player, data-close="1" for a head-and-shoulders shot;
  * player soldiers also take data-skin and data-kit for the class gear).
  */
 export class RobotPreview {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 0.8, 0.1, 40);
-  bots = new Map<string, RobotModel>(); W = 320; H = 400; t = 0; disc: THREE.Mesh; ring: THREE.Mesh;
+  bots = new Map<string, RobotModel>(); W = 420; H = 480; t = 0;
   constructor() {
     const cv = document.createElement('canvas');
     this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -72,10 +73,8 @@ export class RobotPreview {
     const rim = new THREE.DirectionalLight('#7fd8ff', 2.2); rim.position.set(-3, 2.5, -2.5); this.scene.add(rim);
     const fill = new THREE.DirectionalLight('#ffb070', 0.7); fill.position.set(-2, 1, 3); this.scene.add(fill);
     this.scene.add(new THREE.HemisphereLight('#9ab0d8', '#3a3430', 0.55));
-    this.disc = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.16, 48), new THREE.MeshStandardMaterial({ color: '#2b3036', metalness: 0.7, roughness: 0.35 }));
-    this.disc.position.y = -0.08; this.disc.receiveShadow = true; this.scene.add(this.disc);
-    this.ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[0]).multiplyScalar(2) }));
-    this.ring.rotation.x = Math.PI / 2; this.ring.position.y = 0.01; this.scene.add(this.ring); attachSoldiers(this.scene, 4, true);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 32), new THREE.ShadowMaterial({ opacity: 0.5 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.scene.add(floor); // only the shadow
+    hookShadowPass(this.scene, key); attachSoldiers(this.scene, 4, true);
   }
   /** drop cached player robots that follow the current skin (after a skin change) */
   clear() { for (const k of [...this.bots.keys()]) { const [, pl, sk] = k.split(':'); if (pl === 'true' && !sk) this.bots.delete(k); } }
@@ -93,10 +92,9 @@ export class RobotPreview {
     root.querySelectorAll<HTMLCanvasElement>('canvas[data-robot]').forEach((cv) => {
       const team = +(cv.dataset.team ?? 0), isPlayer = cv.dataset.player !== '0', close = cv.dataset.close === '1';
       const m = this.bot(team, isPlayer, cv.dataset.gun ?? (cv.dataset.robot === 'player' ? playerGun : 'rifle'), cv.dataset.skin, cv.dataset.kit);
-      this.scene.add(m.root); m.root.position.set(0, 0, 0); m.root.rotation.y = close ? 0.5 + Math.sin(this.t * 0.5) * 0.35 : this.t * 0.45 + 0.6;
+      this.scene.add(m.root); m.root.position.set(0, 0, 0); m.root.rotation.y = close ? 0.5 + Math.sin(this.t * 0.5) * 0.35 : -0.55 + Math.sin(this.t * 0.4) * 0.45;
       m.kick = 0; m.stagger = 0; m.reload = -1; m.sprint = 0; m.footL = m.footR = 0; m.uni.uFlash.value = 0;
       animateRobot(m, 0, 0, close ? 0.05 : 0, this.t);
-      (this.ring.material as THREE.MeshBasicMaterial).color.set(TEAM_COLORS[team]).multiplyScalar(2);
       if (close) { this.cam.fov = 30; this.cam.position.set(0.2, 1.5, 3.1); this.cam.lookAt(0, 1.35, 0); }
       else { this.cam.fov = 30; this.cam.position.set(0, 1.25, 4.6); this.cam.lookAt(0, 0.93, 0); }
       this.cam.aspect = this.W / this.H; this.cam.updateProjectionMatrix();

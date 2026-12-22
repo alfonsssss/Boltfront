@@ -18,7 +18,7 @@ const SETS = {
   await p.goto(`http://localhost:${opt.port || 5230}/?noauto&mapid=${map}&map=${opt.wx || 'sunset'}`);
   await p.waitForFunction(() => window.__frame && window.__state && document.querySelector('.overlay.show, .menu'), null, { timeout: 45000 }).catch(async () => { console.log('NO START', errs.slice(0, 5).join('\n'), JSON.stringify(await p.evaluate(() => window.__bootT))); process.exit(1); }); await p.evaluate(() => { window.__hold = true; }); await p.waitForTimeout(300);
   console.log(JSON.stringify(await p.evaluate(() => ({ boot: window.__bootT, nav: window.__T.navStats(), solids: window.__T.solids.solids.length }))));
-  await p.evaluate(([sim, hud]) => { if (!hud) document.getElementById('ui').style.display = 'none'; const g = window.__game(); g.autopilot = sim > 0; for (let i = 0; i < sim * 30; i++) g.update(1 / 30); }, [+(opt.sim || 0), !!opt.hud]);
+  await p.evaluate(([sim, hud]) => { if (!hud) document.getElementById('ui').style.display = 'none'; const g = window.__game(); g.viewGun.visible = false; g.autopilot = sim > 0; for (let i = 0; i < sim * 30; i++) g.update(1 / 30); }, [+(opt.sim || 0), !!opt.hud]);
   for (const [n, v] of Object.entries(views)) {
     const info = await p.evaluate((v) => {
       const [x, y, z, yaw, pitch, fov] = v.split(','), T = window.__T, X = +x, Z = +z, Y = y[0] === '+' ? T.floorAt(X, Z, +y > 4 ? 60 : window.__height(X, Z) + 0.5) + +y : +y;

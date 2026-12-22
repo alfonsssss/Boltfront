@@ -25,7 +25,6 @@ async function loadSurfaces(url: string) {
   const t = new THREE.DataArrayTexture(data, S, S, n);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-  t.onUpdate = () => { (t.image as any).data = null; }; // the pixels live on the GPU now
   return t;
 }
 
@@ -82,6 +81,11 @@ export interface Placed { id: string; m: THREE.Matrix4; tint?: string }
 const tmpV = new THREE.Vector3(), tmpC = new THREE.Color();
 /** true while the shadow map is drawn: lets the shadow-only batch skip the colour pass */
 export const shadowPass = { on: false };
+/** tells the shadow-only meshes when a scene's shadow map is being drawn (every scene with soldiers needs this once) */
+export function hookShadowPass(scene: THREE.Scene, light: THREE.DirectionalLight) {
+  scene.onBeforeRender = () => { shadowPass.on = false; };
+  const up = light.shadow.updateMatrices.bind(light.shadow); light.shadow.updateMatrices = (l) => { shadowPass.on = true; up(l); };
+}
 const shadowOnly = { mask: 1, test: () => shadowPass.on } as unknown as THREE.Layers;
 
 /** many different pieces in one draw call, each with its own LOD */

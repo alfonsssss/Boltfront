@@ -10,14 +10,14 @@ export function pauseScreen(n: Nav, a: PauseActions): Screen {
   return {
     id: 'pause', cls: 'pause',
     html: () => `<div class="pcard">
-        <h2>PAUSED</h2>
+        <h2>Paused</h2>
         <div class="pbody">
-          <button class="mbig presume go">${ICON.play}<span>RESUME</span></button>
+          <button class="mbig presume go">${ICON.play}<span>Resume</span></button>
           <div class="pbtns">
-            <button class="mbtn pset">${ICON.settings}<span>SETTINGS</span></button>
-            ${a.canRedeploy ? `<button class="mbtn pload">${ICON.loadout}<span>CHANGE LOADOUT<small>counts as a death</small></span></button>` : ''}
-            <button class="mbtn prestart"><span>RESTART BATTLE</span></button>
-            <button class="mbtn pmenu"><span>MAIN MENU</span></button>
+            <button class="mbtn pset">${ICON.settings}<span>Settings</span></button>
+            ${a.canRedeploy ? `<button class="mbtn pload">${ICON.loadout}<span>Redeploy<small>counts as a death</small></span></button>` : ''}
+            <button class="mbtn prestart"><span>Restart battle</span></button>
+            <button class="mbtn pmenu"><span>Main menu</span></button>
           </div>
         </div>
       </div>`,

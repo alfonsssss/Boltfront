@@ -82,3 +82,24 @@ Each has its own buildings, floor plan, light and one thing no other map has.
 - **Vehicles** (`tools/blender/vehicles.py`): buggy, tank, walker, gunship, jet and patrol boat remodelled, worn team paint plus a bright stripe.
 - **Effects**: soot and billowing fire in place of round cartoon puffs, smaller muzzle flash.
 - Head and body hit areas follow the new bodies; the eye is at 1.72 m.
+
+## Phase 4: tempo and fairness
+- **First seconds**: two thirds of both teams start 62 m of road from the first flag instead of at the bases. An enemy is in sight after 1 to 4 s.
+- **Being hit**: explosions ignored the difficulty and killed the player in one blow. Now they follow it, one blast takes at most 60 of 100 on
+  Normal, and cover helps. A beginner (`tools/novice.cjs`: the AI plays the player with less than half the aim) lives 20 to 39 s on average.
+- **Down**: a strip at the bottom with one big DEPLOY (also Space), the deploy points and a loadout button. The camera first shows who got you,
+  then the deploy point from above. Nothing deploys the player on its own. The squad no longer waits for the player to come back.
+- **Fair teams**: 42 bot matches per map: Tide won 17 (Sunset Island), 20 (Snow Pass), 25 (Canyon Run), 20 (Volcano Isle).
+  The side that is behind gets its soldiers back up to 35 % sooner, so battles stay close.
+- **End**: ticket numbers pulse from 30, final battle, slow motion with one word, then a result screen that leads to the next map.
+
+## Phase 5: interface
+- New look for everything: bone text on the picture, dark olive plates only under what is read or pressed, amber for what to press. No outlines.
+- In a battle: tickets, flags on the compass, health, ammo, small map. Ability, streak, squad and radio lines show only while they matter.
+- Tips are one line at the bottom. New players see PLAY, map, loadout and settings; the rest opens after the first battle.
+- Maps are chosen from pictures taken in the game (`public/maps`), weapons from their real models. Touch got an aim button.
+- `tools/ui.cjs` takes pictures of every screen, `tools/flow.cjs` clicks through the game as a new player.
+
+## Phase 6: performance
+- `tools/perf.cjs`, player's view in a 32 soldier fight, shadows included: 137 to 150 draw calls (worst 202) and 288 000 to 353 000 triangles
+  (worst 408 000). Goal: 250 and 500 000. Before the rebuild: about 600 and 1.5 million.
