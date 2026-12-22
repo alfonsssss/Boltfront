@@ -215,3 +215,11 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - **Smoke** fades at floor and ceiling, has a lumpy edge and takes its light from the weather. It used to look like a white box cut off by the ground.
 - **Waves**: the generator and its sandbags stand on level ground instead of floating over the fountain. The sandbag ring has no gaps.
 - Battle screen: five maps and four modes on one row each.
+
+## After the first play test
+- "Shots under a staircase stop at something invisible": bullets asked the collision boxes. Up to 68 % of the shots at a rope bridge or catwalk ended in thin air. Now bullets
+  ask the drawn triangles (`src/shots.ts`; a tree per model, 5 to 8 microseconds a shot); bodies keep the boxes. Sight lines ask the boxes first, then the
+  triangles. Tree crowns, fences, crates and barrels too. `tools/phantom.cjs all`: 0 of 87 modules stop a shot where nothing is drawn.
+- Open wooden stairs have room underneath (kind `o` in kit.json).
+- The drone pilot takes up a tablet with the live picture before flying (`src/tablet.ts`, `tools/tablet.cjs`), 1.15 s, and puts it away after.
+- Hotel Miramar became too easy (a simulated beginner won 23 of 28), so `foe` went from 0.91 to 1.03: 14 of 28. Others, 14 battles each: island 6, snow 9, canyon 8, volcano 9.

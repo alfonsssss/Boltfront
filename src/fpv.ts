@@ -18,13 +18,15 @@ export const DRONE_TIME = 40, DRONE_AMMO = 60;
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), td = new THREE.Vector3();
 interface Kami { g: THREE.Group; owner: Unit; target: Unit; t: number; hp: number; alive: boolean; pos: THREE.Vector3 }
 
+let kept: Tablet | null = null; // one tablet for all battles: its shaders are compiled behind the loading screen
+
 export class Fpv {
   g: Game;
   drone = { on: false, pos: new THREE.Vector3(), speed: 22, ammo: DRONE_AMMO, t: 0, fireT: 0, mesh: null as THREE.Group | null, hits: 0, yaw0: 0, pitch0: 0 };
   kamis: Kami[] = [];
   tablet: Tablet; private mini = new THREE.PerspectiveCamera(84, 16 / 9, 0.1, 900);
-  constructor(g: Game) { this.g = g; this.tablet = new Tablet(g.camera); }
-  dispose() { this.tablet.dispose(); hideLetters.on = false; this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
+  constructor(g: Game) { this.g = g; this.tablet = kept ??= new Tablet(g.camera); this.tablet.hide(); }
+  dispose() { this.tablet.hide(); hideLetters.on = false; this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
 
   /** key X: the tablet comes up first; launch() follows when its picture fills the view */
   takeUp(u: Unit) {

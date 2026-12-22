@@ -78,5 +78,4 @@ export class Tablet {
     if (this.down > 0) { this.down -= dt; const a = ease(this.down / STOW); this.mat.uniforms.uK.value = 0.12 + 0.3 * a; this.root.visible = true; this.root.position.set(0.05 * (1 - a), -0.34 * (1 - a) - 0.035, -0.36); this.root.rotation.set(-0.95 * (1 - a) - 0.16, 0.25 * (1 - a), -0.18 * (1 - a)); if (this.down <= 0) this.hide(); }
     return false;
   }
-  dispose() { this.camera.remove(this.root); this.feed.dispose(); this.mat.dispose(); }
 }

@@ -277,7 +277,7 @@ export const MAPS: MapDef[] = [
     mini: [[90, 84, 84], [60, 54, 56]],
   },
   {
-    id: 'hotel', foe: 0.91, name: 'Hotel Miramar', desc: 'Close quarters: two floors, a ballroom, a bar and a hall under a glass roof.',
+    id: 'hotel', foe: 1.03, name: 'Hotel Miramar', desc: 'Close quarters: two floors, a ballroom, a bar and a hall under a glass roof.',
     A: { x: -16, z: -24.3 }, B: { x: 19, z: 0 }, indoor: 10, base: 46, flagR: 5, view: 74,
     shape: () => 1.5, post: (x, z) => mix(4.5, -6, ss(0, 14, Math.max(Math.abs(x) - 30, Math.abs(z) - 64))),
     ground: { base: ['sand', [1.0, 0.95, 0.86]], alt: ['grass', [1.1, 0.95, 0.8]], rock: ['rock', [1.1, 1.02, 0.92]], beach: ['sand', [1, 0.97, 0.92]], road: ['paving', [1, 0.95, 0.88]], patch: 0.35, grass: 0, grassCol: ['#6f7238', '#b3a862'] },
