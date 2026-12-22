@@ -37,9 +37,10 @@ export const SECTIONS: Section[] = [
 const BOXES: [number, number, number][] = [[10.4, -58.6, 0], [-20.4, -40.2, 90], [20.4, -22, 90], [14, -10.4, 90], [-20.6, 9.4, 90], [9.4, 22, 90], [-8.6, 33.2, 0]];
 export const LIVES = [8, 7, 5], HOLD = 5;
 /** one against fifty: the guards take and deal less than soldiers in a battle (per difficulty) */
-const HEALTH = [45, 48, 58], HEAVY = [90, 95, 120], DAMAGE = [0.36, 0.165, 0.13];
-/** a guard who suspects nothing: how far he sees in the dark (awake: SEE_AWAKE), and what the first hits do to him */
-const SEE = 24, SEE_AWAKE = 45, AMBUSH = 2;
+const HEALTH = [45, 48, 58], HEAVY = [90, 95, 120], DAMAGE = [0.55, 0.22, 0.2];
+/** a guard who suspects nothing: how far he sees (crouched and away from the lamps much less), how long he must have the player in sight
+ *  before he is sure (up close, far away), and what the first hits do to him. SEE_AWAKE: once he has been alarmed */
+const SEE = 19, SEE_CROUCH = 0.55, SEE_DARK = 0.7, SEE_AWAKE = 34, SURE = [0.35, 2.2], AMBUSH = 2;
 /** where the player stands at the computer, and the part of the map he may use it from */
 const GOAL = { x: 0, z: 65.1, r: 2.2 };
 const GUNS: Record<Kind, string[]> = { g: ['ak47', 'm4', 'mp5', 'g3'], x: ['ak47', 'mp5'], s: ['m870', 'mac10', 'mp5'], m: ['lever', 'svd', 'g3'], h: ['m249', 'm870', 'ak47'] };
@@ -51,15 +52,15 @@ export function missionGear(att?: Record<string, Att>) {
   return { prim: quiet(GEAR.prim, primById(GEAR.prim), 'dot'), sec: quiet(GEAR.sec, SECONDARIES.find((w) => w.id === GEAR.sec)!, 'dot'), gad: gadgetById(GEAR.gad), kit: 'solo' as const };
 }
 export const loadGear = (track = false) => Promise.all([...Object.values(GEAR), 'ammobox'].map((id) => loadGun(id, track)));
-interface Post2 { x: number; y: number; z: number; yaw: number; R: number; seen: number; lx: number; ly: number; lz: number; react: number; alert: number; look: number; /** seconds until he calls for help, -1 = he has not seen anyone */ call: number; called: boolean; /** on his way to where the player was seen */ run: boolean; mx: number; mz: number; moveT: number; duck: boolean }
+interface Post2 { x: number; y: number; z: number; yaw: number; R: number; seen: number; lx: number; ly: number; lz: number; react: number; alert: number; look: number; /** 0..1: how sure he is that someone is there, and when he last looked */ sus: number; at: number; /** seconds until he calls for help, -1 = he has not seen anyone */ call: number; called: boolean; /** on his way to where the player was seen */ run: boolean; mx: number; mz: number; moveT: number; duck: boolean }
 const EYE = 1.55;
-/** the alarm: seconds a guard needs to call for help, how many come (per difficulty), how many of them at once, and the pause before the next call */
-export const CALL = 30; const HELP = [2, 3, 3], HELP_MAX = 6, CALL_PAUSE = 20;
+/** the alarm: seconds a guard needs to call for help (less when he has been shot), how many come (per difficulty), how many of them at once, and the pause before the next call */
+export const CALL = 30, CALL_SHOT = 15; const HELP = [2, 3, 3], HELP_MAX = 6, CALL_PAUSE = 20;
 /** the lamps that shine for real: how many, how far and how bright */
 const LIT = 5, LAMP_R = 11, LAMP_I = 17;
 
 export class Mission {
-  lives: number; at = 0; /** seconds the player has held the computer */ hold = 0; near = false; total = 0; down = 0;
+  /** how easy the player is to see, 1 = upright under a lamp */ shown = 1; lives: number; at = 0; /** seconds the player has held the computer */ hold = 0; near = false; total = 0; down = 0;
   private filled = -1; private queue: { p: Post; k: number }[] = []; private queueT = 0; private info = new Map<Unit, Post2>(); private used = new Set<number>(); private nadeT = 0; private denyT = 0;
   /** the guard who is about to call for help */ caller: Unit | null = null; callT = 0; private pauseT = 0; private alarmT = 0; private help: { x: number; y: number; z: number; from: [number, number, number]; kind: Kind }[] = []; private helpT = 0;
   private lights: THREE.PointLight[] = []; private on: { l: THREE.Vector3 | null; k: number }[] = [];
@@ -82,7 +83,9 @@ export class Mission {
   spawnSpot(): [number, number, number] { const [x, z] = this.section.start; return standNear(x, z, 4.6); }
   spawnOptions(): SpawnOpt[] { const [x, z] = this.section.start; return [{ key: -1, x, z, yaw: 0, label: this.section.name, ok: true, why: '', squad: false }]; }
   /** the player is down (or changes loadout, which counts the same) */
-  lose() { this.hold = 0; this.lives--; for (const s of this.info.values()) { s.alert = 0; s.seen = -99; s.call = -1; } if (this.lives <= 0) this.g.endGame(1); }
+  lose() { this.hold = 0; this.lives--; for (const s of this.info.values()) { s.alert = 0; s.seen = -99; s.call = -1; s.sus = 0; } if (this.lives <= 0) this.g.endGame(1); }
+  /** how sure the surest guard is (the bar on the screen), 0 once he is */
+  get noticed() { let k = 0; if (this.g.player.alive) for (const [u, s] of this.info) if (u.alive && !u.target && s.sus > k) k = s.sus; return k; }
   /** caught off his guard */
   ambush(v: Unit) { const s = this.info.get(v); return s && !v.target && s.alert < this.g.time ? AMBUSH : 1; }
   onKill(v: Unit) { if (!this.info.delete(v)) return; this.down++; v.respawnT = 1e9; if (this.left === 0) this.g.events.push({ type: 'order', data: 'ALL GUARDS ARE DOWN' }); }
@@ -95,7 +98,7 @@ export class Mission {
     u.pos.set(x, y, z); u.model.root.position.copy(u.pos); u.yaw = yaw; u.protectT = 0; u.kit = kind === 'h' ? 'heavy' : 'assault'; attachKit(u);
     const ids = GUNS[kind], id = ids[k % ids.length]; u.prim = gunReady(id) ? primById(id) ?? u.prim : botGun(gunReady); u.mag = u.prim.mag; setGun(u.model, gk(u.prim));
     u.hp = u.hpMax = kind === 'h' ? HEAVY[D] : HEALTH[D]; u.dmgMul = DAMAGE[D]; u.shieldT = 0; u.nades = D === 0 ? 0 : 1; u.fireT = 0.3;
-    this.info.set(u, { x, y, z, yaw, R: kind === 'm' ? 5.5 : 3.6, seen: -99, lx: x, ly: y, lz: z, react: 0, alert: 0, look: yaw, call: -1, called: false, run: false, mx: x, mz: z, moveT: 0, duck: false });
+    this.info.set(u, { x, y, z, yaw, R: kind === 'm' ? 5.5 : 3.6, seen: -99, lx: x, ly: y, lz: z, react: 0, alert: 0, look: yaw, sus: 0, at: 0, call: -1, called: false, run: false, mx: x, mz: z, moveT: 0, duck: false });
   }
   /** the call went out: a few more come in through the nearest door the player does not see and go to where he was seen last */
   private callHelp(s: Post2) {
@@ -128,11 +131,16 @@ export class Mission {
   guard(u: Unit, dt: number) {
     const g = this.g, s = this.info.get(u), P = g.player; if (!s) return; const t = g.time, D = g.opts.difficulty;
     const dx = P.pos.x - u.pos.x, dz = P.pos.z - u.pos.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz);
-    if (t - u.lastHurt < 0.1 && u.alive) { if (s.alert < t) s.look = to; s.alert = t + 6; }
+    if (t - u.lastHurt < 0.1 && u.alive) { if (s.alert < t) s.look = to; s.alert = t + 6; if (!s.called && t > this.pauseT && (s.call < 0 || s.call > CALL_SHOT)) s.call = CALL_SHOT; }
     u.thinkT -= dt;
     if (u.thinkT <= 0) {
       u.thinkT = 0.12 + Math.random() * 0.1; const awake = s.alert > t || !!u.target;
-      const seen = P.alive && P.protectT <= 0 && d < (awake ? SEE_AWAKE : SEE) && Math.abs(P.pos.y - u.pos.y) < 9 && (d < 3.5 || Math.abs(angDiff(u.yaw, to)) < (awake ? 1.9 : 1.15)) && lineOfSight(u.pos.x, u.pos.y + EYE, u.pos.z, P.pos.x, P.pos.y + 1.3 - 0.5 * P.crouch, P.pos.z);
+      const far = awake ? SEE_AWAKE : SEE * this.shown;
+      const sight = P.alive && P.protectT <= 0 && d < far && Math.abs(P.pos.y - u.pos.y) < 9 && (d < (awake ? 3.5 : 1.8) || Math.abs(angDiff(u.yaw, to)) < (awake ? 1.9 : 1)) && lineOfSight(u.pos.x, u.pos.y + EYE, u.pos.z, P.pos.x, P.pos.y + 1.3 - 0.5 * P.crouch, P.pos.z);
+      // he is not sure at once: the longer and the closer, the surer. He turns to what he thinks he saw
+      const gap = Math.min(0.4, t - s.at); s.at = t; if (awake) s.sus = 0; else s.sus = sight ? Math.min(1, s.sus + gap / (SURE[0] + (SURE[1] - SURE[0]) * (d / far))) : Math.max(0, s.sus - gap * 0.35);
+      if (sight && s.sus > 0.35) { s.lx = P.pos.x; s.lz = P.pos.z; }
+      const seen = sight && (awake || s.sus >= 1);
       if (seen) {
         if (!u.target || t - s.seen > 1.2) { u.aimErr = 1; s.react = ([0.8, 0.65, 0.45][D] ?? 0.5) * (awake ? 0.7 : 1) + Math.random() * 0.3; s.moveT = 0.6 + Math.random(); // he calls it out: whoever stands close turns the same way
           for (const [o, q] of this.info) if (o !== u && o.alive && !o.target && o.pos.distanceToSquared(u.pos) < 100) { q.alert = t + 5; q.look = Math.atan2(P.pos.x - o.pos.x, P.pos.z - o.pos.z); } }
@@ -148,7 +156,7 @@ export class Mission {
     u.aimErr = Math.max(0, u.aimErr - dt * (D === 2 ? 1.5 : 1.1));
     const seesNow = !!u.target && t - s.seen < 0.3;
     // where to look
-    const want = u.target ? Math.atan2(s.lx - u.pos.x, s.lz - u.pos.z) : s.alert > t ? s.look : s.yaw + Math.sin(t * 0.45 + s.x * 3) * 0.5, turnBy = angDiff(u.yaw, want), max = dt * (u.target ? 7 : s.alert > t ? 4.5 : 1.6);
+    const want = u.target ? Math.atan2(s.lx - u.pos.x, s.lz - u.pos.z) : s.alert > t ? s.look : s.sus > 0.35 ? Math.atan2(s.lx - u.pos.x, s.lz - u.pos.z) : s.yaw + Math.sin(t * 0.45 + s.x * 3) * 0.5, turnBy = angDiff(u.yaw, want), max = dt * (u.target ? 7 : s.alert > t ? 4.5 : 1.6);
     u.yaw += Math.max(-max, Math.min(max, turnBy)); u.pitch = u.target ? Math.atan2(s.ly - u.pos.y, Math.max(1, d)) : u.pitch * 0.9;
     // where to stand: a few steps from the post, never further
     s.moveT -= dt;
@@ -178,6 +186,7 @@ export class Mission {
     this.queueT -= dt; if (this.queue.length && this.queueT <= 0) { this.queueT = 0.1; this.post(this.queue.shift()!); }
     this.shine(dt);
     this.helpT -= dt; if (this.help.length && this.helpT <= 0) { this.helpT = 0.7; this.helper(this.help.shift()!); }
+    { let near = 99; for (const l of lamps) if (l.y > P.pos.y) near = Math.min(near, Math.hypot(l.x - P.pos.x, l.z - P.pos.z)); this.shown = (1 - (1 - SEE_CROUCH) * P.crouch) * (SEE_DARK + (1 - SEE_DARK) * Math.max(0, Math.min(1, (6.5 - near) / 3))); }
     // whoever saw the player is on the radio: half a minute to stop him
     this.caller = null; this.callT = CALL; if (P.alive) for (const [u, s] of this.info) { if (s.call < 0 || !u.alive) continue; s.call -= dt; if (s.call <= 0) { this.callHelp(s); this.caller = null; break; } if (s.call < this.callT) { this.callT = s.call; this.caller = u; } }
     if (this.caller) this.caller.markT = g.time + 0.2;

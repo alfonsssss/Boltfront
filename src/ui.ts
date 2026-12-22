@@ -178,6 +178,8 @@ export class HUD {
       cr.classList.add('show'); cr.classList.toggle('cont', st2.contested);
       fg.style.width = k * 100 + '%'; fg.style.background = st2.ctl >= 0 ? TEAM_COLORS[0] : TEAM_COLORS[1];
       $('.capring .cl', r).textContent = st2.contested ? `Clear flag ${POINTS[inPt].name} to take it` : st2.owner === 0 ? `Flag ${POINTS[inPt].name} secured` : `Taking flag ${POINTS[inPt].name}`;
+    } else if (g.mission && !g.mission.near && g.mission.noticed > 0.08) {
+      const fg = $<HTMLElement>('.capring .cb i', r), k = g.mission.noticed; cr.classList.add('show'); cr.classList.remove('cont'); fg.style.width = k * 100 + '%'; fg.style.background = k > 0.6 ? '#ff7a55' : '#f3ead6'; $('.capring .cl', r).textContent = 'A guard is looking your way';
     } else if (g.mission && g.mission.hold > 0) {
       const fg = $<HTMLElement>('.capring .cb i', r); cr.classList.add('show'); cr.classList.remove('cont'); fg.style.width = (g.mission.hold / HOLD) * 100 + '%'; fg.style.background = '#ffb03a'; $('.capring .cl', r).textContent = 'Stopping the launch';
     } else cr.classList.remove('show');
@@ -199,7 +201,7 @@ export class HUD {
       const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
       const ft = g.waves ? (g.waves.state === 'break' ? `Next wave: ${g.waves.wave + 1}. Scrap ${g.waves.scrap}` : `Wave ${g.waves.wave}. Scrap ${g.waves.scrap}`)
         : g.race ? (g.race.next(p) ? `${['', '1st', '2nd', '3rd'][g.race.place(p)] ?? g.race.place(p) + 'th'} of ${g.units.length}. Next: ${g.race.next(p)!.name}` : 'Last gun: one more kill wins')
-        : g.mission ? (g.mission.caller ? `You were seen. Stop the guard who is calling for help: ${Math.ceil(g.mission.callT)} s` : g.mission.at === SECTIONS.length - 1 ? 'Stop the launch: computer behind the rocket' : `${g.mission.section.name}: fight your way through`)
+        : g.mission ? (g.mission.caller ? `Stop the marked guard before help is called: ${Math.ceil(g.mission.callT)} s` : g.mission.at === SECTIONS.length - 1 ? 'Stop the launch: computer behind the rocket' : `${g.mission.section.name}: fight your way through`)
         : g.mode === 'frontline' ? `Fight for flag ${POINTS[g.fronts[0][0]].name}` : g.final ? `Final battle at ${POINTS[g.finalPoint].name}` : g.moments?.line() ?? '';
       const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
       $('.minfo', r).classList.toggle('final', g.final || !!g.mission?.caller); }

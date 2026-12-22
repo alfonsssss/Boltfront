@@ -262,3 +262,10 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - **Larm**: en vakt som sett spelaren kallar in 2 till 3 till efter 30 sekunder om han inte stoppas. Han syns genom väggar medan tiden går. Förstärkningen kommer från en dörr spelaren inte ser och går till platsen där spelaren senast sågs. Högst 6 på väg samtidigt, 20 sekunders paus efter ett larm. Lamporna blinkar rött och hornet tutar två gånger.
 - En vakt som inget anar ser 24 m i mörkret (45 m när han är vaksam) och tar dubbel skada.
 - Nybörjarspelaren: normal 11 av 24, lätt 9 av 10, svår 0 av 14.
+
+## Vakterna: svårare att bli sedd, farligare (2026-12-22, Alfons önskemål)
+
+- En vakt är inte säker direkt. Uppmätt tid tills han ser en stående spelare framför sig ute i mörkret: 0,9 s på 3 m, 1,2 s på 6 m, 2,1 s på 12 m, aldrig på 16 m. Hukad: 1,3 s på 3 m, 2,0 s på 6 m, aldrig på 9 m. Under en lampa syns man längre. En stapel visar hur nära det är, och vakten vänder sig dit.
+- En vakt som skadas men överlever larmar efter 15 sekunder i stället för 30.
+- Skadan från vakterna är 33 till 54 % högre (0,55, 0,22 och 0,20).
+- Nybörjarspelaren, som aldrig smyger: lätt 12 av 12, normal 4 av 24, svår 0 av 12.
