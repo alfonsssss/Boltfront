@@ -297,7 +297,7 @@ async function boot() {
     if (winner === 0) Platform.happytime();
     document.exitPointerLock?.();
     const pct = (x: number, ri: number) => ri < RANKS.length - 1 ? ((x - rankXp(ri)) / (rankXp(ri + 1) - rankXp(ri))) * 100 : 100;
-    const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after), nx = nextUnlock(save.xp);
+    const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after), nx = nextUnlock(save.xp, save.owned);
     // best soldier of the battle (kills, flags, few deaths), from either army
     const mvp = [...game.units].sort((a, b) => (b.kills * 2 + b.caps * 3 - b.deaths * 0.5) - (a.kills * 2 + a.caps * 3 - a.deaths * 0.5))[0];
     const next = W ? CUR : MAPS[(MAPS.findIndex((m) => m.id === CUR.id) + 1) % MAPS.length]; // the next battle is on the next map

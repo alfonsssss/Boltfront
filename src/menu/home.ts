@@ -13,7 +13,7 @@ export function homeScreen(n: Nav): Screen {
   return {
     id: 'home', cls: 'home',
     html: () => {
-      const s = ctx.save, r = rankInfo(s.xp), nx = nextUnlock(s.xp), done = ctx.daily().done.filter(Boolean).length, old = s.battles > 0;
+      const s = ctx.save, r = rankInfo(s.xp), nx = nextUnlock(s.xp, s.owned), done = ctx.daily().done.filter(Boolean).length, old = s.battles > 0;
       const nav: [keyof Nav['open'], string, string][] = [['loadout', 'Loadout', ''], ...(old ? [['skins', 'Skins', ''], ['workshop', 'Workshop', ''], ['challenges', 'Challenges', `${done}/3`]] as [keyof Nav['open'], string, string][] : []), ['settings', 'Settings', '']];
       return `
       <div class="hleft">

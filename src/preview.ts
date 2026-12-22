@@ -69,11 +69,11 @@ export class RobotPreview {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.environment = buildEnv(this.renderer, '#5f6f9a', '#e8b98a', '#4a4038');
-    const key = new THREE.DirectionalLight('#ffd9b0', 2.8); key.position.set(2.5, 4, 3); key.castShadow = true; key.shadow.mapSize.set(512, 512);
+    const key = new THREE.DirectionalLight('#ffdcb4', 3.4); key.position.set(1.1, 4.6, 2.6); key.castShadow = true; key.shadow.mapSize.set(512, 512);
     const sc = key.shadow.camera as THREE.OrthographicCamera; sc.left = -2; sc.right = 2; sc.top = 3; sc.bottom = -1; sc.updateProjectionMatrix(); this.scene.add(key);
     const rim = new THREE.DirectionalLight('#7fd8ff', 2.2); rim.position.set(-3, 2.5, -2.5); this.scene.add(rim);
-    const fill = new THREE.DirectionalLight('#ffb070', 0.7); fill.position.set(-2, 1, 3); this.scene.add(fill);
-    this.scene.add(new THREE.HemisphereLight('#9ab0d8', '#3a3430', 0.55));
+    const fill = new THREE.DirectionalLight('#ffe6cc', 2.3); fill.position.set(-1.8, 1.3, 4); this.scene.add(fill);
+    this.scene.add(new THREE.HemisphereLight('#b4c6e6', '#6a5c4c', 1.5));
     const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 32), new THREE.ShadowMaterial({ opacity: 0.5 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.scene.add(floor); // only the shadow
     hookShadowPass(this.scene, key); attachSoldiers(this.scene, 4, true);
   }

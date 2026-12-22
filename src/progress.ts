@@ -51,4 +51,4 @@ export const unlockOf = (id: string) => UNLOCKS.find((u) => u.id === id);
 export function isUnlocked(id: string, xp: number, owned: string[] = []) { const u = unlockOf(id); return !u || owned.includes(id) || u.rank <= rankOf(xp); }
 export const unlocksAt = (rank: number) => UNLOCKS.filter((u) => u.rank === rank);
 /** the next thing to unlock above the current rank */
-export function nextUnlock(xp: number) { const r = rankOf(xp); const u = UNLOCKS.find((q) => q.rank > r); return u ? { u, left: rankXp(u.rank) - xp } : null; }
+export function nextUnlock(xp: number, owned: string[] = []) { const r = rankOf(xp); const u = UNLOCKS.find((q) => q.rank > r && !owned.includes(q.id)); return u ? { u, left: rankXp(u.rank) - xp } : null; }

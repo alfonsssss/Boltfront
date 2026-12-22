@@ -159,3 +159,6 @@
   .bmaps{grid-template-columns:1fr 1fr}.bmodes,.bmore,.lsplit,.wsplit,.msets{grid-template-columns:1fr}
   .lsplit,.wsplit{grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.chc{grid-template-columns:1fr 1fr}.cbar{grid-column:auto;grid-row:auto}
 }
+
+/* weapon page: your soldier already holds what you look at */
+.dprev.duo canvas:first-child{left:46%;width:54%}.dprev.duo canvas:last-child{width:58%}

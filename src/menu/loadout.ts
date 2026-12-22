@@ -45,7 +45,7 @@ export function loadoutScreen(n: Nav): Screen {
         <div class="dtx"><h3>${g.name}</h3><p>${g.desc}.</p><div class="dfacts">${g.facts ?? `Blast radius ${g.radius} m, damage ${g.dmg}`}</div>${state(id)}</div>`;
     }
     const w = [...PRIMARIES, ...SECONDARIES].find((x) => x.id === id)!;
-    return `<div class="dprev"><canvas data-gun="${id}" data-spin="1"></canvas></div>
+    return `<div class="dprev duo"><canvas data-robot="kit" data-team="0" data-player="1" data-kit="${s().kit}" data-skin="${s().skin}" data-gun="${id}"></canvas><canvas data-gun="${id}" data-spin="1"></canvas></div>
       <div class="dtx"><h3>${w.name}</h3><p>${w.desc}.</p><div class="dfacts">${weaponFacts(w)}</div>${mstatBars(w)}${state(id)}</div>`;
   };
   return {
