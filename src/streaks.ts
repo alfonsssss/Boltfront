@@ -184,8 +184,8 @@ export class Streaks {
 
   // ---------- airstrike ----------
   /** bots: aim at the biggest clump of enemies near a front */
-  botStrikeSpot(u: Unit) {
-    let best: Unit | null = null, bn = 2;
+  botStrikeSpot(u: Unit, min = 2) {
+    let best: Unit | null = null, bn = min;
     for (const e of this.g.units) {
       if (!e.alive || e.team === u.team || e.vehicle) continue;
       let n = 0; for (const o of this.g.units) if (o.alive && o.team === e.team && Math.abs(o.pos.x - e.pos.x) < 14 && Math.abs(o.pos.z - e.pos.z) < 14) n++;

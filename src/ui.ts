@@ -68,7 +68,7 @@ export class HUD {
       <div class="top">
         <div class="tk t0"><b>0</b><div class="bar"><i></i></div><span class="tn"></span></div>
         <div class="compass"><div class="cticks">${Array.from({ length: 12 }, (_, i) => `<span class="${i % 3 ? 'dot' : ''}">${i % 3 ? '·' : 'NESW'[i / 3]}</span>`).join('')}</div>
-          ${POINTS.map((p) => `<div class="cpt"><b><svg viewBox="0 0 40 40"><circle class="bg" cx="20" cy="20" r="17"/><circle class="fill" cx="20" cy="20" r="17" pathLength="100"/></svg><span>${p.name}</span></b><em></em></div>`).join('')}<i class="cnd"></i></div>
+          ${POINTS.map((p) => `<div class="cpt"><b><svg viewBox="0 0 40 40"><circle class="bg" cx="20" cy="20" r="17"/><circle class="fill" cx="20" cy="20" r="17" pathLength="100"/></svg><span>${p.name}</span></b><em></em></div>`).join('')}<div class="cev"><i></i><em></em></div><i class="cnd"></i></div>
         <div class="tk t1"><b>0</b><div class="bar"><i></i></div><span class="tn"></span></div>
       </div>
       <div class="minfo"><span class="clk">0:00</span><span class="frt"></span></div>
@@ -183,13 +183,14 @@ export class HUD {
         const f = el.querySelector('.fill') as SVGCircleElement, on = Math.abs(s2.ctl) < 0.999; f.style.strokeDashoffset = String(on ? 100 - Math.abs(s2.ctl) * 100 : 100); f.style.stroke = s2.owner < 0 ? (s2.ctl > 0 ? TEAM_COLORS[0] : TEAM_COLORS[1]) : '#f1eadb';
         const t = a < A && g.fronts[0].includes(i) ? `${dist} m` : ''; const em = el.querySelector('em')!; if (em.textContent !== t) em.textContent = t;
       });
+      { const M = g.moments, el = $<HTMLElement>('.cev', r), on = !!M?.kind; el.classList.toggle('on', on); if (on) { const dist = Math.round(Math.hypot(M!.pos.x - camp.x, M!.pos.z - camp.z)); place(el, Math.atan2(M!.pos.x - camp.x, M!.pos.z - camp.z), false); const t = `${dist} m`, em = el.querySelector('em')!; if (em.textContent !== t) em.textContent = t; } }
       $('.compass', r).classList.toggle('hide', !p.alive); }
     // match clock (counts down to the time limit) + current front
     { const mt = g.opts.long ? MATCH.long : MATCH.short, left = g.waves ? Math.ceil(g.waves.state === 'break' ? g.waves.breakT : g.time) : Math.max(0, Math.ceil((g.race ? RACE_CAP : g.mode === 'frontline' ? FL_CAP : mt.cap) - g.time));
       const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
       const ft = g.waves ? (g.waves.state === 'break' ? `Next wave: ${g.waves.wave + 1}. Scrap ${g.waves.scrap}` : `Wave ${g.waves.wave}. Scrap ${g.waves.scrap}`)
         : g.race ? (g.race.next(p) ? `${['', '1st', '2nd', '3rd'][g.race.place(p)] ?? g.race.place(p) + 'th'} of ${g.units.length}. Next: ${g.race.next(p)!.name}` : 'Last gun: one more kill wins')
-        : g.mode === 'frontline' ? `Fight for flag ${POINTS[g.fronts[0][0]].name}` : g.final ? `Final battle at ${POINTS[g.finalPoint].name}` : '';
+        : g.mode === 'frontline' ? `Fight for flag ${POINTS[g.fronts[0][0]].name}` : g.final ? `Final battle at ${POINTS[g.finalPoint].name}` : g.moments?.line() ?? '';
       const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
       $('.minfo', r).classList.toggle('final', g.final); }
     // crosshair spread
@@ -215,6 +216,8 @@ export class HUD {
       if (e.type === 'captured') this.toast(e.data.team === 0 ? `Flag ${e.data.point} is ours` : `Flag ${e.data.point} lost`, TEAM_COLORS[e.data.team]);
       if (e.type === 'neutral' && e.data.team === 0) this.toast(`They are taking flag ${e.data.point}`, TEAM_COLORS[1]);
       if (e.type === 'kill') this.xpPop(100, `${e.data} down`, true);
+      if (e.type === 'moment') this.toast(e.data, '#ffc466');
+      if (e.type === 'momentEnd') this.toast(e.data.text, e.data.team >= 0 ? TEAM_COLORS[e.data.team] : '');
       if (e.type === 'gun') this.toast(cap(e.data), '#ffc466', true);
       if (e.type === 'lastgun') this.toast(e.data ? `${e.data} is on the last gun` : 'Last gun: one more kill wins', e.data ? TEAM_COLORS[1] : '#ffc466');
       if (e.type === 'order') this.toast(cap(e.data), '', true);
@@ -385,6 +388,7 @@ export class HUD {
       c.fillStyle = TEAM_COLORS[v.team]; c.strokeStyle = '#141018'; c.lineWidth = 2;
       c.fillRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2); c.strokeRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2);
     }
+    if (g.moments?.kind) { const q = g.moments.pos; c.save(); c.translate(tx(q.x), tz(-q.z)); c.rotate(Math.PI / 4); c.fillStyle = '#ffc04a'; c.strokeStyle = '#141018'; c.lineWidth = 2.5; const e = 8 + pulse * 3; c.fillRect(-e, -e, e * 2, e * 2); c.strokeRect(-e, -e, e * 2, e * 2); c.restore(); }
     const p = g.player;
     if (p.alive) {
       c.save(); c.translate(tx(p.pos.x), tz(-p.pos.z)); c.rotate(-g.camYaw);

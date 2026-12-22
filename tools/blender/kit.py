@@ -311,6 +311,37 @@ def gen(m): m.box('metal', '#c79a35', (2.4, 1.3, 1.2), (0, .85, 0), bevel=.06, s
 @mod
 def tank(m): # fuel tank on legs
     m.loft('metal', '#d6d2c4', [(0, -2.6, 0, .5, .5), (0, -2.3, 0, 1.2, 1.2), (0, 2.3, 0, 1.2, 1.2), (0, 2.6, 0, .5, .5)], 14, (0, 1.9, 0), (0, 0, 90)); m.box('metal', '#b4452f', (.5, .02, .02), (0, 2, 1.2)); m.loft('metal', '#b4452f', [(0, -.2, 0, 1.215, 1.215), (0, .2, 0, 1.215, 1.215)], 14, (0, 1.9, 0), (0, 0, 90), cap=False); [m.box('concrete', CONC, (.5, 1.4, 2), (x, .5, 0), solid=True) for x in (-1.6, 1.6)]; m.solid((0, 1.9, 0), (4.8, 2.2, 2.1))
+# ---- events in the middle of a battle (src/moments.ts)
+@mod
+def howitzer(m): # field gun on a split trail inside a ring of sandbags; barrel along +z
+    C = '#5f6a4c'; D = '#2c2e2b'
+    for x in (-1, 1):
+        m.cyl('metal', '#1b1c1e', .72, .3, (x * 1.15, .72, .3), (0, 0, 90), 16); m.cyl('metal', C, .42, .34, (x * 1.15, .72, .3), (0, 0, 90), 12); m.cyl('metal', D, .12, .4, (x * 1.15, .72, .3), (0, 0, 90), 8)
+        m.tube('metal', C, (x * .35, .62, 0), (x * 1.5, .22, -3.6), .13, 7); m.box('metal', D, (.55, .5, .12), (x * 1.55, .2, -3.75), (-20, 0, 0)); m.box('metal', C, (.12, .75, 1.0), (x * .42, 1.15, .1), bevel=.03)
+        m.box('metal', C, (.95, 1.15, .07), (x * .78, 1.35, .62), (-12, x * 14, 0), .02)
+    m.box('metal', C, (1.7, .26, .4), (0, .72, .3), bevel=.04); m.box('metal', D, (.62, .55, 1.3), (0, 1.5, -.25), (-24, 0, 0), .05)
+    a = math.radians(24); f = lambda t, up=0: (0, 1.55 + math.sin(a) * t + up * math.cos(a), .1 + math.cos(a) * t - up * math.sin(a))
+    m.tube('metal', C, f(-.9), f(1.6), .2, 10); m.tube('metal', C, f(1.5), f(4.1), .125, 10); m.tube('metal', D, f(4.0), f(4.65), .2, 10); m.tube('metal', D, f(-.2, .26), f(1.7, .26), .09, 7); m.tube('metal', D, f(-1.15), f(-.9), .23, 10)
+    m.cyl('metal', '#b08a4a', .26, .05, (-.72, 1.25, -.2), (0, 0, 90), 12); m.solid((0, 1, 0), (2.7, 2, 1.4)); m.solid((0, .5, -2.2), (2.2, .9, 2.6))
+    for i in range(5): m.cyl('metal', '#c9a14a', .1, .62, (2.0 + (i % 3) * .24, .31, -1.5 - (i // 3) * .26), seg=8, rad2=.1); m.loft('metal', '#6a6f52', [(0, 0, 0, .1, .1), (0, .22, 0, .07, .07), (0, .34, 0, .01, .01)], 8, (2.0 + (i % 3) * .24, .62, -1.5 - (i // 3) * .26))
+    m.box('planks', '#7d6a4a', (1.0, .42, .6), (-2.1, .21, -1.7), (0, 15, 0), .02)
+@mod
+def dropcrate(m): # big supply crate that comes down under a parachute
+    m.box('canvas', '#efe8d4', (1.9, 1.3, 1.5), (0, .75, 0), bevel=.02, solid=True)
+    for y in (.16, 1.34): m.box('metal', '#4a5240', (2.0, .14, 1.6), (0, y, 0), bevel=.02)
+    for x in (-.94, .94):
+        for z in (-.74, .74): m.box('metal', '#4a5240', (.16, 1.34, .16), (x, .75, z), bevel=.02)
+    for x in (-.45, .45): m.box('canvas', '#f0a030', (.3, 1.42, 1.62), (x, .75, 0), bevel=0)
+    m.box('canvas', '#d99a35', (1.0, .5, .02), (0, .8, .76), bevel=0); m.box('canvas', '#d99a35', (1.0, .5, .02), (0, .8, -.76), bevel=0)
+@mod
+def chute(m): # parachute with lines meeting at y = 0
+    N = 12; R = 2.7
+    for i in range(N):
+        a0, a1 = 2 * math.pi * i / N, 2 * math.pi * (i + 1) / N; c = '#d99a35' if i % 2 else '#e9e0c8'; L = [(4.4, R), (5.3, R * .93), (6.0, R * .66), (6.4, .3)]
+        for (y0, r0), (y1, r1) in zip(L, L[1:]):
+            x, z = math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2); r = (r0 + r1) / 2; w = 2 * r * math.sin(math.pi / N) * 1.06; h = math.hypot(y1 - y0, r0 - r1) * 1.05
+            m.box('canvas', c, (w, h, .05), (x * r, (y0 + y1) / 2, z * r), (-math.degrees(math.atan2(r0 - r1, y1 - y0)), 90 - math.degrees((a0 + a1) / 2), 0), 0)
+        if i % 2 == 0: m.tube('metal', '#cfc6ac', (0, 0, 0), (math.cos(a0) * R, 4.4, math.sin(a0) * R), .018, 4)
 # ---- winter + volcano
 @mod
 def cabin(m): # log cabin, snow on the roof

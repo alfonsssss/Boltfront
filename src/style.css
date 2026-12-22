@@ -44,6 +44,7 @@ button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 .cpt.cont b{animation:cont .5s infinite alternate}
 .cpt.lock{opacity:.5}.cpt.off{display:none}
 @keyframes cont{to{transform:scale(1.22)}}
+.cev{position:absolute;left:50%;top:0;width:3em;margin-left:-1.5em;text-align:center;display:none;z-index:1000}.cev.on{display:block}.cev i{display:block;width:.95em;height:.95em;margin:.32em auto .3em;background:var(--amber);transform:rotate(45deg);box-shadow:0 0 0 .14em rgba(20,16,10,.75)}.cev em{display:block;font-style:normal;font-size:max(11px,.68em);line-height:1.1;color:var(--amber2)}
 .compass .cnd{position:absolute;left:50%;top:1.9em;border:.3em solid transparent;border-bottom-color:var(--bone);border-top:0;transform:translateX(-50%);opacity:.8}
 .minfo{position:absolute;top:calc(3.5em + 8px + var(--sat));left:0;right:0;text-align:center;font-size:max(12px,.85em)}
 .minfo .clk{opacity:.85}.minfo .frt{margin-left:.6em;color:var(--amber2)}.minfo .frt:empty{display:none}

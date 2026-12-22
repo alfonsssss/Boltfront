@@ -4,11 +4,11 @@ import { groundAt, pushOut } from './solids';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadGlb } from './packed';
-import { compact, surfaceMaterial } from './kit';
+import { compact, surfaceMaterial, modules } from './kit';
 import { stylePatch } from './style3d';
 import { buildRobot, seatRobot } from './soldier';
 
-export type VKind = 'buggy' | 'tank' | 'mech' | 'heli' | 'jet' | 'boat';
+export type VKind = 'truck' | 'buggy' | 'tank' | 'mech' | 'heli' | 'jet' | 'boat';
 /** flying vehicles: no ground driving, can't capture points, crash when shot down */
 export const isAir = (v: { spec: { kind: VKind } }) => v.spec.kind === 'heli' || v.spec.kind === 'jet';
 export interface VSpec {
@@ -19,6 +19,7 @@ export interface VSpec {
   seatY: number; camBack: number; camUp: number; respawn: number;
 }
 export const VSPECS: Record<VKind, VSpec> = {
+  truck: { kind: 'truck', name: 'SUPPLY TRUCK', hp: 850, maxSpeed: 5, accel: 5, turn: 1.1, reverse: 4, rate: 1, dmg: 0, shell: false, mag: 0, reload: 1, spread: 0, half: [1.25, 1.6, 3.7], seatY: 2, camBack: 12, camUp: 4, respawn: 1e9 }, // only in the convoy event (moments.ts)
   buggy: { kind: 'buggy', name: 'SCOUT BUGGY', hp: 420, maxSpeed: 24, accel: 16, turn: 1.9, reverse: 8, rate: 10, dmg: 15, shell: false, mag: 60, reload: 2.2, spread: 0.02, half: [1.1, 0.8, 1.9], seatY: 1.1, camBack: 8, camUp: 2.6, respawn: 25 },
   mech: { kind: 'mech', name: 'TITAN MECH', hp: 1500, maxSpeed: 6.5, accel: 5, turn: 1.2, reverse: 4, rate: 7, dmg: 38, shell: false, mag: 90, reload: 2.4, spread: 0.014, half: [1.7, 3.3, 1.5], seatY: 4.6, camBack: 15, camUp: 6.5, respawn: 1e9 },
   heli: { kind: 'heli', name: 'HORNET GUNSHIP', hp: 900, maxSpeed: 26, accel: 10, turn: 1.6, reverse: 8, rate: 12, dmg: 16, shell: false, mag: 120, reload: 2.5, spread: 0.022, half: [1.4, 1.3, 3.6], seatY: 1.6, camBack: 13, camUp: 4.5, respawn: 50 },
@@ -71,8 +72,9 @@ export function buildVehicle(kind: VKind, team: number) {
   // the soldier at the controls (shown while someone drives)
   const driverFig = new THREE.Group(); driverFig.visible = false;
   { const sm = buildRobot(team, false); seatRobot(sm); sm.root.position.y = -0.8; driverFig.add(sm.root); (driverFig as any).soldier = sm; }
-  put(kind, root);
-  if (kind === 'heli') {
+  if (kind === 'truck') { const me = new THREE.Mesh(modules.truck.hi, m); me.castShadow = me.receiveShadow = true; root.add(me); parts.push(me); } else put(kind, root);
+  if (kind === 'truck') { at(turret, root, 0, 1.4, -1.2); turret.add(barrel); at(muzzle, barrel, 0, 0, 0.5); at(exhaust, root, 1.0, 0.9, 0.9); driverFig.scale.setScalar(0.01); }
+  else if (kind === 'heli') {
     at(turret, root, 0, 0.95, 2.0); put('heli_turret', turret); at(barrel, turret, 0, -0.05, 0.2); put('heli_barrel', barrel); at(muzzle, barrel, 0, 0, 1.25);
     const mr = at(new THREE.Group(), root, 0, 3.25, -0.2), tr = at(new THREE.Group(), root, 0.16, 2.95, -5.2); put('heli_rotor', mr); put('heli_tail', tr); rotors.push(mr, tr);
     for (const s of [-1, 1]) pods.push(at(new THREE.Object3D(), root, s * 1.65, 1.24, 0.85));

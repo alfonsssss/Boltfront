@@ -17,7 +17,7 @@ const groups = {};
 if (what === 'kit') {
   const { MAPS } = await src('src/maps.ts'), use = {};
   for (const m of MAPS) for (const id of new Set([...m.layout.half, ...m.layout.one].map((p) => p[0]).concat(m.layout.cover))) (use[id] ??= new Set()).add(m.id);
-  groups.kit_base = (id) => !use[id] || use[id].size > 2; for (const m of MAPS) groups[`kit_${m.id}`] = (id) => !!use[id] && use[id].size < 3 && use[id].has(m.id);
+  use.truck = undefined; groups.kit_base = (id) => !use[id] /* the truck and the event pieces turn up on every map */ || use[id].size > 2; for (const m of MAPS) groups[`kit_${m.id}`] = (id) => !!use[id] && use[id].size < 3 && use[id].has(m.id);
 } else {
   const { FIRST_GUNS } = await src('src/gunsets.ts'); const base = (n) => n.split('_')[0];
   groups.guns_a = (n) => FIRST_GUNS.includes(base(n)); mkdirSync('public/models/guns', { recursive: true });

@@ -217,6 +217,8 @@ export const sfx = {
   /** orbital laser hum/crackle, called a few times a second while it burns */
   laser(dist = 0, p?: P) { const a = att(dist * 0.6, 160); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.3); if (!c) return; toneTo(c, 120, 110, 0.36, 0.25 * a, 'sawtooth'); toneTo(c, 880, 840, 0.36, 0.05 * a, 'square'); noiseTo(c, 0.36, 5000, 1, 0.18 * a, 'highpass'); },
   /** streak ready chime */
+  /** three short beeps and a crackle: something is happening on the map */
+  radioCall() { noise(0.12, 2400, 1.2, 0.1, 'bandpass'); tone(1180, 1180, 0.07, 0.09, 'square', 0.1); tone(1180, 1180, 0.07, 0.09, 'square', 0.24); tone(1480, 1480, 0.16, 0.09, 'square', 0.38); noise(0.18, 2100, 1.2, 0.08, 'bandpass', 0.56); },
   ready() { tone(660, 660, 0.08, 0.1, 'triangle'); tone(990, 990, 0.16, 0.1, 'triangle', 0.09); },
   stinger(win: boolean) { const n = win ? [523, 659, 784, 1047] : [392, 349, 311, 262]; n.forEach((f, i) => { tone(f, f, 0.5, 0.09, 'triangle', i * 0.16); tone(f / 2, f / 2, 0.6, 0.06, 'sawtooth', i * 0.16); }); },
 };
