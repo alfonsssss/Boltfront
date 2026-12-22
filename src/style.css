@@ -10,7 +10,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20251f;-webkit-user-s
 #ui{position:fixed;inset:0;pointer-events:none;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800;color:var(--bone)}
 #pre{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800;color:var(--bone)}
 #ui button,#pre button{font-family:inherit;font-weight:800;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#ui kbd{display:inline-block;min-width:1.5em;padding:0 .35em;font:800 .86em/1.45 'Barlow Condensed',sans-serif;text-align:center;color:var(--ink);background:var(--bone);border-radius:.18em;text-shadow:none}
+#ui kbd{display:inline-block;min-width:1.5em;padding:0 .35em;font:800 max(11px,.86em)/1.45 'Barlow Condensed',sans-serif;text-align:center;color:var(--ink);background:var(--bone);border-radius:.18em;text-shadow:none}
 button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 
 /* ---------- HUD ---------- */

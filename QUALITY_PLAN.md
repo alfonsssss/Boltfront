@@ -269,3 +269,9 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - En vakt som skadas men överlever larmar efter 15 sekunder i stället för 30.
 - Skadan från vakterna är 33 till 54 % högre (0,55, 0,22 och 0,20).
 - Nybörjarspelaren, som aldrig smyger: lätt 12 av 12, normal 4 av 24, svår 0 av 12.
+
+## Genomgång mot CrazyGames krav (2026-12-22)
+
+- Provat på den färdiga versionen med en ersättare för deras SDK där annonser är avstängda, som i Basic Launch: ny spelare, alla menyer, uppdraget, resultat. Inga fel, inga anrop till andra servrar, ingen egen fullskärmsknapp, sparningen under 1 kB. 4 MB laddas ner före första matchen, 76 filer, 10 MB totalt.
+- Rättat: vapnen sköt 10 % långsammare i 60 Hz än i 144 Hz (nu lika i 30 till 240 Hz). Tangentsymboler är minst 11 px (deras minsta tillåtna textstorlek i 800x450).
+- Kvar: nya omslag och filmer (de gamla visar den gamla stilen), prov på riktig dator i Chrome, Edge och Safari.

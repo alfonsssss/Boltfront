@@ -751,7 +751,7 @@ export class Game {
     }
     if (u.mag <= 0) { this.startReload(u); u.fireT = 0.25; return; }
     const w = u.prim;
-    u.mag--; u.fireT = 1 / w.rate; this.stats.shots++;
+    u.mag--; u.fireT = 1 / w.rate + (u.fireT <= 0 && u.fireT > -0.04 ? u.fireT : 0); this.stats.shots++; // what the last frame ran over is taken off, so a gun fires as fast at 60 Hz as at 144
     const spread = this.spreadNow(); // the first shot is accurate; holding the trigger opens it
     this.bloomV = Math.min(0.035, this.bloomV + w.bloom);
     const o = this.camera.position.clone();
