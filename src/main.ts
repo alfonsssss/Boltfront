@@ -174,7 +174,7 @@ async function boot() {
   const dailyCommit = () => { dailyCheck(); const d = daily(); d.ids.forEach((id, k) => { if (!d.done[k]) d.prog[k] = Math.min(chById(id).n, dailyVal(k)); }); persist(); };
   (window as any).__daily = () => daily(); (window as any).__dailyCheck = () => dailyCheck();
   const show = (html: string) => { menu.close(); document.body.classList.remove('is-dead'); overlay.classList.remove('dead'); overlay.innerHTML = html; overlay.classList.add('show'); };
-  const hide = () => { menu.close(); document.body.classList.remove('is-dead'); overlay.classList.remove('show', 'dead'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
+  const hide = () => { menu.close(); hud.clearVerdict(); document.body.classList.remove('is-dead'); overlay.classList.remove('show', 'dead'); overlay.innerHTML = ''; document.body.classList.remove('battle-over', 'in-menu'); };
 
   const startPlay = () => {
     initAudio(); applySound();
@@ -299,7 +299,7 @@ async function boot() {
         <button class="b2 emenu">Main menu</button>
       </div>
     </div>`);
-    countUp(overlay); document.body.classList.remove('ending'); document.body.classList.add('battle-over');
+    countUp(overlay); hud.clearVerdict(); document.body.classList.remove('ending'); document.body.classList.add('battle-over');
     setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
     let busy = false;
     const leave = async (toMenu: boolean) => {

@@ -258,8 +258,9 @@ export class HUD {
   /** big centre banner (last stand, rank up); end = stays up while the battle is decided */
   banner(title: string, sub: string, color: string, end = false) {
     const b = $('.big-banner', this.root); $('.bt', b).textContent = title; $('.bs', b).textContent = sub;
-    b.style.setProperty('--bc', color); b.classList.remove('show', 'end'); void (b as HTMLElement).offsetWidth; b.classList.add(end ? 'end' : 'show');
+    b.style.setProperty('--bc', color); b.classList.remove('show', 'verdict'); void (b as HTMLElement).offsetWidth; b.classList.add(end ? 'verdict' : 'show');
   }
+  clearVerdict() { $('.big-banner', this.root).classList.remove('verdict'); }
   radioLog: { el: HTMLElement; t: number }[] = [];
   radioMsg(name: string, text: string) {
     const el = document.createElement('div'); el.innerHTML = `<b>${name}</b> ${text}`; $('.radio', this.root).appendChild(el);

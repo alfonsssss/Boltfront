@@ -63,8 +63,8 @@ button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 .big-banner .bt{font-size:2.3em;line-height:1;font-weight:900;color:var(--bc);text-shadow:0 2px 3px rgba(0,0,0,.7),0 0 14px rgba(0,0,0,.4)}
 .big-banner .bs{font-size:1.05em;margin-top:.15em}
 .big-banner.show{animation:msg 2.8s linear}
-.big-banner.end{animation:endb 1.9s ease-out forwards}
-.big-banner.end .bt{font-size:4.6em}
+.big-banner.verdict{animation:endb 1.9s ease-out forwards}
+.big-banner.verdict .bt{font-size:4.6em}
 @keyframes endb{0%{opacity:0;transform:scale(1.5)}18%{opacity:1;transform:none}100%{opacity:1;transform:scale(1.04)}}
 .capring{position:absolute;left:50%;top:calc(5.2em + var(--sat));transform:translateX(-50%);width:11em;text-align:center;opacity:0;transition:opacity .2s;font-size:max(12px,.95em)}
 .capring.show{opacity:1}
