@@ -935,6 +935,19 @@ export class Game {
     else { u.pos.y = ny; u.onGround = false; }
   }
 
+  /** An enemy and the player do not walk into each other: the eye would end up inside his head and he would not be seen. Each gives way by half; who has a wall behind him leaves it to the other. */
+  keepApart() {
+    const u = this.player, R = 0.95; if (!u.alive || u.vehicle) return;
+    for (const o of this.units) {
+      if (o === u || !o.alive || o.vehicle || !this.foe(o, u) || Math.abs(o.pos.y - u.pos.y) > 1.5) continue;
+      let dx = o.pos.x - u.pos.x, dz = o.pos.z - u.pos.z, d = Math.hypot(dx, dz); if (d >= R) continue;
+      if (d < 0.05) { dx = Math.sin(this.camYaw); dz = Math.cos(this.camYaw); d = 0; } else { dx /= d; dz /= d; }
+      const room = (w: Unit, s: number, k: number) => { const x = w.pos.x + dx * s * k, z = w.pos.z + dz * s * k; if (!fits(x, z, w.pos.y) || Math.abs(floorAt(x, z, w.pos.y) - w.pos.y) > STEP_UP) return false; w.pos.x = x; w.pos.z = z; return true; };
+      const gap = R - d, him = room(o, 1, gap / 2), me = room(u, -1, him ? gap / 2 : gap); if (him && !me) room(o, 1, gap / 2);
+      const v = u.vel.x * dx + u.vel.z * dz; if (v > 0) { u.vel.x -= dx * v; u.vel.z -= dz * v; }
+    }
+  }
+
   /** walking direction toward a spot nearby: straight when nothing is in the way, else along a short path around it */
   steerTo(u: Unit, tx: number, tz: number, ty?: number): [number, number] {
     const dx = tx - u.pos.x, dz = tz - u.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -1613,6 +1626,7 @@ export class Game {
     }
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; if ((b.t -= dt) <= 0) { this.booms.splice(i, 1); this.explode(b.p, b.owner, b.gad); } }
     // whoever is handled last in a frame acts on fresher information, so the order turns around every frame (this was why Ember kept winning)
+    this.keepApart();
     this.flip = !this.flip; this.frameN++; const nU = this.units.length;
     for (let k = 0; k < nU; k++) {
       const u = this.units[this.flip ? nU - 1 - k : k]; if (!u) continue;
@@ -1843,12 +1857,11 @@ export class Game {
     this.camRoll += ((u.alive && !u.vehicle && this.slideT > 0 && !this.reduceShake() ? 0.07 : 0) - this.camRoll) * Math.min(1, dt * 8);
     if (Math.abs(this.camRoll) > 0.001) this.camera.rotateZ(this.camRoll);
     this.fx.camPos.copy(cam);
-    // teammates right in front of the lens fade out instead of covering half the screen
+    // a teammate right in front of the lens turns see-through instead of covering half the screen. An enemy never does: he must be seen most of all up close
     for (const o of this.units) {
       if (o.isPlayer || !o.alive || o.vehicle) continue;
-      const dx = o.pos.x - cam.x, dy = o.pos.y + 1.1 - cam.y, dz = o.pos.z - cam.z;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      setRobotFade(o.model, d2 > 16 ? 1 : d2 < 2.25 ? 0 : (Math.sqrt(d2) - 1.5) / 2.5); // dither out, fully hidden under 1.5 m
+      const d = this.foe(o, u) ? 9 : Math.hypot(o.pos.x - cam.x, o.pos.y + 1.1 - cam.y, o.pos.z - cam.z);
+      setRobotFade(o.model, Math.max(0.35, Math.min(1, (d - 0.6) / 1.6)));
     }
     const fov = 70 - z * (70 - (u.vehicle ? 40 : u.weapon === 0 ? u.prim.zoomFov : 50)) + (u.vehicle || this.reduceShake() ? 0 : this.viewKick * Math.min(1.6, u.prim.kick * 34) * (1.1 - 0.7 * z));
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
