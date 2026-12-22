@@ -43,6 +43,8 @@ export interface MapDef {
   /** the flag that is defended in WAVES (one with houses and cover around it); default the middle one */
   waves?: number;
   layout: Layout;
+  /** how well the enemy hits the player's team here, set with tools/novice.cjs so that a beginner wins about half on Normal on every map */
+  foe?: number;
   /** minimap colours: low ground, high ground */
   mini: [RGB, RGB];
 }
@@ -70,7 +72,7 @@ const YARD: Place[] = [
 
 export const MAPS: MapDef[] = [
   {
-    id: 'island', name: 'Sunset Island', desc: 'Old town, harbour, shipyard and a bunker hill around the red bridge.',
+    id: 'island', foe: 1.27, name: 'Sunset Island', desc: 'Old town, harbour, shipyard and a bunker hill around the red bridge.',
     A: { x: -62, z: -44 }, B: { x: 104, z: -62 },
     shape: (x, z, fbm) => {
       let h = 5.2 + (fbm(x * 0.014 + 11, z * 0.014 + 7) - 0.5) * 7;
@@ -131,7 +133,7 @@ export const MAPS: MapDef[] = [
     mini: [[178, 160, 104], [112, 124, 66]],
   },
   {
-    id: 'snow', name: 'Snow Pass', desc: 'A trawler frozen into a mountain lake, a ski station and log cabins.',
+    id: 'snow', foe: 1.16, name: 'Snow Pass', desc: 'A trawler frozen into a mountain lake, a ski station and log cabins.',
     A: { x: -50, z: -62 }, B: { x: 66, z: -28 },
     shape: (x, z, fbm) => {
       const n = fbm(x * 0.014 + 3, z * 0.014 - 9), vx = Math.abs(x + 18 * Math.sin(z * 0.022)); // the pass snakes from base to base
@@ -176,7 +178,7 @@ export const MAPS: MapDef[] = [
     mini: [[232, 238, 248], [150, 156, 176]],
   },
   {
-    id: 'canyon', name: 'Canyon Run', desc: 'A red gorge under swaying rope bridges and an old mining town.',
+    id: 'canyon', foe: 1.2, name: 'Canyon Run', desc: 'A red gorge under swaying rope bridges and an old mining town.',
     A: { x: -58, z: -50 }, B: { x: 62, z: -46 },
     shape: (x, z, fbm) => {
       const n = fbm(x * 0.016 - 5, z * 0.016 + 21), az = Math.abs(z), top = mix(17, 9.5, ss(84, 116, az)) + (n - 0.5) * 3;
@@ -229,7 +231,7 @@ export const MAPS: MapDef[] = [
     mini: [[214, 140, 90], [168, 86, 60]],
   },
   {
-    id: 'volcano', name: 'Volcano Isle', desc: 'A power plant around a crater where the lava rises and falls.',
+    id: 'volcano', foe: 1.55, name: 'Volcano Isle', desc: 'A power plant around a crater where the lava rises and falls.',
     A: { x: -78, z: -40 }, B: { x: 74, z: -46 },
     shape: (x, z, fbm) => {
       const n = fbm(x * 0.02 + 17, z * 0.02 + 2), r = Math.hypot(x, z), rough = (fbm(x * 0.09, z * 0.09) - 0.5) * 3;
@@ -275,7 +277,7 @@ export const MAPS: MapDef[] = [
     mini: [[90, 84, 84], [60, 54, 56]],
   },
   {
-    id: 'hotel', name: 'Hotel Miramar', desc: 'Close quarters: two floors, a ballroom, a bar and a hall under a glass roof.',
+    id: 'hotel', foe: 0.91, name: 'Hotel Miramar', desc: 'Close quarters: two floors, a ballroom, a bar and a hall under a glass roof.',
     A: { x: -16, z: -24.3 }, B: { x: 19, z: 0 }, indoor: 10, base: 46, flagR: 5, view: 74,
     shape: () => 1.5, post: (x, z) => mix(4.5, -6, ss(0, 14, Math.max(Math.abs(x) - 30, Math.abs(z) - 64))),
     ground: { base: ['sand', [1.0, 0.95, 0.86]], alt: ['grass', [1.1, 0.95, 0.8]], rock: ['rock', [1.1, 1.02, 0.92]], beach: ['sand', [1, 0.97, 0.92]], road: ['paving', [1, 0.95, 0.88]], patch: 0.35, grass: 0, grassCol: ['#6f7238', '#b3a862'] },

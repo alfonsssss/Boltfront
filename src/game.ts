@@ -43,7 +43,8 @@ export const FL_CAP = 420;
 export const MATCH = { short: { final: 240, cap: 360 }, long: { final: 540, cap: 720 } };
 export interface SpawnOpt { key: number; x: number; z: number; yaw: number; label: string; ok: boolean; why: string; squad: boolean }
 // how much easier enemies go on the player: chance to hit, damage per hit, blast damage (and the most one blast can take)
-const DIFF = [{ chance: 0.42, dmg: 0.3, blast: 0.35, cap: 45 }, { chance: 0.5, dmg: 0.36, blast: 0.48, cap: 60 }, { chance: 0.85, dmg: 0.7, blast: 0.85, cap: 999 }];
+// (team: how well enemies hit the rest of the player's team; this is what decides who wins, the others decide how often the player falls)
+const DIFF = [{ chance: 0.42, dmg: 0.3, blast: 0.35, cap: 45, team: 0.8 }, { chance: 0.55, dmg: 0.4, blast: 0.5, cap: 60, team: 1 }, { chance: 0.85, dmg: 0.7, blast: 0.85, cap: 999, team: 1.1 }];
 export type SquadOrder = 'follow' | 'attack' | 'hold';
 /** metres of route left to the first flag when a battle starts */
 const START_RUN = 62;
@@ -824,6 +825,7 @@ export class Game {
     if (dist > w.botRange * 1.4) chance *= 0.3;
     if (u.isPlayer && this.novice) chance *= 0.45;
     if (t.isPlayer && this.hero) chance *= DIFF[this.opts.difficulty].chance; // the player is the hero: bots are a bit worse at hitting them
+    else if (u.team === 1 && this.hero && !this.race) chance *= DIFF[this.opts.difficulty].team * (CUR.foe ?? 1);
     chance = Math.max(0.04, chance);
     let hit = Math.random() < chance;
     if (hit) { // the bullet still has to get there: rocks, walls, trees and terrain in between stop it
