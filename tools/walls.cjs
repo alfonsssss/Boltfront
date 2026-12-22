@@ -6,10 +6,10 @@ const { chromium } = require('playwright');
   const r = await p.evaluate(async () => {
     const T = await import('/src/terrain.ts'), S = await import('/src/solids.ts'), A = await import('/src/arms.ts'), g = window.__game(), u = g.player; g.update = () => {}; g.camera.up.set(0, 1, 0); let s = 9; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const C = g.camera, V = (x, y, z) => C.position.clone().set(x, y, z), out = { thin: 0, thick: 0, leak: [], through: 0, none: 0 };
-    // rays at everything built: a box that is thicker than 0.8 m along the ray must stop the bullet
+    // rays at everything built: a box that is thicker than 0.6 m (the default depth; a sniper rifle manages 0.95) along the ray must stop the bullet
     for (let i = 0; i < 30000; i++) {
       const e = S.solids[Math.floor(R() * S.solids.length)], a = R() * 6.283, d = V(Math.sin(a), (R() - 0.5) * 0.3, Math.cos(a)).normalize(), c = V(e.x + (R() - 0.5) * e.hx, e.y + (R() - 0.5) * e.hy, e.z + (R() - 0.5) * e.hz), o = c.clone().addScaledVector(d, -(e.r + 2.5));
-      const t = T.rayHitWorld(o, d, 60); if (t >= 59) continue; const q = T.goThrough(o, d, t); if (!q) { out.none++; continue; } out.through++; const k = q.t - t; if (k > 0.57) out.leak.push([e.mat, k.toFixed(2)]);
+      const t = T.rayHitWorld(o, d, 60); if (t >= 59) continue; const q = T.goThrough(o, d, t); if (!q) { out.none++; continue; } out.through++; const k = q.t - t; if (k > 0.62) out.leak.push([e.mat, k.toFixed(2)]);
       // behind the far side there must be air: a ray straight back has to meet the far side at once
       const x = o.clone().addScaledVector(d, q.t + 0.03), back = T.rayHitWorld(x, d.clone().negate(), 1); if (back > 0.12) out.leak.push(['hole', back.toFixed(2), x.toArray().map((v) => +v.toFixed(1)).join(',')]);
     }

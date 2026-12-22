@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Game, MATCH, FL_CAP, MULTI, kindOf } from './game';
 import { kitById, maxHp } from './kits';
 import { RACE_GUNS, RACE_CAP } from './race';
+import { HOLD, LIVES, SECTIONS } from './mission';
 import { nextStreak, streakById } from './streaks';
 import { POINTS, MAP, viewR, pointY, height, WATER, roadAt } from './terrain';
 import { solids } from './solids';
@@ -19,6 +20,7 @@ const GOALS: Record<string, string> = {
   conquest: "Capture the flags. Hold more of them to drain the enemy's tickets.",
   frontline: 'One point at a time. Take the open point to push the front toward the enemy HQ.',
   arms: 'Everyone for themselves. Each kill hands you the next gun. A spade kill also knocks the victim back one.',
+  mission: 'You are alone. Clear the rooms, reach the launch computer behind the rocket and stop the launch.',
   waves: 'Defend the core at C. Kill every wave, spend scrap in the shop between waves.',
 };
 export const ICON: Record<string, string> = {
@@ -110,7 +112,7 @@ export class HUD {
 
   update(dt: number) {
     const g = this.g, r = this.root, p = g.player;
-    if (this.goalMode !== g.mode) { this.goalMode = g.mode; const t = GOALS[g.mode]; r.querySelectorAll('.goal').forEach((e) => (e.textContent = t)); r.classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('arms', !!g.race); document.body.classList.toggle('arms', !!g.race); $('.t0 .tn', r).textContent = $('.t1 .tn', r).textContent = ''; }
+    if (this.goalMode !== g.mode) { this.goalMode = g.mode; const t = GOALS[g.mode]; r.querySelectorAll('.goal').forEach((e) => (e.textContent = t)); r.classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('arms', !!g.race); $('.hud', r).classList.toggle('mission', !!g.mission); document.body.classList.toggle('arms', !!g.race); $('.t0 .tn', r).textContent = $('.t1 .tn', r).textContent = ''; }
     if (g.waves) { // waves: left = core health, right = enemies left this wave
       const W = g.waves; $('.t0 .tn', r).textContent = 'Core'; $('.t1 .tn', r).textContent = `Enemies left`;
       $('.t0 b', r).textContent = Math.ceil((W.coreHp / W.coreMax) * 100) + '%'; $<HTMLElement>('.t0 .bar i', r).style.width = (W.coreHp / W.coreMax) * 100 + '%';
@@ -120,6 +122,11 @@ export class HUD {
       $('.t0 .tn', r).textContent = `Your gun, of ${n}`; $('.t1 .tn', r).textContent = best.name;
       $('.t0 b', r).textContent = String(Math.min(n, me + 1)); $<HTMLElement>('.t0 .bar i', r).style.width = (me / n) * 100 + '%';
       $('.t1 b', r).textContent = String(Math.min(n, it + 1)); $<HTMLElement>('.t1 .bar i', r).style.width = (it / n) * 100 + '%'; $('.t1', r).classList.toggle('crit', it >= n - 2 && !g.over); $('.t0', r).classList.remove('crit');
+    } else if (g.mission) { // left = lives, right = guards still standing
+      const M = g.mission, all = LIVES[g.opts.difficulty];
+      $('.t0 .tn', r).textContent = M.lives === 1 ? 'Life left' : 'Lives'; $('.t1 .tn', r).textContent = 'Guards left';
+      $('.t0 b', r).textContent = String(M.lives); $<HTMLElement>('.t0 .bar i', r).style.width = (M.lives / all) * 100 + '%'; $('.t0', r).classList.toggle('crit', M.lives <= 1 && !g.over);
+      $('.t1 b', r).textContent = String(M.left); $<HTMLElement>('.t1 .bar i', r).style.width = (M.left / M.total) * 100 + '%'; $('.t1', r).classList.remove('crit');
     } else for (let t = 0; t < 2; t++) {
       $(`.t${t} b`, r).textContent = String(g.tickets[t]);
       $<HTMLElement>(`.t${t} .bar i`, r).style.width = (g.tickets[t] / g.opts.tickets) * 100 + '%';
@@ -136,9 +143,9 @@ export class HUD {
     const dEmpty = dr.on && dr.ammo <= 0;
     const T = input.touch, det = T ? 'tap the vehicle button' : 'press F', nv = g.nearVehicle;
     const useTxt = dEmpty ? `Out of ammo: ${det} to detonate (${Math.ceil(dr.t)} s)` : dr.on ? `Drone battery ${Math.ceil(dr.t)} s. ${T ? 'Tap the vehicle button' : 'Press F'} to detonate${T ? '' : ', hold S to slow down'}`
-      : veh ? (T ? '' : veh.air ? '' : 'F  Get out') : nv ? `${T ? 'Vehicle button:' : 'F '} ${nv.driver ? 'take over' : 'drive'} ${cap(nv.spec.name)}` : '';
+      : veh ? (T ? '' : veh.air ? '' : 'F  Get out') : nv ? `${T ? 'Vehicle button:' : 'F '} ${nv.driver ? 'take over' : 'drive'} ${cap(nv.spec.name)}` : g.mission?.near && !g.over ? (T ? 'Hold the vehicle button to stop the launch' : 'Hold F to stop the launch') : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive); up.classList.toggle('warn', dEmpty);
-    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on));
+    document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on || !!g.mission?.near));
     if (veh) {
       $('.ammo .wn span', r).textContent = veh.spec.kind === 'mech' ? 'Autocannon' : veh.spec.kind === 'heli' ? 'Chin gun' : veh.spec.kind === 'jet' ? 'Nose guns' : veh.spec.kind === 'boat' ? 'Bow gun' : veh.spec.shell ? 'Main cannon' : 'Turret gun'; 
       $('.ammo .cnt b', r).textContent = veh.reloadT > 0 || (veh.spec.shell && veh.fireT > 0) ? '...' : veh.spec.shell ? 'Ready' : String(veh.mag);
@@ -163,7 +170,7 @@ export class HUD {
     ret.className = gadAim ? 'reticle show ' + (p.gad.thrown ? 'lob' : 'launcher' + (g.gear.locked ? ' locked' : '')) : 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
     // capture progress if standing in a point
     let inPt = -1;
-    if (!g.race) POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
+    if (!g.race && !g.mission) POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
     const cr = $('.capring', r);
     const matters = inPt >= 0 && (g.points[inPt].contested || g.points[inPt].owner !== 0 || g.points[inPt].ctl < 0.999);
     if (matters) {
@@ -171,6 +178,8 @@ export class HUD {
       cr.classList.add('show'); cr.classList.toggle('cont', st2.contested);
       fg.style.width = k * 100 + '%'; fg.style.background = st2.ctl >= 0 ? TEAM_COLORS[0] : TEAM_COLORS[1];
       $('.capring .cl', r).textContent = st2.contested ? `Clear flag ${POINTS[inPt].name} to take it` : st2.owner === 0 ? `Flag ${POINTS[inPt].name} secured` : `Taking flag ${POINTS[inPt].name}`;
+    } else if (g.mission && g.mission.hold > 0) {
+      const fg = $<HTMLElement>('.capring .cb i', r); cr.classList.add('show'); cr.classList.remove('cont'); fg.style.width = (g.mission.hold / HOLD) * 100 + '%'; fg.style.background = '#ffb03a'; $('.capring .cl', r).textContent = 'Stopping the launch';
     } else cr.classList.remove('show');
     // compass and flags in one: straight ahead is to scale, everything outside +-60 degrees is squeezed in at the ends, so all flags always show
     { const cw = $<HTMLElement>('.compass', r).clientWidth || 1, yaw = g.camYaw, camp = g.camera.position, A = Math.PI / 3;
@@ -183,13 +192,14 @@ export class HUD {
         const f = el.querySelector('.fill') as SVGCircleElement, on = Math.abs(s2.ctl) < 0.999; f.style.strokeDashoffset = String(on ? 100 - Math.abs(s2.ctl) * 100 : 100); f.style.stroke = s2.owner < 0 ? (s2.ctl > 0 ? TEAM_COLORS[0] : TEAM_COLORS[1]) : '#f1eadb';
         const t = a < A && g.fronts[0].includes(i) ? `${dist} m` : ''; const em = el.querySelector('em')!; if (em.textContent !== t) em.textContent = t;
       });
-      { const M = g.moments, el = $<HTMLElement>('.cev', r), on = !!M?.kind; el.classList.toggle('on', on); if (on) { const dist = Math.round(Math.hypot(M!.pos.x - camp.x, M!.pos.z - camp.z)); place(el, Math.atan2(M!.pos.x - camp.x, M!.pos.z - camp.z), false); const t = `${dist} m`, em = el.querySelector('em')!; if (em.textContent !== t) em.textContent = t; } }
+      { const to = g.mission ? g.mission.next : g.moments?.kind ? [g.moments.pos.x, g.moments.pos.z] : null, el = $<HTMLElement>('.cev', r); el.classList.toggle('on', !!to); if (to) { const dist = Math.round(Math.hypot(to[0] - camp.x, to[1] - camp.z)); place(el, Math.atan2(to[0] - camp.x, to[1] - camp.z), false); const t = `${dist} m`, em = el.querySelector('em')!; if (em.textContent !== t) em.textContent = t; } }
       $('.compass', r).classList.toggle('hide', !p.alive); }
     // match clock (counts down to the time limit) + current front
-    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = g.waves ? Math.ceil(g.waves.state === 'break' ? g.waves.breakT : g.time) : Math.max(0, Math.ceil((g.race ? RACE_CAP : g.mode === 'frontline' ? FL_CAP : mt.cap) - g.time));
+    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = g.mission ? Math.floor(g.time) : g.waves ? Math.ceil(g.waves.state === 'break' ? g.waves.breakT : g.time) : Math.max(0, Math.ceil((g.race ? RACE_CAP : g.mode === 'frontline' ? FL_CAP : mt.cap) - g.time));
       const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
       const ft = g.waves ? (g.waves.state === 'break' ? `Next wave: ${g.waves.wave + 1}. Scrap ${g.waves.scrap}` : `Wave ${g.waves.wave}. Scrap ${g.waves.scrap}`)
         : g.race ? (g.race.next(p) ? `${['', '1st', '2nd', '3rd'][g.race.place(p)] ?? g.race.place(p) + 'th'} of ${g.units.length}. Next: ${g.race.next(p)!.name}` : 'Last gun: one more kill wins')
+        : g.mission ? (g.mission.at === SECTIONS.length - 1 ? 'Stop the launch: computer behind the rocket' : `${g.mission.section.name}: fight your way through`)
         : g.mode === 'frontline' ? `Fight for flag ${POINTS[g.fronts[0][0]].name}` : g.final ? `Final battle at ${POINTS[g.finalPoint].name}` : g.moments?.line() ?? '';
       const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
       $('.minfo', r).classList.toggle('final', g.final); }
@@ -208,7 +218,7 @@ export class HUD {
     const fe = $('.feed', r); if (fe.innerHTML !== fh) fe.innerHTML = fh;
     const ord = g.squadOrder === 'follow' ? 'following you' : g.squadOrder === 'hold' ? 'holding here' : `attacking ${POINTS[g.squadPoint]?.name ?? ''}`;
     if (ord !== this.ord) { this.ord = ord; this.ordT = 5; } this.ordT -= dt; // the squad line shows when the order changes, then it goes away
-    const sq = $('.sq', r); sq.classList.toggle('show', this.ordT > 0 && !g.race);
+    const sq = $('.sq', r); sq.classList.toggle('show', this.ordT > 0 && !g.race && !g.mission);
     if (this.ordT > 0) { const h = `<div class="st">Squad<b>${ord}</b>${input.touch ? '' : ' <kbd>T</kbd>'}</div>` + g.squad.map((u) => `<span class="${u.alive ? '' : 'dead'}">${u.name}</span>`).join(''); if (sq.innerHTML !== h) sq.innerHTML = h; }
     this.drawMini(); this.updatePops(dt);
     // events
@@ -216,6 +226,7 @@ export class HUD {
       if (e.type === 'captured') this.toast(e.data.team === 0 ? `Flag ${e.data.point} is ours` : `Flag ${e.data.point} lost`, TEAM_COLORS[e.data.team]);
       if (e.type === 'neutral' && e.data.team === 0) this.toast(`They are taking flag ${e.data.point}`, TEAM_COLORS[1]);
       if (e.type === 'kill') this.xpPop(100, `${e.data} down`, true);
+      if (e.type === 'section') this.banner(e.data.name, e.data.n === SECTIONS.length - 1 ? 'The launch computer is behind the rocket' : 'Checkpoint. You start again here if you go down', '#ffc466');
       if (e.type === 'moment') this.toast(e.data, '#ffc466');
       if (e.type === 'momentEnd') this.toast(e.data.text, e.data.team >= 0 ? TEAM_COLORS[e.data.team] : '');
       if (e.type === 'gun') this.toast(cap(e.data), '#ffc466', true);
@@ -349,7 +360,7 @@ export class HUD {
     // roads and buildings from above
     c.fillStyle = 'rgba(226,206,164,.5)'; for (let j = 0; j < 150; j++) for (let i = 0; i < 150; i++) if (roadAt((W / 2 - (i + 0.5) * px) / s, (W / 2 - (j + 0.5) * px) / s) > 0.5) c.fillRect(i * px, j * px, px + 0.4, px + 0.4);
     const cut = CUR.indoor ? pointY(2) + 1.2 : null; // a building is drawn as a floor plan: only what stands at chest height on the ground floor
-    if (cut !== null) { c.fillStyle = 'rgba(150,104,70,.9)'; c.fillRect(W / 2 - 26 * s, W / 2 - 36 * s, 52 * s, 72 * s); }
+    if (cut !== null) { c.fillStyle = 'rgba(150,104,70,.9)'; const [x0, z0, x1, z1] = CUR.plan ?? [-26, -36, 26, 36]; c.fillRect(W / 2 - x1 * s, W / 2 - z1 * s, (x1 - x0) * s, (z1 - z0) * s); }
     for (const q of solids) { if (cut !== null ? cut < q.y - q.hy || cut > q.y + q.hy || q.ramp : q.hx * q.hz < 0.5 || Math.max(q.hx, q.hz) < 1) continue; c.save(); c.translate(W / 2 - q.x * s, W / 2 - q.z * s); c.rotate(-Math.atan2(q.s, q.c)); c.fillStyle = q.hx * q.hz > 20 ? 'rgba(58,50,46,.85)' : 'rgba(70,60,54,.8)'; c.fillRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); if (cut !== null && Math.min(q.hx, q.hz) < 0.3) { c.strokeStyle = '#2b211c'; c.lineWidth = 2; c.strokeRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); } c.restore(); }
     c.fillStyle = 'rgba(24,20,28,.12)'; c.fillRect(0, 0, W, W);
     return cv;
@@ -369,8 +380,8 @@ export class HUD {
     const tx = (x: number) => W / 2 - (x - ox) * s, tz = (z: number) => W / 2 + (z + oz) * s;
     // pulsing ring on the current front(s)
     const pulse = (performance.now() / 1000) % 1.2 / 1.2;
-    if (!g.race) for (const i of g.fronts[0]) { const p = POINTS[i]; c.strokeStyle = `rgba(255,120,70,${1 - pulse})`; c.lineWidth = 4; c.beginPath(); c.arc(tx(p.x), tz(-p.z), 18 + pulse * 22, 0, Math.PI * 2); c.stroke(); }
-    if (!g.race) POINTS.forEach((p, i) => {
+    if (!g.race && !g.mission) for (const i of g.fronts[0]) { const p = POINTS[i]; c.strokeStyle = `rgba(255,120,70,${1 - pulse})`; c.lineWidth = 4; c.beginPath(); c.arc(tx(p.x), tz(-p.z), 18 + pulse * 22, 0, Math.PI * 2); c.stroke(); }
+    if (!g.race && !g.mission) POINTS.forEach((p, i) => {
       const st = g.points[i];
       c.fillStyle = st.owner === 0 ? TEAM_COLORS[0] : st.owner === 1 ? TEAM_COLORS[1] : '#e8e2d4';
       c.strokeStyle = '#141018'; c.lineWidth = 3;
@@ -395,7 +406,7 @@ export class HUD {
       c.fillStyle = TEAM_COLORS[v.team]; c.strokeStyle = '#141018'; c.lineWidth = 2;
       c.fillRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2); c.strokeRect(tx(v.pos.x) - s2, tz(-v.pos.z) - s2, s2 * 2, s2 * 2);
     }
-    if (g.moments?.kind) { const q = g.moments.pos; c.save(); c.translate(tx(q.x), tz(-q.z)); c.rotate(Math.PI / 4); c.fillStyle = '#ffc04a'; c.strokeStyle = '#141018'; c.lineWidth = 2.5; const e = 8 + pulse * 3; c.fillRect(-e, -e, e * 2, e * 2); c.strokeRect(-e, -e, e * 2, e * 2); c.restore(); }
+    if (g.moments?.kind || g.mission) { const q = g.mission ? { x: g.mission.next[0], z: g.mission.next[1] } : g.moments!.pos; c.save(); c.translate(tx(q.x), tz(-q.z)); c.rotate(Math.PI / 4); c.fillStyle = '#ffc04a'; c.strokeStyle = '#141018'; c.lineWidth = 2.5; const e = 8 + pulse * 3; c.fillRect(-e, -e, e * 2, e * 2); c.strokeRect(-e, -e, e * 2, e * 2); c.restore(); }
     const p = g.player;
     if (p.alive) {
       c.save(); c.translate(tx(p.pos.x), tz(-p.pos.z)); c.rotate(-g.camYaw);

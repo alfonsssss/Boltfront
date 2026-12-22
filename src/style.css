@@ -20,7 +20,7 @@ button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 .tk{display:flex;flex-direction:column;width:5.4em}
 .tk b{font-size:1.85em;line-height:.95;font-weight:900}
 .tk .tn{display:none;font-size:max(12px,.75em)}
-.waves .tk .tn,.arms .tk .tn{display:block}
+.waves .tk .tn,.arms .tk .tn,.mission .tk .tn{display:block}
 .t0{align-items:flex-end;color:#7fe0e8}.t1{align-items:flex-start;color:#ff9f6b}
 .tk .bar{width:100%;height:4px;margin-top:3px;background:rgba(0,0,0,.45)}
 .tk .bar i{display:block;height:100%;transition:width .2s}
@@ -311,3 +311,4 @@ body.has-streak .tb.streak{display:flex;background:var(--amber);color:var(--ink)
 .multi{position:absolute;left:50%;top:33%;transform:translateX(-50%);white-space:nowrap;font-size:1.9em;font-weight:800;letter-spacing:.01em;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55);animation:multi 1.7s cubic-bezier(.2,.9,.3,1) both;pointer-events:none}
 .multi i{font-style:normal;font-size:.6em;color:var(--amber2);margin-left:.45em}.multi.big{font-size:2.4em;color:var(--amber2)}.multi.big i{color:#fff}
 @keyframes multi{0%{opacity:0;transform:translateX(-50%) scale(1.7)}10%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
+.mission .cpt{display:none!important}

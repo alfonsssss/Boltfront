@@ -241,3 +241,16 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - **Waves indoors** never worked: the enemies came in at sea, 125 m out, and stayed there. They now come from the two ends of the building; the boss is an armoured soldier,
   because a walker or tank has no room. The core is only hurt by enemies on its own floor within 6 m.
 - Folder 8.9 MB.
+
+## Uppdraget Silo 9, skott genom väggar på alla banor, båten (2026-12-22, Alfons önskemål)
+
+- **Nytt läge Mission** (`src/mission.ts`): spelaren ensam mot vakterna i Silo 9, en lång bunker (`tools/blender/silo.py`) i sju delar: gård, vakthus, celler och kontor, lager, laboratorier, kontrollrum, raketschakt. Målet är datorn bakom raketen: håll F i 5 sekunder.
+- Vakterna jagar aldrig. De håller sin plats (högst 5 m bort), hör skott, varnar den som står nära, skjuter kvar mot väggen där spelaren försvann och kastar en granat om spelaren stannar där. Den som är nere kommer inte tillbaka. Vakterna i en del ställs ut först när spelaren når delen före.
+- Varje ny del är en återstart och ger full hälsa. Liv: 8, 7, 5 (lätt, normal, svår). Sju lådor med förband och ammunition, en gång var. Bästa tid sparas per svårighet (`mis`).
+- Uppmätt med nybörjarspelaren: 9 av 14 på normal, 6 av 6 på lätt, 0 av 4 på svår; 5 till 7 minuter. Högst 53 ritanrop och 275 000 trianglar.
+- Uppdraget har en egen bana som inte används i slagen (`solo`, `BATTLE_MAPS`). Slagets bana kommer tillbaka när man väljer ett annat läge (`back` i sparningen).
+- **Skott genom väggar** beror på vapen och avstånd till väggen (`PIERCE`, `wallPower` i `src/game.ts`). Pistol: på 3 m går nästan allt igenom, på 80 m inget. Automatkarbin: 47 % av skadan på 3 m, 12 % på 80 m. Prickskyttegevär: 60 % på 3 m, 50 % på 80 m. Test för alla banor: `tools/pierce.cjs`.
+- **Aurora Ferry**: skåp, soffor och lastpallar stod i flera dörrar. Flyttade. `tools/gaps.cjs` hittar glipor som ser öppna ut men inte går att gå igenom. Lösa lådor och tunnor inomhus ställs bara där man kommer förbi.
+- **Botarnas vägval**: `clearWalk` såg inte tunna väggar mellan två fria platser, så botar kunde gå rakt mot en vägg och fastna. Rättat.
+- Små fiender i Waves har vanlig storlek.
+- Nybörjarspelaren på normal efter ändringarna: båten 3 av 6, hotellet 4 av 6, ön 9 av 19, snön 4 av 6, kanjonen 3 av 6. Vulkanen hade blivit för svår (3 av 10), så `foe` gick från 1,55 till 1,4: 3 av 7.

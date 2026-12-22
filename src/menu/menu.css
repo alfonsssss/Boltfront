@@ -55,9 +55,12 @@
 .bmap span{position:absolute;left:0;right:0;bottom:0;padding:2.4em .8em .6em;font-size:max(13px,.98em);line-height:1.15;background:linear-gradient(transparent,rgba(18,20,17,.88) 55%)}
 .bmap b{display:block;font-size:1.5em}
 .bmap.sel::after{content:'';position:absolute;inset:0;border:3px solid var(--amber)}
-.bmap.loading img{opacity:.35}
+.bmap.loading img,.bmaps.loading img{opacity:.35}
+.bmission{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+.bmission ul{margin:0;padding:.2em 0 .2em 1em;list-style:none;display:flex;flex-direction:column;justify-content:center;gap:.8em;font-size:max(13px,1.15em);line-height:1.3;color:var(--mut)}
+.bmission li b{color:var(--bone)}
 .busy{cursor:progress}
-.bmodes{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6em}
+.bmodes{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6em}
 .bmode{padding:.5em .8em .6em;min-height:var(--tap);text-align:left;border:0;border-radius:2px;background:rgba(241,234,219,.1);font-size:max(13px,1em)}
 .bmode:hover{background:rgba(241,234,219,.2)}
 .bmode b{display:block;font-size:1.25em}.bmode b em{font-style:normal;font-size:.75em;color:var(--amber2)}.bmode span{color:var(--mut)}

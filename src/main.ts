@@ -14,7 +14,7 @@ import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav, walkableTo, setFlagY, navStats, flowDir, findPath, routeCost } from './nav';
 import * as solidsMod from './solids';
-import { MAPS, CUR, pickMap, mapFromUrl } from './maps';
+import { MAPS, BATTLE_MAPS, CUR, pickMap, mapFromUrl } from './maps';
 import { Tutorial } from './tutorial';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp } from './ui';
@@ -25,6 +25,7 @@ import { applyAtt, allowed } from './attach';
 import { loadGunModels, loadGun, loadAllGuns } from './guns';
 import { STREAKS, streakById } from './streaks';
 import { RACE_GUNS } from './race';
+import { SECTIONS } from './mission';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { ladder, nextStep } from './attach';
@@ -127,6 +128,7 @@ async function boot() {
     }
     orbit = false; hud.reset(); tut.stop(); document.body.classList.remove('ending', 'battle-over', 'is-dead');
     applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
+    if (!!CUR.solo !== (save.opts.mode === 'mission')) save.opts.mode = CUR.solo ? 'mission' : 'conquest'; // the mission and its building belong together
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts, ...(save.battles === 0 && !(window as any).__hold ? { difficulty: 0 } : {}) }); // the very first battle is a gentle one
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
@@ -197,7 +199,7 @@ async function boot() {
     state = 'paused';
     Platform.gameplayStop(); document.body.classList.add('in-menu');
     menu.pause({
-      canRedeploy: game.player.alive && !game.over && !game.race,
+      canRedeploy: game.player.alive && !game.over && !game.race && !game.mission,
       resume: () => startPlay(),
       redeploy: () => { sfx.click(); hide(); state = 'play'; game.redeploy(); },
       restart: () => { newGame(); startPlay(); },
@@ -259,7 +261,7 @@ async function boot() {
     show(`<div class="strip">
       <div class="sby">${killer ? `Taken down by<b class="${foe ? 'e' : ''}">${killer}</b>${foe ? (k!.vehicle ? k!.vehicle.spec.name.toLowerCase() : k!.prim.name) : ''}` : '<b>Redeploy</b>Pick where to go back in'}</div>
       <button class="go sgo"><span>DEPLOY</span>${touch ? '' : '<kbd>Space</kbd>'}</button>
-      <div class="sright">${game.race ? `<span>Gun ${game.race.at(game.player) + 1} of ${RACE_GUNS.length}<b>${game.race.weapon(game.player).name}</b></span>` : `<div class="spots">${spotsHtml()}</div>`}</div>
+      <div class="sright">${game.race ? `<span>Gun ${game.race.at(game.player) + 1} of ${RACE_GUNS.length}<b>${game.race.weapon(game.player).name}</b></span>` : game.mission ? `<span>${game.mission.lives === 1 ? 'Last life' : `${game.mission.lives} lives left`}<b>${game.mission.section.name}</b></span>` : `<div class="spots">${spotsHtml()}</div>`}</div>
       ${game.race ? '' : `<div class="srow"><div class="spots rides">${ridesHtml()}</div><button class="b2 sload">Loadout</button></div>`}
     </div>`);
     overlay.classList.add('dead'); document.body.classList.add('is-dead');
@@ -290,6 +292,8 @@ async function boot() {
     dailyCommit();
     const W = game.waves, reached = W ? W.wave : 0, best = W && reached > (save.waveBest ?? 0);
     if (W && best) save.waveBest = reached;
+    const M = game.mission, D = game.opts.difficulty, mins = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, was = save.mis?.[D] ?? 0, fast = !!M && winner === 0 && (!was || game.time < was);
+    if (fast) { save.mis = [0, 1, 2].map((k) => k === D ? Math.floor(game.time) : save.mis?.[k] ?? 0); }
     const xp = s.xp + (W ? 0 : winner === 0 ? 1500 : game.race ? Math.max(500, 1400 - 200 * game.race.place(game.player)) : 500);
     const before = rankOf(save.xp), xpBefore = save.xp;
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
@@ -306,22 +310,22 @@ async function boot() {
     const startPct = after > before ? 0 : pct(xpBefore, after), endPct = pct(save.xp, after), nx = nextUnlock(save.xp, save.owned);
     // best soldier of the battle (kills, flags, few deaths), from either army
     const mvp = [...game.units].sort((a, b) => (b.kills * 2 + b.caps * 3 - b.deaths * 0.5) - (a.kills * 2 + a.caps * 3 - a.deaths * 0.5))[0];
-    const next = W ? CUR : MAPS[(MAPS.findIndex((m) => m.id === CUR.id) + 1) % MAPS.length]; // the next battle is on the next map
+    const next = W || M ? CUR : BATTLE_MAPS[(BATTLE_MAPS.findIndex((m) => m.id === CUR.id) + 1) % BATTLE_MAPS.length]; // the next battle is on the next map
     const gap = Math.abs(game.tickets[0] - game.tickets[1]);
     const R = game.race, place = R ? R.place(game.player) : 0;
-    const line = R ? (winner === 0 ? `Through all ${RACE_GUNS.length} guns first` : R.at(R.winner!) >= RACE_GUNS.length ? `${R.winner!.name} got through all ${RACE_GUNS.length} guns first` : `Time. ${R.winner!.name} was ahead`) : W ? `You held out until wave ${reached}. ${best ? 'New best!' : `Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? (gap < 20 ? `That was close. ${CUR.name} is ours` : `${CUR.name} is ours`) : gap < 20 ? `So close. ${gap} tickets short` : `Ember Legion took ${CUR.name}`;
+    const line = M ? (winner === 0 ? `You stopped the launch in ${mins(game.time)}. ${fast ? 'Your best time!' : `Best: ${mins(was)}`}` : `Out of lives in part ${M.at + 1} of ${SECTIONS.length}: ${M.section.name.toLowerCase()}`) : R ? (winner === 0 ? `Through all ${RACE_GUNS.length} guns first` : R.at(R.winner!) >= RACE_GUNS.length ? `${R.winner!.name} got through all ${RACE_GUNS.length} guns first` : `Time. ${R.winner!.name} was ahead`) : W ? `You held out until wave ${reached}. ${best ? 'New best!' : `Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? (gap < 20 ? `That was close. ${CUR.name} is ours` : `${CUR.name} is ours`) : gap < 20 ? `So close. ${gap} tickets short` : `Ember Legion took ${CUR.name}`;
     show(`<div class="end ${winner === 0 ? 'win' : 'lose'}">
       <div>
-        <h1>${W ? 'Overrun' : winner === 0 ? 'Victory' : 'Defeat'}</h1>
+        <h1>${W ? 'Overrun' : M ? (winner === 0 ? 'Mission complete' : 'Mission failed') : winner === 0 ? 'Victory' : 'Defeat'}</h1>
         <div class="eline">${line}</div>
-        <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div>${R ? `<div><b data-n="${Math.min(RACE_GUNS.length, R.at(game.player) + 1)}">0</b><span>guns used</span></div><div><b data-n="${place}">0</b><span>place of ${game.units.length}</span></div>` : `<div><b data-n="${s.caps}">0</b><span>flags taken</span></div>`}<div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
+        <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div>${R ? `<div><b data-n="${Math.min(RACE_GUNS.length, R.at(game.player) + 1)}">0</b><span>guns used</span></div><div><b data-n="${place}">0</b><span>place of ${game.units.length}</span></div>` : M ? `<div><b data-n="${M.left}">0</b><span>guards left</span></div>` : `<div><b data-n="${s.caps}">0</b><span>flags taken</span></div>`}<div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
         <div class="exp"><div class="xr"><span>${RANKS[after]}</span><b>+<span data-n="${xp}">0</span> XP</b></div><div class="xbar"><i class="xpfill" style="width:${startPct}%"></i></div>
           ${newUn.length ? `<div class="enew">New: ${newUn.join(', ')}</div>` : after > before ? '<div class="enew">Promoted</div>' : ''}${nx ? `<div class="enx">${nx.left.toLocaleString('en')} XP to ${nx.u.name}</div>` : ''}</div>
         ${lad.length ? `<div class="elad">${lad.map((q) => `<div><b>${q.w.name}</b>${q.nx ? `<div class="xbar"><i style="width:${Math.round((q.now / q.nx.kills) * 100)}%"></i></div>` : ''}<span>${q.got.length ? `<em>New: ${q.got.map((g) => g.name).join(', ')}</em>` : ''}${q.nx ? `${q.nx.kills - q.now} more kill${q.nx.kills - q.now === 1 ? '' : 's'} for ${q.nx.name}` : 'Mastered'}</span>${q.got.length ? `<button class="b2 eput" data-w="${q.w.id}">Put it on</button>` : ''}</div>`).join('')}</div>` : ''}
-        <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kill${mvp.kills === 1 ? "" : "s"}${R ? '' : ` and ${mvp.caps} flag${mvp.caps === 1 ? "" : "s"}`}</div>
+        ${M ? '' : `<div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kill${mvp.kills === 1 ? "" : "s"}${R ? '' : ` and ${mvp.caps} flag${mvp.caps === 1 ? "" : "s"}`}</div>`}
       </div>
       <div>
-        <div class="next"><img alt="" src="${mapImg(next.id)}"><div class="nt">Next battle<b>${next.name}</b></div><button class="go enext"><span>${W ? 'TRY AGAIN' : 'NEXT BATTLE'}</span></button></div>
+        <div class="next"><img alt="" src="${mapImg(next.id)}"><div class="nt">${M ? 'Mission' : 'Next battle'}<b>${next.name}</b></div><button class="go enext"><span>${W || (M && winner) ? 'TRY AGAIN' : M ? 'PLAY AGAIN' : 'NEXT BATTLE'}</span></button></div>
         <button class="b2 emenu">Main menu</button>
       </div>
     </div>`);
@@ -394,7 +398,7 @@ async function boot() {
     if (e.type === 'final') { setLastStand(1); }
     if (e.type === 'over') { // slow motion and one big word, then the result
       sfx.stinger(e.data === 0); if (strikeEl) closeStrike(null); if (state === 'dead') hide(); state = 'over'; document.body.classList.add('ending');
-      hud.banner(game.waves ? 'Overrun' : e.data === 0 ? 'Victory' : 'Defeat', '', e.data === 0 ? '#7fe0e8' : '#ff9f6b', true);
+      hud.banner(game.waves ? 'Overrun' : game.mission ? (e.data === 0 ? 'Launch stopped' : 'Mission failed') : e.data === 0 ? 'Victory' : 'Defeat', '', e.data === 0 ? '#7fe0e8' : '#ff9f6b', true);
       setTimeout(() => { orbitA = Math.atan2(camera.position.x, camera.position.z); orbit = true; showOver(e.data); }, 2100);
     }
   };
@@ -440,7 +444,7 @@ async function boot() {
       if (go) { go.classList.toggle('wait', left > 0.01); const sp = go.firstElementChild!; if (sp.textContent !== t) sp.textContent = t; }
       deployT -= dt;
       if (left <= 0.01 && (deployWanted || (game.autopilot && deployT < -6))) deploy(); // idle deploy only for autopilot tests: the player chooses when to go back in
-      spotRefresh -= dt; // squad mates move and get into fights: refresh the deploy points a few times a second
+      if (game.mission) game.playerSpawnPoint = -1; spotRefresh -= dt; // squad mates move and get into fights: refresh the deploy points a few times a second
       if (spotRefresh <= 0) { spotRefresh = 0.3; for (const [sel, f] of [['.sright .spots', spotsHtml], ['.rides', ridesHtml]] as const) { const box = overlay.querySelector(sel), h = f(); if (box && box.innerHTML !== h) box.innerHTML = h; } }
     }
     if ((window as any).__view) (window as any).__view(camera); else game.updateCamera(dt);

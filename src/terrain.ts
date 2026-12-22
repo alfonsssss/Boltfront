@@ -199,12 +199,12 @@ export function lineOfSight(ax: number, ay: number, az: number, bx: number, by: 
 
 /** Ray march: returns distance to first terrain/obstacle hit, up to max. */
 /** Bullets go through thin things. How much of the damage is left behind the surface at distance t along the ray, and where the bullet comes out: null = it stops there.
- * Only drawn models let bullets through, never the ground. Wood, plaster and cloth take less than metal; a wall is about 0.3 m. */
-const PEN_MAX = 0.55, PEN_KEEP: Partial<Record<Mat, number>> = { wood: 0.85, cloth: 0.95, leaf: 1, metal: 0.6 };
-export function goThrough(o: THREE.Vector3, d: THREE.Vector3, t: number): { t: number; keep: number } | null {
-  const k = thickness(o.x, o.y, o.z, d.x, d.y, d.z, t, PEN_MAX); if (k < 0) return null; const m = PEN_KEEP[matOfLayer(lastLayer())] ?? 0.75;
+ * Only drawn models let bullets through, never the ground. Wood, plaster and cloth take less than metal; a wall is about 0.3 m. deep = the thickest wall this shot gets through. */
+const PEN_KEEP: Partial<Record<Mat, number>> = { wood: 0.85, cloth: 0.95, leaf: 1, metal: 0.6 };
+export function goThrough(o: THREE.Vector3, d: THREE.Vector3, t: number, deep = 0.6): { t: number; keep: number } | null {
+  const k = thickness(o.x, o.y, o.z, d.x, d.y, d.z, t, deep); if (k < 0) return null; const m = PEN_KEEP[matOfLayer(lastLayer())] ?? 0.75;
   const e = t + k + 0.01, x = o.x + d.x * e, y = o.y + d.y * e, z = o.z + d.z * e; if (height(x, z) > y || height(o.x + d.x * t, o.z + d.z * t) > o.y + d.y * t - 0.02) return null;
-  return { t: e, keep: m * (1 - 0.5 * k / PEN_MAX) };
+  return { t: e, keep: m * (1 - 0.5 * k / deep) };
 }
 export function rayHitWorld(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   let best = max;

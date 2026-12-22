@@ -3,7 +3,7 @@
 // plus a short local path search for cover spots, way points and squad positions.
 import { height, inLava, MAP, WATER, obstacles, POINTS, BASES } from './terrain';
 import { breathe, progress } from './breathe';
-import { near, solids, topAt, fits, STEP_UP } from './solids';
+import { near, solids, topAt, fits, STEP_UP, raySolids } from './solids';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** routes per point: 0 the shortest way, 1 and 2 prefer the west / east side of the map */
@@ -175,11 +175,13 @@ export function findPath(x: number, z: number, y: number, tx: number, tz: number
 }
 /** can a body walk the straight line? */
 export function clearWalk(x: number, z: number, y: number, tx: number, tz: number) {
-  const l = Math.hypot(tx - x, tz - z), n = Math.ceil(l / 0.8);
+  const l = Math.hypot(tx - x, tz - z), n = Math.ceil(l / 0.8), sx = (tx - x) / n, sz = (tz - z) / n, ox = (-(tz - z) / l) * 0.3, oz = ((tx - x) / l) * 0.3;
   for (let i = 1; i <= n; i++) {
     const px = x + ((tx - x) * i) / n, pz = z + ((tz - z) * i) / n, c = foot.of(pz) * foot.N + foot.of(px); let ok = false;
     for (let k = foot.first[c]; k < foot.first[c + 1]; k++) if (Math.abs(foot.y[k] - y) < 1) { y = foot.y[k]; ok = true; break; }
     if (!ok) return false;
+    // a thin wall fits between two places that are both free: feel for it at waist height, on both sides of the body
+    for (const q of [-1, 1]) if (raySolids(px - sx + ox * q, y + 0.9, pz - sz + oz * q, sx, 0, sz, 1) < 0.999) return false;
   }
   return true;
 }

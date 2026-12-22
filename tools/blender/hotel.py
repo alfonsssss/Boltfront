@@ -6,6 +6,7 @@ CREAM, STONE, WOOD, DARKW, CONC = '#f3e6cc', '#d9ccb0', '#a8784e', '#6b4f3a', '#
 GREEN, RED, BRASS, TEAL, TERRA = '#5f8a7a', '#8e3230', '#c39a4e', '#3f7f86', '#c98a68'
 BLUE, SAND, OCHRE, WHITE, ROSE, WINE, MOSS = '#4f7f8c', '#e0cba2', '#c99a5c', '#dfe4dc', '#b9705c', '#8f3f3a', '#6f8757'
 F2, ROOF, T = 4.2, 8.3, .3   # upper floor, roof, wall thickness
+WAIN = 'planks'              # what the lower part of the walls is covered with
 
 class At:
     """a model seen from a point of the hotel"""
@@ -21,7 +22,7 @@ class At:
             if c0 - u > .3:
                 for sd in wains:
                     q = (T / 2 + .02) * sd; mid = (u + c0) / 2; ln = c0 - u - .02
-                    for tex, cc, hh, yy, th in (('planks', low, .95, .5, .04), ('planks', DARKW, .09, 1.0, .09), ('planks', DARKW, .16, .09, .07)):
+                    for tex, cc, hh, yy, th in ((WAIN, low, .95, .5, .04), (WAIN, DARKW, .09, 1.0, .09), (WAIN, DARKW, .16, .09, .07)):
                         s.box(tex, cc, (ln, hh, th) if al == 0 else (th, hh, ln), (mid, y + yy, a[1] + q) if al == 0 else (a[0] + q, y + yy, mid))
             u = c1
         for sd, pc in zip((1, -1), paper or ()):  # wallpaper: one colour per side (+ = toward +z or +x)
@@ -33,7 +34,7 @@ class At:
             for c, w, b0, b1 in sorted(holes) + [(u1 + .5, 1, 0, 0)]:
                 pan(u, min(u1, c - w / 2), 1.0, h - .01); u = c + w / 2
                 if b1: pan(c - w / 2, u, b1 + .2, h - .01)
-            s.box('planks', DARKW, (u1 - u0, .14, .08) if al == 0 else (.08, .14, u1 - u0), ((u0 + u1) / 2, y + h - .07, a[1] + q) if al == 0 else (a[0] + q, y + h - .07, (u0 + u1) / 2))
+            s.box(WAIN, DARKW, (u1 - u0, .14, .08) if al == 0 else (.08, .14, u1 - u0), ((u0 + u1) / 2, y + h - .07, a[1] + q) if al == 0 else (a[0] + q, y + h - .07, (u0 + u1) / 2))
     def check(s, x0, x1, z0, z1, y, a, b, k=1.5):
         """checkered stone floor"""
         nx, nz = round((x1 - x0) / k), round((z1 - z0) / k); dx, dz = (x1 - x0) / nx, (z1 - z0) / nz; s.box('concrete', a, (x1 - x0, .02, z1 - z0), ((x0 + x1) / 2, y - .006, (z0 + z1) / 2))

@@ -9,7 +9,8 @@ export interface Save {
   tut?: boolean; map?: string; start?: string; weather?: string; startIn?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean;
   xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean;
   prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[];
-  waveBest?: number; arms2?: boolean; wk?: Record<string, number>; // arms2: unlocks moved to the new arsenal; wk: kills with each weapon
+  waveBest?: number; back?: string; mis?: number[]; // back: the battle map to return to after the mission; mis: best mission time (s) per difficulty
+   arms2?: boolean; wk?: Record<string, number>; // arms2: unlocks moved to the new arsenal; wk: kills with each weapon
   daily?: DailySave; opts: BattleOpts;
   vol?: { master: number; fx: number; music: number };
 }

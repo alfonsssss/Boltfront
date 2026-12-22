@@ -567,6 +567,7 @@ def deck(m): # steel platform on legs, 13 x 13 m, deck y=0, open in the middle o
 
 import hotel; hotel.register(mod, stairs)
 import ferry; ferry.register(mod, stairs)
+import silo; silo.register(mod, stairs)
 
 if __name__ == '__main__':
     out, js = sys.argv[1], sys.argv[2]; prev = sys.argv[3] if len(sys.argv) > 3 else None; only = sys.argv[4].split(',') if len(sys.argv) > 4 else None; data = {}; stat = {}

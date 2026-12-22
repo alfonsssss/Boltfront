@@ -36,7 +36,8 @@ export class World {
     const ims: Record<string, THREE.InstancedMesh> = {};
     for (const d of defs) { const im = new THREE.InstancedMesh(modules['d_' + d.t].hi, mat, 64); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); ims[d.t] = im; }
     let seed = 99; const rr = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    const free = (x: number, z: number) => height(x, z) > 1.5 && !inLava(x, z, height(x, z)) && fits(x, z, height(x, z) - 0.4, 0.9);
+    const free = (x: number, z: number) => height(x, z) > 1.5 && !inLava(x, z, height(x, z)) && fits(x, z, height(x, z) - 0.4, 0.9)
+      && (!CUR.indoor || [0, 1, 2, 3, 4, 5, 6, 7].every((k) => fits(x + Math.cos(k * 0.785) * 1.4, z + Math.sin(k * 0.785) * 1.4, height(x, z) - 0.4, 0.5))); // indoors there must be room to walk past it
     const add = (t: DType, x: number, z: number, ry: number) => {
       const im = ims[t], i = im.count; if (i >= 64 || !free(x, z)) return; im.count++; const d = defs.find((q) => q.t === t)!, y = height(x, z);
       const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry, false, t === 'barrel' ? 'metal' : 'wood'), shot: addShot(im.geometry, new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)) }; it.s.drawn = true;
@@ -47,7 +48,7 @@ export class World {
     POINTS.forEach((pt, pi) => {
       for (let k = 0, n = 0; k < 160 && n < (pi === 2 ? 2 : 4); k++) {
         const a = rr() * Math.PI * 2, d = pt.r * 0.4 + rr() * (pt.r + 10), x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d; if (!free(x, z) || !by(x, z) || roadAt(x, z) > 0.5) continue; n++;
-        const t: DType = rr() < 0.55 ? 'crate' : 'barrel', b = rr() * 6; for (let q = 0; q < 3; q++) if (q < 2 || rr() < 0.5) add(q === 1 && rr() < 0.4 ? (t === 'crate' ? 'barrel' : 'crate') : t, x + Math.cos(b + q * 1.05) * (q ? 0.95 : 0), z + Math.sin(b + q * 1.05) * (q ? 0.95 : 0), b + q * 0.4);
+        const t: DType = rr() < 0.55 ? 'crate' : 'barrel', b = rr() * 6; for (let q = 0; q < (CUR.indoor ? 1 : 3); q++) if (q < 2 || rr() < 0.5) add(q === 1 && rr() < 0.4 ? (t === 'crate' ? 'barrel' : 'crate') : t, x + Math.cos(b + q * 1.05) * (q ? 0.95 : 0), z + Math.sin(b + q * 1.05) * (q ? 0.95 : 0), b + q * 0.4);
       }
       for (let k = 0, n = 0; k < 30 && n < 2 && CUR.id !== 'ferry'; k++) { // a run of fence, three lengths in line
         const a = rr() * Math.PI * 2, d = pt.r + 6 + rr() * 14, x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d, tx = Math.cos(a + Math.PI / 2), tz = Math.sin(a + Math.PI / 2);

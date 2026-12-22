@@ -25,7 +25,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#20251f}
 <button class="hmap" data-go="battle"><span><b></b><u></u></span></button>
 </div></div></section></div></div></div>
 <script>(function(){
-var p=document.getElementById('pre'),s={},N={ferry:'Aurora Ferry',island:'Sunset Island',snow:'Snow Pass',canyon:'Canyon Run',volcano:'Volcano Isle',hotel:'Hotel Miramar'},M={frontline:'Frontline',waves:'Waves'},q=function(c){return p.querySelector(c)};
+var p=document.getElementById('pre'),s={},N={ferry:'Aurora Ferry',island:'Sunset Island',snow:'Snow Pass',canyon:'Canyon Run',volcano:'Volcano Isle',hotel:'Hotel Miramar',silo:'Silo 9'},M={frontline:'Frontline',waves:'Waves',arms:'Arms Race',mission:'Mission'},q=function(c){return p.querySelector(c)};
 try{s=JSON.parse(localStorage.boltfront_v1)||{}}catch(e){}
 var m=(/[?&]mapid=(\w+)/.exec(location.search)||[])[1]||s.start;if(!N[m])m='hotel';
 p.style.backgroundImage='url(./maps/home_'+m+'.jpg)';q('.hmap').style.backgroundImage='url(./maps/'+m+'.jpg)';q('.hmap b').textContent=N[m];q('.hmap u').textContent=M[(s.opts||{}).mode]||'Conquest';

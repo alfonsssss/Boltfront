@@ -10,7 +10,7 @@ interface TutState { t: number; moved: number; shots0: number; caps0: number; ab
 const STEPS: Step[] = [
   { id: 'move', text: (t) => t ? '<b>Left thumb</b> to run, <b>right thumb</b> to look around' : '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to run, mouse to look around', done: (s) => s.moved > 8, maxT: 12 },
   { id: 'shoot', text: (t) => t ? 'Hold the big button to <b>fire</b>, the one above it to <b>aim</b>' : '<b>Click</b> to fire, hold <b>right click</b> or <kbd>Q</kbd> to aim', done: (s, g) => g.stats.shots > s.shots0, maxT: 14 },
-  { id: 'flag', text: (_t, g) => `Stand by <b>flag ${POINTS[g.fronts[0][0]]?.name ?? 'C'}</b> to take it. Holding more flags than the enemy wins the battle`, done: (s, g) => g.stats.caps > s.caps0 || inRing(g), minT: 3, maxT: 30 },
+  { id: 'flag', text: (_t, g) => g.mission ? 'The guards hold their rooms. Look for their feet and shoot <b>through thin walls</b>' : `Stand by <b>flag ${POINTS[g.fronts[0][0]]?.name ?? 'C'}</b> to take it. Holding more flags than the enemy wins the battle`, done: (s, g) => !g.mission && (g.stats.caps > s.caps0 || inRing(g)), minT: 3, maxT: 30 },
   { id: 'abil', text: (t) => t ? 'The <b>bolt button</b> uses your special equipment' : '<kbd>X</kbd> uses your special equipment, <kbd>H</kbd> shows all keys', done: (s) => s.abil, maxT: 10 },
 ];
 function inRing(g: Game) { const p = g.player.pos; return POINTS.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r); }

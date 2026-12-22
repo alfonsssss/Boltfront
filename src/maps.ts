@@ -4,7 +4,7 @@
 //  - `half` is placed twice (turned 180 degrees around the middle), `one` once: every flag has its own place, at mirrored
 //    distances, and tools/sim.cjs checks that neither team gains from the difference
 // Layout units are metres, angles degrees; module names come from tools/blender/kit.py.
-export type MapId = 'island' | 'snow' | 'canyon' | 'volcano' | 'hotel' | 'ferry';
+export type MapId = 'island' | 'snow' | 'canyon' | 'volcano' | 'hotel' | 'ferry' | 'silo';
 
 type RGB = [number, number, number];
 /** module, x, z, turn, [height above the ground (or absolute with '=')], [tint] */
@@ -44,6 +44,10 @@ export interface MapDef {
   base?: number; flagR?: number; view?: number;
   /** the flag that is defended in WAVES (one with houses and cover around it); default the middle one */
   waves?: number;
+  /** only for the mission (src/mission.ts): not among the battle maps, never next in line */
+  solo?: boolean;
+  /** indoor maps: outline of the building on the minimap (x0, z0, x1, z1) */
+  plan?: [number, number, number, number];
   layout: Layout;
   /** how well the enemy hits the player's team here, set with tools/novice.cjs so that a beginner wins about half on Normal on every map */
   foe?: number;
@@ -133,33 +137,33 @@ export const MAPS: MapDef[] = [
         // car deck
         ['car', -3.2, -31.4, 8, 0.1, '#d9b04a'], ['car', 2.8, -20, 176, 0.1, '#7fa3a8'], ['pallets', -4.4, -16, 0, 0.1], ['crates', 4.6, -33.6, 0, 0.1], ['car', 3.6, -28.2, 184, 0.1, '#a8b0a4'], ['barrier', 0.4, -14.6, 0, 0.1],
         // stores, corridor, mess and crew room
-        ['f_locker', -10.2, -35.4, 0, 0.1], ['crate', -14, -31.4, 10, 0.1], ['f_locker', -14.6, -20.4, 90, 0.1], ['f_bunk', -14.3, -13.4, 0, 0.1], ['f_locker', -9.6, -17.4, 0, 0.1],
+        ['f_locker', -10.2, -35.4, 0, 0.1], ['crate', -14, -31.4, 10, 0.1], ['f_locker', -14.6, -20.4, 90, 0.1], ['f_bunk', -14.3, -13.4, 0, 0.1], ['f_locker', -12.9, -17.4, 0, 0.1],
         // engine room
         ['f_engine', 11, -30, 90, 0.1], ['f_engine', 9.4, -19.4, 90, 0.1], ['f_locker', 14.6, -33.6, -90, 0.1], ['gen', 7.6, -34.4, 0, 0.1],
         // cabins
-        ['f_bunk', 5.2, -34.6, 0, 3.5], ['f_bunk', 10.3, -34.6, 0, 3.5], ['f_bunk', 1.9, -25.2, 0, 3.5], ['f_locker', 8.8, -24.5, 180, 3.5], ['f_bunk', 5.2, -19.4, 0, 3.5], ['f_bunk', 10.3, -19.4, 0, 3.5], ['f_locker', 3.6, -12.5, 180, 3.5], ['f_bunk', 10.3, -13.6, 0, 3.5],
+        ['f_bunk', 5.2, -34.6, 0, 3.5], ['f_bunk', 10.3, -34.6, 0, 3.5], ['f_bunk', 1.9, -28.8, 0, 3.5], ['f_locker', 8.8, -24.5, 180, 3.5], ['f_bunk', 5.2, -19.4, 0, 3.5], ['f_bunk', 10.3, -19.4, 0, 3.5], ['f_locker', 3.6, -12.5, 180, 3.5], ['f_bunk', 10.3, -13.6, 0, 3.5],
         ['f_bunk', -10.3, -34.6, 0, 3.5], ['f_bunk', -1.9, -34.6, 0, 3.5], ['f_locker', -4.2, -24.5, 180, 3.5], ['f_bunk', -10.3, -25.4, 0, 3.5],
-        ['h_over', 3.2, -31.6, 100, 3.5], ['h_wardrobe', 7.4, -30.5, 180, 3.5], ['f_locker', 6.5, -28.6, 90, 3.5], ['h_table', 8.6, -26.6, 0, 3.5], ['h_sofa', 3.8, -29.4, 0, 3.5], ['f_locker', 1.8, -19.6, 90, 3.5], ['h_over', 8, -22, 30, 3.5], ['f_bunk', 6.6, -23, 0, 3.5], ['h_table', 3.6, -15.8, 0, 3.5], ['h_wardrobe', 8, -12.6, 180, 3.5],
-        ['h_over', -8.6, -31.4, 60, 3.5], ['f_locker', -6.5, -31, -90, 3.5], ['h_sofa', -3.4, -30.6, 180, 3.5], ['h_table', -8.4, -28.4, 0, 3.5], ['f_bunk', -5.4, -25.2, 0, 3.5],
+        ['h_over', 3.5, -32.4, 100, 3.5], ['h_wardrobe', 10, -30.5, 180, 3.5], ['f_locker', 6.5, -28.6, 90, 3.5], ['h_table', 8.6, -26.6, 0, 3.5], ['h_sofa', 4.2, -29.4, 0, 3.5], ['f_locker', 1.8, -19.6, 90, 3.5], ['h_over', 8.5, -21.7, 90, 3.5], ['f_bunk', 6.6, -23, 0, 3.5], ['h_table', 3.6, -15.8, 0, 3.5], ['h_wardrobe', 6.5, -14.4, 90, 3.5],
+        ['h_over', -8.6, -31.4, 60, 3.5], ['f_locker', -6.5, -31, -90, 3.5], ['h_sofa', -5.4, -31.4, 90, 3.5], ['h_table', -8.4, -28.4, 0, 3.5], ['f_bunk', -5.4, -25.2, 0, 3.5],
         // cafe and promenade
-        ['f_counter', -7.6, -22.4, 0, 3.5], ['f_mess', -8.4, -18, 90, 3.5], ['f_mess', -4, -14.6, 0, 3.5], ['h_over', -8.4, -14, 20, 3.5], ['crate', -13.2, -30, 10, 3.5], ['sandbags', -11.9, -21, 90, 3.5], ['crate', 12, -30.4, 0, 3.5], ['f_locker', 14.3, -13.6, -90, 3.5],
+        ['f_counter', -7.1, -22.2, 0, 3.5], ['f_mess', -8.4, -18, 90, 3.5], ['f_mess', -4, -14.6, 0, 3.5], ['h_over', -8.4, -14, 20, 3.5], ['crate', -14, -30, 0, 3.5], ['sandbags', -11.4, -20, 90, 3.5], ['crate', 12, -30.4, 0, 3.5], ['f_locker', 14.6, -13.6, -90, 3.5],
         // lounge
-        ['h_sofa', 10.2, -2.8, -90, 3.5], ['h_table', 7.4, -8.4, 0, 3.5], ['h_over', 7, 1.8, 80, 3.5], ['h_sofa', 9.8, 8, -90, 3.5], ['h_plant', 10.3, 11.2, 0, 3.5], ['sandbags', 12, -5.4, 90, 3.5],
+        ['h_sofa', 7.2, -4.4, 0, 3.5], ['h_table', 7.4, -8.4, 0, 3.5], ['h_over', 7, 1.8, 80, 3.5], ['h_sofa', 10.4, 8, -90, 3.5], ['h_plant', 10.3, 11.2, 0, 3.5], ['sandbags', 11.4, -7.6, 90, 3.5],
         // around the flag
-        ['car', -3.4, -9.2, 96, 0.1, '#b5523a'], ['barrier', 1.6, -5, 12, 0.1],
+        ['car', 0.6, -9, 96, 0.1, '#b5523a'], ['barrier', 1.6, -5, 12, 0.1],
       ]),
       one: afloat(4.5, [
         ['f_mid', 0, 0, 0],
         // A: the crew mess
-        ['f_mess', -12.6, -26.8, 0, 0.1], ['f_mess', -10.4, -21.4, 90, 0.1], ['h_shelf', -14.6, -24, 90, 0.1], ['h_over', -9.4, -27, 60, 0.1],
+        ['f_mess', -11.7, -26.8, 0, 0.1], ['f_mess', -10.4, -21.4, 90, 0.1], ['h_shelf', -14.6, -24, 90, 0.1], ['f_locker', -10, -29.6, 0, 0.1],
         // E: the same room as a field post
-        ['crates', 12.6, 26.8, 0, 0.1], ['sandbags', 10.4, 21.4, 90, 0.1], ['f_locker', 14.6, 24, -90, 0.1], ['h_over', 9.4, 27, 240, 0.1],
+        ['crates', 14.1, 27.4, 90, 0.1], ['sandbags', 10.4, 21.4, 90, 0.1], ['f_locker', 14.6, 24, -90, 0.1], ['h_over', 11.8, 25.6, 240, 0.1],
         // B: the workshop
-        ['f_mess', 12.6, -2.4, 90, 0.1], ['f_locker', 14.6, 2.2, -90, 0.1], ['crate', 8, 3.2, 0, 0.1], ['pallets', 8.2, -3.4, 0, 0.1],
+        ['f_mess', 12.4, -1.7, 90, 0.1], ['f_locker', 14.6, 2.2, -90, 0.1], ['crate', 8, 3.2, 0, 0.1], ['pallets', 6.9, -2.9, 0, 0.1],
         // D: the luggage room
-        ['h_luggage', -12.6, 2.4, 90, 0.1], ['f_locker', -14.6, -2.2, 90, 0.1], ['h_luggage', -8.2, -3.2, 0, 0.1], ['pallets', -8.2, 3.4, 0, 0.1],
+        ['h_luggage', -12.6, 2.4, 90, 0.1], ['f_locker', -14.6, -2.2, 90, 0.1], ['h_luggage', -8.2, -3.2, 0, 0.1], ['pallets', -6.9, 2.9, 0, 0.1],
         // side rooms: parts store and laundry
-        ['gen', 11, -9.4, 0, 0.1], ['h_shelf', 11, 8.6, 0, 0.1], ['f_locker', 8, 11.5, 180, 0.1], ['h_shelf', -11, -8.6, 0, 0.1], ['crates', -11, 9.4, 0, 0.1], ['f_locker', -8, -11.5, 0, 0.1],
+        ['gen', 11, -9.4, 0, 0.1], ['h_shelf', 11, 8.6, 0, 0.1], ['f_locker', 10.2, 11.5, 180, 0.1], ['h_shelf', -11, -8.6, 0, 0.1], ['crates', -11, 9.4, 0, 0.1], ['f_locker', -10.2, -11.5, 0, 0.1],
       ]),
     },
     mini: [[92, 122, 130], [160, 176, 172]],
@@ -324,7 +328,7 @@ export const MAPS: MapDef[] = [
     mini: [[214, 140, 90], [168, 86, 60]],
   },
   {
-    id: 'volcano', foe: 1.55, name: 'Volcano Isle', desc: 'A power plant around a crater where the lava rises and falls.',
+    id: 'volcano', foe: 1.4, name: 'Volcano Isle', desc: 'A power plant around a crater where the lava rises and falls.',
     A: { x: -78, z: -40 }, B: { x: 74, z: -46 },
     shape: (x, z, fbm) => {
       const n = fbm(x * 0.02 + 17, z * 0.02 + 2), r = Math.hypot(x, z), rough = (fbm(x * 0.09, z * 0.09) - 0.5) * 3;
@@ -369,8 +373,55 @@ export const MAPS: MapDef[] = [
     },
     mini: [[90, 84, 84], [60, 54, 56]],
   },
+  {
+    id: 'silo', solo: true, name: 'Silo 9', desc: 'Alone into a bunker full of guards. Stop the launch.',
+    A: { x: -14.5, z: -50 }, B: { x: 17, z: -26 }, indoor: 10, rooms: [36, 100, 3.5], plan: [-22, -60, 22, 72], base: 66, flagR: 3, view: 84,
+    // a level shelf in the hills, high ground on every side
+    shape: () => 1.5, post: (x, z, h) => { const d = Math.max(Math.abs(x) - 30, Math.abs(z) - 90); return mix(4.5, 4.5 + 26 * ss(0, 34, d) + 5 * Math.sin(x * 0.11) * Math.cos(z * 0.09) * ss(4, 20, d), ss(0, 6, d)) + 0 * h; },
+    ground: { base: ['dirt', [0.9, 0.9, 0.86]], alt: ['grass', [0.86, 0.92, 0.8]], rock: ['rock', [0.82, 0.84, 0.86]], beach: ['sand', [0.8, 0.8, 0.78]], road: ['concrete', [0.8, 0.8, 0.78]], patch: 0.5, grass: 0, grassCol: ['#6f7238', '#b3a862'] },
+    waves: 2,
+    layout: {
+      cover: [], trees: { pine: 1 }, treeCount: 150, bush: 0, palms: 0, pads: [{ x: 0, z: 0, hx: 26, hz: 84, h: 4.5, fall: 4, pave: 'concrete' }], roads: [],
+      half: [],
+      one: afloat(4.5, [
+        ['s_gate', 0, -52, 0], ['s_cells', 0, -32, 0], ['s_depot', 0, -6, 0], ['s_labs', 0, 25, 0], ['s_shaft', 0, 57, 0],
+        // the yard behind its fence
+        ...[-22, -18, -14, -10, -6, -2, 2, 6, 10, 14, 18, 22].map((x): Place => ['wall_high', x, -82, 0]), ...[-62, -66, -70, -74, -78, -80].flatMap((z): Place[] => [['wall_high', -24, z, 90], ['wall_high', 24, z, 90]]),
+        ['truck', -6.4, -76, 12], ['crates', 5, -74.4, 20], ['hesco', -9.6, -66.4, 0], ['barrier', 4.4, -67.4, 8], ['barrier', -3.4, -64.6, -6], ['sandbags', 10.6, -65, 0], ['cont', 17, -73, 90, 0, C5], ['gen', -19, -63.6, 0], ['pallets', -17, -72, 20], ['lamp', -11, -61.4, 180], ['lamp', 9.4, -61.4, 180], ['tent', 16, -64.6, 0],
+        // gatehouse
+        ['s_desk', -4.6, -53.4, 90, 0.1], ['barrier', 1.6, -52.6, 0, 0.1], ['h_sofa', 6.9, -57, -90, 0.1], ['crates', -6.4, -46.2, 0, 0.1],
+        ['f_locker', -20.4, -44.9, 180, 0.1], ['f_locker', -17.4, -44.9, 180, 0.1], ['f_locker', -11.6, -47.6, 90, 0.1], ['f_mess', -13, -56, 90, 0.1], ['f_locker', -21.4, -56, 90, 0.1], ['crate', -9.4, -58.6, 0, 0.1],
+        ['f_bunk', 21.2, -58.4, 0, 0.1], ['f_bunk', 21.2, -55, 0, 0.1], ['f_mess', 12.4, -57, 0, 0.1], ['f_locker', 11, -51.5, 0, 0.1], ['s_desk', 18, -47.4, 180, 0.1], ['h_shelf', 21.4, -47, -90, 0.1],
+        ['s_part', -3, -49.4, 0, 0.1], ['s_part', 3.8, -56.4, 90, 0.1], ['s_part', -17, -50, 90, 0.1], ['s_part', 16.4, -55.6, 90, 0.1], ['s_part', 17, -49.6, 90, 0.1],
+        // cells
+        ...[-42.6, -36.6, -30.6, -24.6].map((z): Place => ['f_bunk', -21, z, 0, 0.1]), ['f_bunk', -8.9, -36.8, 0, 0.1], ['f_bunk', -8.9, -24.8, 0, 0.1], ['crate', -15.4, -31.6, 0, 0.1], ['crates', -9.6, -39, 0, 0.1], ['barrier', -13.4, -26.4, 0, 0.1],
+        // offices
+        ['s_desk', -5, -40.6, 90, 0.1], ['s_desk', -1.4, -36.8, 0, 0.1], ['f_locker', 5.4, -43.5, 0, 0.1], ['h_over', -5.6, -34.4, 20, 0.1], ['s_desk', 8, -40.6, 0, 0.1], ['s_desk', 12.6, -40.6, 0, 0.1], ['s_desk', 8, -35.8, 180, 0.1], ['s_desk', 18.6, -37.4, 90, 0.1], ['h_shelf', 21.4, -41, -90, 0.1], ['h_shelf', 12.4, -32.5, 180, 0.1],
+        ['h_table', -4, -27.2, 0, 0.1], ['h_sofa', -6.8, -23, 90, 0.1], ['h_shelf', 1.4, -20.6, 180, 0.1], ['f_locker', -5, -31.5, 0, 0.1], ['s_desk', 9.6, -28, 90, 0.1], ['h_over', 15.4, -22.4, 70, 0.1], ['s_desk', 19.8, -28.6, -90, 0.1], ['sandbags', 12.2, -21.7, 90, 0.1], ['f_locker', 21.5, -24, -90, 0.1],
+        ['s_part', -3.2, -40.4, 90, 0.1], ['s_part', 1.8, -34.2, 0, 0.1], ['s_part', 10.4, -42.2, 90, 0.1], ['s_part', 10.4, -37.4, 90, 0.1], ['s_part', 15.4, -39.6, 90, 0.1], ['s_part', 17.4, -35, 0, 0.1], ['s_part', -1, -29.6, 90, 0.1], ['s_part', -1.4, -23.4, 90, 0.1], ['s_part', 7.4, -29.8, 90, 0.1], ['s_part', 12, -27, 0, 0.1], ['s_part', 16.2, -25.4, 0, 0.1], ['s_part', 17.4, -30, 90, 0.1],
+        // depot
+        ['s_shelf', -18, -12.4, 0, 0.1], ['s_shelf', -11.4, -12.4, 0, 0.1], ['s_shelf', -4.8, -12.4, 0, 0.1], ['cont', 3.4, -10.6, 90, 0.1, C1], ['s_shelf', -15, -6.4, 0, 0.1], ['s_shelf', -8.4, -6.4, 0, 0.1], ['cont', 8, -5, 0, 0.1, C2], ['cont', -4.4, -1, 90, 0.1, C3], ['s_shelf', -14.4, -0.4, 0, 0.1], ['crates', 1.6, -4.6, 30, 0.1], ['pallets', 3.6, 0.4, 0, 0.1], ['crates', -20, -17.4, 0, 0.1], ['crate', 9.8, -16.6, 0, 0.1], ['sandbags', -10.4, 2.6, 0, 0.1],
+        ['crates', -14, 6.9, 0, 3.5], ['sandbags', -5, 5, 0, 3.5], ['crate', 4.4, 6.6, 0, 3.5],
+        ['gen', 20.4, -14, 90, 0.1], ['gen', 15, -17.8, 0, 0.1], ['f_locker', 13, -8.4, 90, 0.1], ['crates', 20.6, -7.6, 0, 0.1], ['f_engine', 18.6, 0.2, 90, 0.1], ['h_shelf', 13, 5.4, 90, 0.1], ['pallets', 14, -3.6, 0, 0.1],
+        // servers
+        ...[-19, -15.4].flatMap((x): Place[] => [['s_rack', x, 11.6, 90, 0.1], ['s_rack', x, 16, 90, 0.1]]), ['s_rack', -9, 17, 0, 0.1], ['s_rack', -20.5, 23.6, 0, 0.1], ['s_rack', -13.4, 23.6, 0, 0.1], ['s_rack', -13.4, 28, 0, 0.1], ['gen', -8.4, 30.4, 0, 0.1], ['s_desk', -6.65, 23.4, -90, 0.1],
+        ['s_part', -12.6, 12, 90, 0.1], ['s_part', -12.4, 18.4, 90, 0.1], ['s_part', -10, 25.4, 0, 0.1], ['s_part', -17, 30, 90, 0.1],
+        // laboratories
+        ['s_bench', -2.6, 10.2, 0, 0.1], ['s_bench', 3.4, 15.4, 0, 0.1], ['s_bench', -3, 17.2, 0, 0.1], ['s_tank', 5.6, 9.8, 0, 0.1], ['s_bench', -2.6, 24, 90, 0.1], ['s_bench', 4.6, 27.4, 90, 0.1], ['s_tank', 6.4, 21.6, 0, 0.1], ['s_tank', -4.6, 30.4, 0, 0.1], ['barrier', 1.2, 26.6, 0, 0.1],
+        ['s_tank', 11, 17.6, 0, 0.1], ['s_tank', 14, 17.6, 0, 0.1], ['s_bench', 20, 13, 90, 0.1], ['s_bench', 14, 12, 0, 0.1], ['s_bench', 13, 25.6, 0, 0.1], ['s_bench', 19, 29.3, 0, 0.1], ['s_tank', 20.6, 21.6, 0, 0.1], ['f_locker', 11, 31.5, 180, 0.1],
+        ['s_part', 0.4, 13, 90, 0.1], ['s_part', -1, 22.4, 90, 0.1], ['s_part', 4, 24, 0, 0.1], ['s_part', 16.4, 15, 90, 0.1], ['s_part', 12.4, 14.4, 0, 0.1], ['s_part', 16.6, 21.8, 90, 0.1], ['s_part', 16, 26.6, 90, 0.1],
+        // control rooms
+        ['s_console', -5.4, 40.4, 180, 0.1], ['s_console', 5.4, 40.4, 180, 0.1], ['s_desk', -4.6, 35.6, 0, 0.1], ['s_desk', 6, 35.6, 0, 0.1], ['crates', -13, 40.4, 0, 0.1], ['f_locker', -21.4, 35.6, 90, 0.1], ['barrier', -16.6, 38, 0, 0.1], ['crates', 20.9, 33.5, 0, 0.1], ['barrier', 16, 37.4, 0, 0.1], ['gen', 11.6, 33.4, 0, 0.1],
+        // the launch shaft; the console on the far side of the rocket
+        ['s_console', 0, 66.2, 0, 0.1], ['sandbags', -5.4, 63.8, 0, 0.1], ['sandbags', 5.4, 63.8, 0, 0.1], ['crates', -9, 48.4, 0, 0.1], ['crates', 9, 48.8, 40, 0.1], ['cont', -12, 57, 0, 0.1, C1], ['cont', 12, 58, 0, 0.1, C4], ['barrier', -6.6, 51, 40, 0.1], ['barrier', 6.6, 51, -40, 0.1], ['pallets', -13, 65.6, 0, 0.1], ['crates', 13, 65.8, 0, 0.1], ['sandbags', -3.4, 69, 0, 3.5], ['sandbags', 4.4, 69, 0, 3.5],
+      ]),
+    },
+    mini: [[112, 116, 108], [84, 96, 78]],
+  },
 ];
 
+/** the maps for battles, in the order they are played */
+export const BATTLE_MAPS = MAPS.filter((m) => !m.solo);
 export let CUR: MapDef = MAPS[0];
 export function pickMap(id: string | undefined) { CUR = MAPS.find((m) => m.id === id) ?? MAPS[0]; return CUR; }
 /** ?mapid=snow overrides the saved map (tests) */

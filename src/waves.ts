@@ -145,7 +145,7 @@ export class Waves {
   private spawnOne(kind: 'n' | 'scrap' | 'shield') {
     const g = this.g, u = this.last = this.enemy();
     u.etype = kind; g.spawn(u); this.place(u);
-    u.model.root.scale.setScalar(kind === 'scrap' ? 0.78 : kind === 'shield' ? 1.12 : 1);
+    u.model.root.scale.setScalar(kind === 'shield' ? 1.12 : 1);
     u.spd = kind === 'scrap' ? 1.55 : kind === 'shield' ? 0.85 : 1;
     const k = 1 + 0.15 * (this.wave - 1); u.dmgMul = 1 + 0.1 * (this.wave - 1);
     u.hpMax = Math.round((kind === 'scrap' ? 45 : kind === 'shield' ? 170 : 100) * k); u.hp = u.hpMax;
