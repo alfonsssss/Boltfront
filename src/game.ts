@@ -598,7 +598,7 @@ export class Game {
     if (!inVehicle && victim.model.root.parent) { victim.model.root.position.copy(victim.pos); victim.model.root.rotation.y = victim.yaw; startDeath(victim.model, pv, this.scene); }
     else this.scene.remove(victim.model.root);
     this.fx.impact(tmpV2.copy(victim.pos).setY(victim.pos.y + 1.2), 'robot', this.teamCol[victim.team]);
-    sfx.clang(this.player.pos.distanceTo(victim.pos), victim.pos);
+    sfx.fall(this.player.pos.distanceTo(victim.pos), victim.pos);
     const id = cause ?? (attacker.vehicle ? attacker.vehicle.spec.kind : rocket ? attacker.gad.id : attacker.prim.id), w = !cause && !attacker.vehicle && !rocket ? kindOf(attacker.prim) : id;
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();

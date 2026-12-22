@@ -1,5 +1,5 @@
-// Procedural sound engine (no audio files -> tiny build).
-// Every sound is built from noise bursts and oscillators, layered, panned from the listener, muffled and delayed with
+// Sound engine: guns, hits and kills are short recordings (public/audio, made by tools/audio/build.py), everything else is made here.
+// The made sounds are built from noise bursts and oscillators, layered, panned from the listener, muffled and delayed with
 // distance (speed of sound), and sent to a shared generated-impulse reverb so far fights echo across the island.
 type P = { x: number; y?: number; z: number } | undefined;
 
@@ -38,7 +38,7 @@ export function initAudio() {
     const room = ctx.createConvolver(); room.buffer = rr; roomG = ctx.createGain(); roomG.gain.value = 0; openG = ctx.createGain(); openG.gain.value = OPEN;
     verbIn = ctx.createGain(); verbIn.gain.value = 0.55; const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 3200;
     verbIn.connect(vlp); vlp.connect(openG); openG.connect(conv); conv.connect(sfxBus); verbIn.connect(roomG); roomG.connect(room); room.connect(sfxBus);
-    startAmbience(); startMusic(); applyGains(0.01);
+    startAmbience(); startMusic(); applyGains(0.01); samplesReady = loadSamples(ctx);
     // test aid: RMS level of the mix
     const an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); const buf = new Float32Array(2048);
     (window as any).__voices = () => live.length; (window as any).__audioState = () => ctx?.state;
@@ -99,6 +99,22 @@ function toneTo(c: Ch, f0: number, f1: number, dur: number, vol: number, type: O
   const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   o.connect(g); g.connect(c.inp); o.start(t); o.stop(t + dur + 0.05);
 }
+// ---------- recordings ----------
+const TAKES: Record<string, number> = { rifle: 2, ak: 2, smg: 3, lmg: 4, pistol: 1, shotgun: 1, sniper: 1, kill: 1, hit: 1, head: 1 };
+const takes: Record<string, AudioBuffer[]> = {}, lastTake: Record<string, number> = {};
+export let samplesReady: Promise<unknown> = Promise.resolve();
+/** a file that does not arrive leaves the made sound in its place */
+const loadSamples = (c: AudioContext) => Promise.all(Object.entries(TAKES).flatMap(([n, k]) => Array.from({ length: k }, async (_, i) => {
+  try { const r = await fetch(`${import.meta.env.BASE_URL}audio/${n}${i + 1}.mp3`); if (r.ok) (takes[n] ??= []).push(await c.decodeAudioData(await r.arrayBuffer())); } catch { /* made sound instead */ }
+})));
+/** plays one take of a recording (never the same twice in a row); false = not loaded */
+function sampleTo(c: Ch, name: string, vol: number, rate = 1): boolean {
+  const l = takes[name]; if (!ctx || !l?.length) return false;
+  let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === lastTake[name]) i = (i + 1) % l.length; lastTake[name] = i;
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = l[i]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(c.inp); s.start(c.t); return true;
+}
+/** a hit, headshot or kill: centred and nearly dry */
+const mark = (name: string, vol: number) => { if (!takes[name]?.length) return false; const c = ui(); return !!c && sampleTo(c, name, vol); };
 /** UI / own-body sounds: centred, no distance */
 const ui = () => chain(0, 0, 0.04);
 const noise = (dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', when = 0) => { const c = ui(); if (c) noiseTo(c, dur, freq, q, vol, type, when); };
@@ -147,12 +163,26 @@ const GUN: Record<string, { crack: number; body: number; bodyF: number; mech: nu
   sup: { crack: 900, body: 0.3, bodyF: 700, mech: 3800, tail: 0.04, len: 0.05, vol: 0.22 },
 };
 
+/** which recording a gun uses and how much higher (>1) or lower it is played; silenced guns, the crossbow and the M79 are made */
+const REC: Record<string, [string, number]> = {
+  m4: ['rifle', 1], carbine: ['rifle', 0.96], rifle: ['rifle', 1.06], ak47: ['ak', 1], g3: ['ak', 0.88],
+  mp5: ['smg', 1], smg: ['smg', 1.1], mac10: ['smg', 0.93], m249: ['lmg', 1], lmg: ['lmg', 0.95], mg3: ['lmg', 1.06], mg: ['lmg', 0.92],
+  m9: ['pistol', 1.04], m93r: ['pistol', 1.08], m1911: ['pistol', 0.95], revolver: ['pistol', 0.86], magnum: ['pistol', 0.78],
+  m870: ['shotgun', 1], scatter: ['shotgun', 1.08], dbl: ['shotgun', 0.9], sawn: ['shotgun', 0.95],
+  m24: ['sniper', 1], svd: ['sniper', 1.08], lever: ['sniper', 1.12], rail: ['sniper', 0.82],
+};
+const REC_VOL = 1.6; // brings the recordings to the loudness the made guns had (tools/sounds.cjs)
+
 export const sfx = {
   shoot(dist = 0, id = 'rifle', p?: P) {
     const a = att(dist, 170); if (a < 0.015) return;
     const v = GUN[id] ?? GUN.rifle, near = dist < 3;
-    const c = chain(dist, near ? 0 : panOf(p), near ? 0.4 : 0.22); if (!c) return;
-    const A = v.vol * a;
+    const c = chain(dist, near ? 0 : panOf(p), !near ? 0.22 : takes[REC[id]?.[0]]?.length ? 0.06 + inside * 0.2 : 0.4); if (!c) return;
+    const A = v.vol * a, rec = REC[id];
+    if (rec && sampleTo(c, rec[0], A * REC_VOL * (near ? 1 : Math.max(0.35, 1 - dist / 35)), rec[1] * (0.97 + Math.random() * 0.06))) {
+      if (dist > 25) noiseTo(c, 0.25 + v.tail, 900, 0.6, A * v.tail * Math.min(1, dist / 60), 'lowpass', 0.05); // rolls over the hills
+      return;
+    }
     // 1. supersonic crack (sharp when close, gone when far: the lowpass in the chain eats it)
     noiseTo(c, 0.035 + v.len * 0.25, v.crack, 0.8, A * 0.9, 'highpass');
     // 2. body thump
@@ -229,11 +259,13 @@ export const sfx = {
     duck(0.6 * a);
   },
   rocket(p?: P, dist = 0) { const c = chain(dist, panOf(p), 0.2); if (!c) return; noiseTo(c, 0.5, 900, 0.8, 0.4 * att(dist), 'bandpass', 0, 300, 0.01); toneTo(c, 320, 90, 0.35, 0.12 * att(dist), 'sawtooth'); },
-  hit() { tone(1400, 1100, 0.05, 0.12, 'square'); noise(0.045, 420, 0.9, 0.3, 'lowpass'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
-  headshot() { noise(0.05, 520, 0.9, 0.34, 'lowpass'); tone(2100, 2600, 0.06, 0.14, 'triangle'); tone(1050, 1400, 0.09, 0.1, 'square', 0.015); noise(0.05, 7000, 3, 0.08, 'highpass'); },
-  /** n = how many in quick succession: each one a step higher and a little fuller */
-  kill(n = 1) { const r = Math.pow(2, Math.min(6, n - 1) * 2 / 12); noise(0.07, 240, 0.8, 0.4, 'lowpass'); tone(150, 60, 0.1, 0.3, 'sine'); tone(700 * r, 1400 * r, 0.09, 0.14, 'square'); tone(1050 * r, 2100 * r, 0.12, 0.1, 'square', 0.07); if (n > 1) { tone(1400 * r, 1400 * r, 0.22, 0.09, 'triangle', 0.15); tone(2100 * r, 2100 * r, 0.26, 0.06, 'triangle', 0.2); } },
+  hit() { if (mark('hit', 0.75)) return; tone(1400, 1100, 0.05, 0.12, 'square'); noise(0.045, 420, 0.9, 0.3, 'lowpass'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
+  headshot() { if (mark('head', 1)) return; noise(0.05, 520, 0.9, 0.34, 'lowpass'); tone(2100, 2600, 0.06, 0.14, 'triangle'); tone(1050, 1400, 0.09, 0.1, 'square', 0.015); noise(0.05, 7000, 3, 0.08, 'highpass'); },
+  /** n = how many in quick succession: a little louder, never higher (rising notes sound like unlocking something) */
+  kill(n = 1) { if (mark('kill', 1 + Math.min(4, n - 1) * 0.08)) return; const r = Math.pow(2, Math.min(6, n - 1) * 2 / 12); noise(0.07, 240, 0.8, 0.4, 'lowpass'); tone(150, 60, 0.1, 0.3, 'sine'); tone(700 * r, 1400 * r, 0.09, 0.14, 'square'); tone(1050 * r, 2100 * r, 0.12, 0.1, 'square', 0.07); if (n > 1) { tone(1400 * r, 1400 * r, 0.22, 0.09, 'triangle', 0.15); tone(2100 * r, 2100 * r, 0.26, 0.06, 'triangle', 0.2); } },
   hurt() { noise(0.14, 500, 1.5, 0.35); tone(300, 140, 0.12, 0.08, 'sawtooth'); },
+  /** a soldier goes down: cloth and gear on the ground */
+  fall(dist = 0, p?: P) { const a = att(dist, 60); if (a < 0.03) return; const c = chain(dist, panOf(p), 0.08); if (!c) return; noiseTo(c, 0.12, 300, 0.8, 0.4 * a, 'lowpass', 0.3); noiseTo(c, 0.1, 1100, 0.9, 0.08 * a, 'bandpass', 0.33); noiseTo(c, 0.1, 220, 0.8, 0.22 * a, 'lowpass', 0.46); },
   clang(dist = 0, p?: P) { const a = att(dist); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.2); if (!c) return; toneTo(c, 520, 260, 0.3, 0.12 * a, 'triangle'); toneTo(c, 1460, 1300, 0.25, 0.05 * a, 'sine'); noiseTo(c, 0.3, 3000, 2, 0.15 * a); },
   reload() { tone(400, 300, 0.05, 0.1, 'square'); noise(0.04, 3000, 3, 0.08, 'bandpass', 0.1); tone(600, 700, 0.05, 0.1, 'square', 0.25); },
   capture(good: boolean) { if (good) { tone(520, 520, 0.1, 0.12, 'triangle'); tone(780, 780, 0.18, 0.12, 'triangle', 0.1); tone(1040, 1040, 0.25, 0.08, 'triangle', 0.22); } else { tone(400, 400, 0.1, 0.12, 'triangle'); tone(300, 300, 0.2, 0.12, 'triangle', 0.1); } },
