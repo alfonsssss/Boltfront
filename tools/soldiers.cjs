@@ -1,51 +1,37 @@
-// node tools/soldiers.cjs [outDir] -> soldier close-ups: each team in every class (front + 3/4 back), a run pose, damaged, and a 30 m team-read shot
+// node tools/soldiers.cjs [outDir] [shot,shot] -> soldier pose sheet: every class, run cycle, aim, reload, crouch, hit, death, and how both teams read at 60 m
 const { chromium } = require('playwright');
 (async () => {
-  const out = process.argv[2] || 'shots/soldiers'; require('fs').mkdirSync(out, { recursive: true });
+  const out = process.argv[2] || '/tmp/soldiers', only = (process.argv[3] || '').split(',').filter(Boolean); require('fs').mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/crazygames|403|Failed to load/.test(m.text())) errs.push(m.text()); });
-  await p.goto('http://localhost:5230/?noauto&map=sunset'); await p.waitForTimeout(3000);
-  await p.click('.go'); await p.waitForTimeout(600);
-  await p.evaluate(() => {
-    document.querySelector('#ui').style.visibility = 'hidden';
-    const g = window.__game(); g.update = () => {}; g.updateCamera = () => {};
-    for (const u of g.units) u.model.root.visible = false;
-    g.viewGun.visible = false;
-  });
-  const KITS = ['rifleman', 'assault', 'engineer', 'recon', 'heavy', 'medic', 'pilot'];
-  const shots = [
-    { name: 'tide-front', team: 0, yaw: Math.PI, dist: 4.2 }, { name: 'ember-front', team: 1, yaw: Math.PI, dist: 4.2 },
-    { name: 'tide-back', team: 0, yaw: 0.5, dist: 4.2 }, { name: 'ember-back', team: 1, yaw: 0.5, dist: 4.2 },
-    { name: 'run', team: -1, yaw: Math.PI * 0.6, dist: 4.2, run: 1 }, { name: 'damaged', team: -1, yaw: Math.PI * 0.85, dist: 4.2, dmg: 1 },
-    { name: 'far30', team: -1, yaw: Math.PI, dist: 30 },
-  ];
-  for (const s of shots) {
-    await p.evaluate(([s, KITS]) => {
-      const g = window.__game(), S = window.__soldier, H = window.__height, cam = g.camera;
-      (g._row || []).forEach((m) => m.root.parent?.remove(m.root));
-      const cx = -30, cz = -40, n = 7, row = [];
-      for (let i = 0; i < n; i++) {
-        const team = s.team >= 0 ? s.team : i % 2, kit = s.team >= 0 ? KITS[i] : KITS[(i * 3) % 7];
-        const m = S.buildRobot(team, false); S.setKitLook(m, kit, true); S.setGun(m, ['rifle', 'smg', 'lmg', 'dmr', 'scatter', 'carbine', 'rail'][i % 7]);
-        const sp = s.dist > 20 ? 2.4 : 1.25, x = cx + (i - (n - 1) / 2) * sp, z = cz + s.dist;
-        m.root.position.set(x, H(x, z), z); m.root.rotation.y = s.yaw; g.scene.add(m.root);
-        if (s.dmg) S.setRobotDamaged(m, true);
-        for (let f = 0; f < 3; f++) S.animateRobot(m, s.run ? 0.9 + i * 0.7 : 0, s.run ? 1 : 0, 0, 1 + f * 0.016);
-        if (s.run) m.sprint = i % 2;
-        S.animateRobot(m, s.run ? 0.9 + i * 0.7 : 0, s.run ? 1 : 0, 0, 2);
+  const p = await b.newPage({ viewport: { width: 1280, height: 480 } });
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/crazygames|403|Failed to load|ERR_/.test(m.text())) errs.push(m.text().slice(0, 600)); });
+  await p.goto('http://localhost:5230/?noauto&map=sunset&mapid=canyon'); await p.waitForFunction(() => window.__game && window.__game(), null, { timeout: 60000 });
+  await p.waitForFunction(() => window.__frame && window.__state && document.querySelector('.overlay.show, .menu'), null, { timeout: 60000 });
+  await p.evaluate(() => { window.__hold = true; document.querySelector('#ui').style.display = 'none'; });
+  const GUNS = ['ak47', 'm4', 'm249', 'mp5', 'm870', 'svd', 'm24', 'm9'], KITS = ['rifleman', 'assault', 'engineer', 'recon', 'heavy', 'medic', 'pilot', 'rifleman'];
+  const shots = {
+    front: { yaw: Math.PI - 0.25 }, back: { yaw: 0.5 }, side: { yaw: Math.PI / 2, amt: 0 }, run: { yaw: Math.PI / 2, amt: 0.75, cyc: 1 }, sprint: { yaw: Math.PI / 2, amt: 1, cyc: 1, sprint: 1 }, walk: { yaw: Math.PI / 2, amt: 0.35, cyc: 1, aim: 0 },
+    strafe: { yaw: Math.PI, amt: 0.7, cyc: 1, mx: 1, mz: 0 }, reload: { yaw: Math.PI - 0.6, reload: 1 }, crouch: { yaw: Math.PI / 2 + 0.4, crouch: 1 }, hit: { yaw: Math.PI / 2, hit: 1 }, death: { yaw: Math.PI / 2, death: 1 }, seat: { yaw: Math.PI / 2 + 0.3, seat: 1 }, far: { yaw: Math.PI, dist: 60, fov: 14 },
+  };
+  for (const [name, s] of Object.entries(shots)) {
+    if (only.length && !only.includes(name)) continue;
+    await p.evaluate(([s, KITS, GUNS]) => {
+      const g = window.__game(), S = window.__soldier, T = window.__T, sc = window.__scene; (window._row || []).forEach((m) => sc.remove(m.root));
+      for (const u of g.units) u.model.root.visible = false; for (const v of g.vehicles) v.root.visible = false;
+      const cx = 0, cz = -113, d = s.dist || 6.6, row = window._row = [], y = T.floorAt(cx, cz + d, 40);
+      for (let i = 0; i < 8; i++) {
+        const m = S.buildRobot(i % 2, false); S.setKitLook(m, KITS[i], true); S.setGun(m, GUNS[i]); const x = (i - 3.5) * (s.death ? 1.6 : 1.28), q = i / 8;
+        m.root.position.set(cx + x, y, cz + d); m.root.rotation.y = s.yaw; sc.add(m.root);
+        m.aim = s.aim ?? 1; m.sprint = s.sprint || 0; m.crouch = s.crouch || 0; m.mx = s.mx ?? 0; m.mz = s.mz ?? 1; m.lookT = 99; if (s.reload) m.reload = 0.05 + q; if (s.hit) { m.stagger = 1; m.hitX = Math.sin(i * 0.8); m.hitZ = Math.cos(i * 0.8); }
+        if (s.seat) S.seatRobot(m); else S.animateRobot(m, s.cyc ? q * Math.PI * 2 : 0, s.amt || 0, 0, 1);
+        if (s.death) { S.startDeath(m, { x: Math.cos(i * 0.9) * 5, y: 1, z: Math.sin(i * 0.9) * 5, length() { return 5; } }, sc); }
         row.push(m);
       }
-      g._row = row;
-      const ch = H(cx, cz);
-      cam.position.set(cx, ch + (s.dist > 20 ? 2.2 : 1.45), cz); cam.lookAt(cx, ch + (s.dist > 20 ? 1.0 : 1.1), cz + s.dist);
-    }, [s, KITS]);
-    await p.waitForTimeout(500);
-    await p.screenshot({ path: `${out}/${s.name}.png` });
+      if (s.death) for (let i = 0; i < 8; i++) { const dt = 1 / 60, m = window._row[i]; for (let t = 0; t < (i + 1) * 0.28; t += dt) S.updateDying(dt, T.floorAt, { puff() {}, dust() {} }, m); }
+      const L = [cx, y + (s.death ? 0.7 : 0.93), cz + d]; g.update = () => {}; g.viewGun.visible = false;
+      window.__view = (c) => { c.position.set(cx, y + 1.5, cz + (s.dist ? 0 : -1.4)); c.lookAt(...L); c.fov = s.fov || 32; c.updateProjectionMatrix(); g.viewGun.visible = false; };
+    }, [s, KITS, GUNS]);
+    await p.evaluate(() => { const t = performance.now(); window.__frame(t); window.__frame(t + 1); window.__frame(t + 2); }); await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 88 });
   }
-  // first-person view
-  await p.evaluate(() => { const g = window.__game(); (g._row || []).forEach((m) => m.root.parent?.remove(m.root)); delete g.updateCamera; });
-  await p.evaluate(() => { const g = window.__game(); g.updateCamera = Object.getPrototypeOf(g).updateCamera.bind(g); g.camYaw = 0.6; g.camPitch = -0.05; });
-  await p.waitForTimeout(500); await p.screenshot({ path: `${out}/fp.png` });
-  console.log(errs.length ? 'ERR ' + errs.join(' | ') : 'ok'); await b.close();
+  console.log(errs.length ? errs.slice(0, 5).join('\n') : 'ok'); await b.close();
 })();

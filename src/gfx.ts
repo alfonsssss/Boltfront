@@ -50,19 +50,20 @@ export function buildSky() {
         vec2 q = d.xz / max(d.y + 0.12, 0.05);
         float cl = 0.0;
         if (h > 0.02 && h < 0.75) {
-          // soft round puffs (cartoon cumulus) instead of long streaks
-          cl += smoothstep(0.52, 0.66, fbm(q * vec2(0.7, 1.3) + vec2(uTime * 0.004, 0.0))) * 0.85;
-          cl += smoothstep(0.56, 0.7, fbm(q * vec2(1.2, 2.2) + vec2(-uTime * 0.007, 3.1))) * 0.5;
-          cl += smoothstep(0.6, 0.8, fbm(q * vec2(2.0, 3.6) + vec2(uTime * 0.011, 7.7))) * 0.25;
+          // weathered fair-weather cloud: wide broken banks with thin edges
+          vec2 w = q + 0.35 * vec2(n2(q * 1.7), n2(q * 1.7 + 9.0));
+          float f1 = fbm(w * vec2(0.55, 0.9) + vec2(uTime * 0.003, 0.0)), f2 = fbm(w * vec2(1.9, 2.6) + vec2(-uTime * 0.005, 3.1));
+          cl = smoothstep(0.5, 0.86, f1 + (f2 - 0.5) * 0.42);
+          cl += smoothstep(0.5, 0.9, fbm(w * vec2(0.5, 3.0) + 7.7)) * 0.22;
           cl *= smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.45, 0.75, h));
           cl = clamp(cl * uCloud + (uCloud - 1.0) * 0.35 * smoothstep(0.02, 0.2, h), 0.0, 1.0);
         }
         vec3 cloudCol = mix(cloudA, cloudB, pow(sd, 3.0) * 0.8 + 0.2) + vec3(0.9, 0.95, 1.1) * uFlash;
-        cloudCol = mix(cloudCol, cloudB * 1.15 + vec3(0.08), smoothstep(0.55, 1.0, cl) * 0.45); // lit puffy tops
+        cloudCol = mix(cloudB * 1.05, cloudCol, smoothstep(0.25, 1.0, cl) * 0.75); // bright thin edges, greyer middles
         c = mix(c, cloudCol, clamp(cl, 0.0, 0.92)) + vec3(0.25, 0.28, 0.35) * uFlash;
         // sun disc + glow (HDR so it blooms)
-        c += (sunCol * pow(sd, 6.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(sd, 60.0) * 0.8) * uSunDisc;
-        c += vec3(4.0, 3.0, 1.9) * smoothstep(0.9993, 0.9997, sd) * uSunDisc;
+        c += (sunCol * pow(sd, 7.0) * 0.32 + vec3(1.0, 0.75, 0.45) * pow(sd, 90.0) * 0.45) * uSunDisc;
+        c += vec3(4.0, 3.2, 2.2) * smoothstep(0.99955, 0.99985, sd) * uSunDisc;
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -92,7 +93,7 @@ export function setShadowQuality(sun: THREE.DirectionalLight, q: Quality) {
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); (sun.shadow as any).map = null; }
   const sc = sun.shadow.camera; const r = 40;
   sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix();
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.045; sun.shadow.radius = 3;
+  sun.shadow.bias = -0.00012; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3;
 }
 
 const tmp = new THREE.Vector3();
@@ -110,7 +111,7 @@ export function followSun(sun: THREE.DirectionalLight, center: THREE.Vector3) {
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.3 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU, uNV: nightVisionU, uPx: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.16 }, uTime: shared.uTime, uCA: { value: 1 }, uGrain: { value: 1 }, uExposure: { value: 0.95 }, uWarm: { value: 1 }, uTherm: thermalU, uNV: nightVisionU, uPx: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   // Tone mapping + sRGB output + grade + edge chromatic aberration + film grain in ONE pass (replaces OutputPass).
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uTime, uCA, uGrain, uExposure, uWarm, uTherm, uNV; uniform vec2 uPx; varying vec2 vUv;
@@ -119,7 +120,7 @@ const GradeShader = {
     float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main(){
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
-      vec2 off = d * r2 * 0.012 * uCA;
+      vec2 off = d * r2 * 0.002 * uCA;
       vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       vec3 raw = c;
       c = aces(c);
@@ -163,16 +164,13 @@ const GradeShader = {
         g *= 0.96 + 0.04 * sin(vUv.y * 900.0 + uTime * 40.0);
         gl_FragColor = vec4(pow(max(g, 0.0), vec3(1.0 / 2.2)), 1.0); return;
       }
-      // pull pink/magenta out of the mid tones (sunset stays warm gold instead of candy pink)
-      float mag = clamp((c.r + c.b) * 0.5 - c.g, 0.0, 1.0);
-      c = mix(c, vec3(l) * vec3(1.06, 1.0, 0.92), mag * 0.45);
-      c = mix(vec3(l), c, 1.16); // saturated like Avalanche, but not neon
+      c = mix(vec3(l), c, 1.06);
       c = c / (1.0 + max(c - 0.86, 0.0) * 1.4); // soft shoulder: no blown-out surfaces
       // split tone: gold highlights, cool blue shadows
-      c += vec3(0.05, 0.025, -0.03) * uWarm * smoothstep(0.45, 0.95, l) + vec3(-0.025, 0.0, 0.035) * (1.0 - smoothstep(0.03, 0.35, l));
+      c += vec3(0.03, 0.014, -0.02) * uWarm * smoothstep(0.4, 0.95, l) + vec3(-0.004, 0.0, 0.007) * (1.0 - smoothstep(0.03, 0.35, l));
       c *= 1.0 - uVig * smoothstep(0.25, 0.85, r2 * 2.2);
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-      c += (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.035 * uGrain;
+      c += (hash(vUv * 1024.0 + fract(uTime * 7.3) * 91.0) - 0.5) * 0.008 * uGrain;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };

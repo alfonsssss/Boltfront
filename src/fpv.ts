@@ -8,6 +8,9 @@ import type { Game, Gadget, Unit } from './game';
 import { height, WATER, MAP, rayHitWorld, world } from './terrain';
 import { thermalU } from './robot';
 import { input } from './input';
+import { CUR } from './maps';
+import { hideLetters } from './points3d';
+import { Tablet } from './tablet';
 import { sfx, droneBuzz, panDist, type Buzz } from './audio';
 
 export const FPV_BOOM: Gadget = { id: 'fpv', name: 'FPV DRONE', desc: '', count: 0, speed: 0, grav: 0, radius: 7, dmg: 240, vMul: 2.2 };
@@ -16,20 +19,35 @@ export const DRONE_TIME = 40, DRONE_AMMO = 60;
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), td = new THREE.Vector3();
 interface Kami { g: THREE.Group; owner: Unit; target: Unit; t: number; hp: number; alive: boolean; pos: THREE.Vector3 }
 
+let kept: Tablet | null = null; // one tablet for all battles: its shaders are compiled behind the loading screen
+
 export class Fpv {
   g: Game;
   drone = { on: false, pos: new THREE.Vector3(), speed: 22, ammo: DRONE_AMMO, t: 0, fireT: 0, mesh: null as THREE.Group | null, hits: 0, yaw0: 0, pitch0: 0 };
   kamis: Kami[] = [];
-  constructor(g: Game) { this.g = g; }
-  dispose() { this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
+  tablet: Tablet; private mini = new THREE.PerspectiveCamera(84, 16 / 9, 0.1, 900);
+  constructor(g: Game) { this.g = g; this.tablet = kept ??= new Tablet(g.camera); this.tablet.hide(); }
+  dispose() { this.tablet.hide(); hideLetters.on = false; this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
 
+  /** key X: the tablet comes up first; launch() follows when its picture fills the view */
+  takeUp(u: Unit) {
+    if (this.drone.on || this.after > 0 || this.tablet.up >= 0 || !u.alive || u.vehicle) return false;
+    this.tablet.raise(u.model.skin); sfx.tablet(); return true;
+  }
+  /** small live picture for the tablet, drawn by main.ts before the frame itself */
+  drawFeed(r: THREE.WebGLRenderer) {
+    if (!this.tablet.live) return; const g = this.g, u = g.player, c = this.mini, vis = u.model.root.visible, V = g.viewGun.visible, k = (this.tablet.up - 0.4) * 1.2, yaw = g.camYaw, cp = Math.max(0.05, g.camPitch);
+    c.position.set(u.pos.x + Math.sin(yaw) * 0.8, u.pos.y + 1.4 + Math.min(1.2, k * 2), u.pos.z + Math.cos(yaw) * 0.8); c.lookAt(c.position.x + Math.sin(yaw) * 10, c.position.y + Math.sin(cp) * 10, c.position.z + Math.cos(yaw) * 10); c.updateMatrixWorld();
+    this.tablet.root.visible = false; u.model.root.visible = false; g.viewGun.visible = false; const sh = r.shadowMap.autoUpdate, old = r.getRenderTarget(); r.shadowMap.autoUpdate = false; r.setRenderTarget(this.tablet.feed); r.clear(); r.render(g.scene, c); r.setRenderTarget(old); r.shadowMap.autoUpdate = sh;
+    this.tablet.root.visible = true; u.model.root.visible = vis; g.viewGun.visible = V;
+  }
   /** player pilot: take off from just above the robot's head, facing where it looks */
   launch(u: Unit) {
     const g = this.g, d = this.drone;
     if (d.on || !u.alive || u.vehicle) return false;
-    d.on = true; d.ammo = DRONE_AMMO; d.t = DRONE_TIME; d.speed = 16; d.fireT = 0; d.hits = 0; d.yaw0 = g.camYaw; d.pitch0 = g.camPitch;
-    d.pos.set(u.pos.x + Math.sin(g.camYaw) * 0.8, u.pos.y + 2.6, u.pos.z + Math.cos(g.camYaw) * 0.8);
-    g.camPitch = Math.max(0.05, g.camPitch);
+    d.on = true; d.ammo = DRONE_AMMO; d.t = DRONE_TIME; d.speed = CUR.indoor ? 8 : 16; d.fireT = 0; d.hits = 0; d.yaw0 = g.camYaw; d.pitch0 = g.camPitch;
+    d.pos.set(u.pos.x + Math.sin(g.camYaw) * 0.8, u.pos.y + (CUR.indoor ? 1.9 : 2.6), u.pos.z + Math.cos(g.camYaw) * 0.8);
+    g.camPitch = CUR.indoor ? 0 : Math.max(0.05, g.camPitch);
     // the camera sits inside the drone: its own body would cover the view, so it is not drawn while you fly it
     document.body.classList.add('thermal'); this.thermal(true);
     g.events.push({ type: 'order', data: 'FPV DRONE ONLINE' }); sfx.dash();
@@ -71,7 +89,7 @@ export class Fpv {
   /** after-blast view running: counts down, then puts the camera back behind your own eyes */
   after = 0; afterPos = new THREE.Vector3(); afterLook = new THREE.Vector3();
   tickAfter(dt: number) { if (this.after <= 0) return false; this.after -= dt; if (this.after <= 0 || !this.g.player.alive) { this.after = 0; this.back(); return false; } return true; }
-  back() { const g = this.g, d = this.drone; g.camYaw = d.yaw0; g.camPitch = d.pitch0; }
+  back() { const g = this.g, d = this.drone; if (g.player.alive && !g.over) this.tablet.stow(g.player.model.skin); g.camYaw = d.yaw0; g.camPitch = d.pitch0; }
 
   /** player flying the drone: called instead of on-foot control */
   pilot(dt: number) {
@@ -79,15 +97,17 @@ export class Fpv {
     const sens = 0.0022 * g.sensitivity;
     g.camYaw -= input.lookX * sens; g.camPitch -= input.lookY * sens; input.lookX = 0; input.lookY = 0;
     g.camPitch = Math.max(-1.35, Math.min(1.1, g.camPitch));
-    let want = 22; if (k.has('KeyW') || k.has('ArrowUp') || input.moveY > 0.3) want = 34; if (k.has('KeyS') || k.has('ArrowDown') || input.moveY < -0.3) want = 9;
-    d.speed += (want - d.speed) * Math.min(1, dt * 2);
+    // S creeps: slow enough for corridors, doorways and stairs. Indoors everything goes at half speed
+    const slow = k.has('KeyS') || k.has('ArrowDown') || input.moveY < -0.3, in2 = CUR.indoor ? 0.5 : 1; let want = 22 * in2; if (k.has('KeyW') || k.has('ArrowUp') || input.moveY > 0.3) want = 34 * in2; if (slow) want = 3;
+    d.speed += (want - d.speed) * Math.min(1, dt * (slow ? 5 : 2));
     const cp = Math.cos(g.camPitch); td.set(Math.sin(g.camYaw) * cp, Math.sin(g.camPitch), Math.cos(g.camYaw) * cp);
     // move with collision: anything solid in the way = impact
     const step = d.speed * dt;
     const hitW = rayHitWorld(d.pos, td, step + 0.6);
     const lim = MAP * 0.98;
     d.pos.addScaledVector(td, Math.min(step, Math.max(0, hitW - 0.3)));
-    let boom = hitW < step + 0.6 || d.pos.y < Math.max(height(d.pos.x, d.pos.z), WATER) + 0.4 || Math.abs(d.pos.x) > lim || Math.abs(d.pos.z) > lim;
+    const touch = slow && d.speed < 6 && hitW < step + 0.6; // creeping into a wall only stops it: turn and fly on
+    let boom = (hitW < step + 0.6 && !touch) || d.pos.y < Math.max(height(d.pos.x, d.pos.z), WATER) + 0.4 || Math.abs(d.pos.x) > lim || Math.abs(d.pos.z) > lim;
     if (!boom) for (const u of g.units) if (u.alive && !u.isPlayer && !u.vehicle && u.team !== 0 && Math.abs(u.pos.x - d.pos.x) < 1.3 && Math.abs(u.pos.z - d.pos.z) < 1.3 && d.pos.y > u.pos.y - 0.2 && d.pos.y < u.pos.y + 2.4) { boom = true; break; }
     if (!boom) for (const v of g.vehicles) if (v.alive && v.team !== 0 && Math.hypot(v.pos.x - d.pos.x, v.pos.z - d.pos.z) < v.spec.half[2] + 0.6 && d.pos.y < v.pos.y + v.spec.half[1] * 2 + 1) { boom = true; break; }
     if (boom || (input.usePressed && (input.usePressed = false, true))) { this.endDrone(true); return; }
@@ -142,6 +162,8 @@ export class Fpv {
   update(dt: number) {
     const g = this.g;
     if (this.drone.on && (!g.player.alive || g.over)) this.endDrone(false);
+    hideLetters.on = this.tablet.busy;
+    if (this.tablet.busy) { if (!g.player.alive || g.over || g.player.vehicle) this.tablet.hide(); else if (this.tablet.update(dt, g.time)) this.launch(g.player); }
     this.sound();
     // thermal view: enemy robots glow white
     if (this.drone.on) for (const u of g.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1;
@@ -166,7 +188,7 @@ export class Fpv {
 }
 
 function buildFpv() {
-  const g = new THREE.Group(); const m = rimMaterial(0.4, { vertexColors: false, color: '#3a4258', key: 'fpvd' }); const r: THREE.Object3D[] = [];
+  const g = new THREE.Group(); const m = rimMaterial(0.4, { vertexColors: false, color: '#33373a', key: 'fpvd' }); const r: THREE.Object3D[] = [];
   g.add(new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.5), m));
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.04), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a3a').multiplyScalar(2) })); lamp.position.set(0, 0, 0.26); g.add(lamp);
   for (const [x, z] of [[0.32, 0.32], [-0.32, 0.32], [0.32, -0.32], [-0.32, -0.32]]) {

@@ -7,7 +7,7 @@ import type { Screen } from './router';
 import { ICON, LOCK_SVG, lockTag, lk, mstatBars, weaponFacts, weaponName, kitName } from './common';
 
 type Tab = 'k' | 'p' | 'q' | 'g';
-const TABS: [Tab, string][] = [['k', 'CLASS'], ['p', 'PRIMARY'], ['q', 'PISTOL'], ['g', 'GADGET']];
+const TABS: [Tab, string][] = [['k', 'Class'], ['p', 'Weapon'], ['q', 'Side arm'], ['g', 'Gadget']];
 let tab: Tab = 'k';
 const focus: Record<Tab, string | null> = { k: null, p: null, q: null, g: null };
 
@@ -29,31 +29,31 @@ export function loadoutScreen(n: Nav): Screen {
     return `<button class="mc ${sel} ${foc} ${lk(ctx, id)}" data-id="${id}"><canvas data-gun="${id}"></canvas><b>${weaponName(id)}</b>${lockTag(ctx, id)}</button>`;
   };
   const state = (id: string) => {
-    if (!ctx.unl(id)) { const u = unlockOf(id)!; return `<div class="dstate lk">${LOCK_SVG}<span>Unlocks at rank ${u.rank + 1} · ${RANKS[u.rank]}</span></div>`; }
-    return id === cur(tab) ? `<div class="dstate eq">${ICON.check}<span>EQUIPPED</span></div>` : '';
+    if (!ctx.unl(id)) { const u = unlockOf(id)!; return `<div class="dstate lk">${LOCK_SVG}<span>Unlocks at rank ${u.rank + 1}, ${RANKS[u.rank]}</span></div>`; }
+    return id === cur(tab) ? `<div class="dstate eq">${ICON.check}<span>Equipped</span></div>` : '';
   };
   const detail = () => {
     const id = shown();
     if (tab === 'k') {
       const k = KITS.find((x) => x.id === id)!;
       return `<div class="dprev bot"><canvas data-robot="kit" data-team="0" data-player="1" data-kit="${id}" data-skin="${s().skin}" data-gun="${s().prim}"></canvas></div>
-        <div class="dtx"><h3>${k.name}</h3><div class="dabil">ABILITY · ${k.abil}</div><p>${k.desc}.</p>${state(id)}</div>`;
+        <div class="dtx"><h3>${k.name}</h3><div class="dabil">${k.abil}</div><p>${k.desc}.</p>${state(id)}</div>`;
     }
     if (tab === 'g') {
       const g = GADGETS.find((x) => x.id === id)!;
       return `<div class="dprev"><canvas data-gun="${id}" data-spin="1"></canvas></div>
-        <div class="dtx"><h3>${g.name}</h3><p>${g.desc}.</p><div class="dfacts">Blast radius ${g.radius} m · Damage ${g.dmg}</div>${state(id)}</div>`;
+        <div class="dtx"><h3>${g.name}</h3><p>${g.desc}.</p><div class="dfacts">${g.facts ?? `Blast radius ${g.radius} m, damage ${g.dmg}`}</div>${state(id)}</div>`;
     }
     const w = [...PRIMARIES, ...SECONDARIES].find((x) => x.id === id)!;
-    return `<div class="dprev"><canvas data-gun="${id}" data-spin="1"></canvas></div>
+    return `<div class="dprev duo"><canvas data-robot="kit" data-team="0" data-player="1" data-kit="${s().kit}" data-skin="${s().skin}" data-gun="${id}"></canvas><canvas data-gun="${id}" data-spin="1"></canvas></div>
       <div class="dtx"><h3>${w.name}</h3><p>${w.desc}.</p><div class="dfacts">${weaponFacts(w)}</div>${mstatBars(w)}${state(id)}</div>`;
   };
   return {
-    id: 'loadout', title: 'LOADOUT', cls: 'loadout',
+    id: 'loadout', title: 'Loadout', cls: 'loadout',
     html: () => `<div class="ltab4" role="tablist">${TABS.map(([t, l]) => `<button role="tab" data-t="${t}" class="${t === tab ? 'sel' : ''}"><span>${l}</span><b>${curName(t)}</b></button>`).join('')}</div>
       <div class="lsplit">
         <div class="lgrid ${tab === 'k' ? 'kits' : ''}">${ids(tab).map(card).join('')}</div>
-        <div class="ldetail"><div class="ldin">${detail()}</div><button class="mbig ldone"><span>DONE</span></button></div>
+        <div class="ldetail"><div class="ldin">${detail()}</div><button class="mbig ldone"><span>Done</span></button></div>
       </div>`,
     bind: (el, r) => {
       el.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => b.addEventListener('click', (e) => {

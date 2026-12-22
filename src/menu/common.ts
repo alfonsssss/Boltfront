@@ -1,16 +1,17 @@
 import { PRIMARIES, SECONDARIES, GADGETS, type Weapon, type GameMode, type BattleOpts } from '../game';
 import { SKINS } from '../robot';
 import { KITS } from '../kits';
-import { RANKS, rankOf, rankXp, unlockOf, nextUnlock, SKIN_NAMES } from '../progress';
+import { RANKS, rankOf, rankXp, unlockOf, SKIN_NAMES } from '../progress';
 import type { MenuCtx } from './ctx';
 
 // Shared bits for the menu screens: names, lock tags, stat bars, icons and the mode illustrations.
 
-/** the island (the game has one map; the weather changes its look, light and sound) */
 export const MODES: { id: GameMode; name: string; line: string }[] = [
-  { id: 'conquest', name: 'CONQUEST', line: 'Capture and hold the five flags. Every flag you hold drains the enemy tickets.' },
-  { id: 'frontline', name: 'FRONTLINE', line: 'One flag at a time. Push the front line across the island, or hold it.' },
-  { id: 'waves', name: 'WAVES', line: 'Defend the core against growing waves. Buy upgrades between them.' },
+  { id: 'conquest', name: 'Conquest', line: 'Hold more of the five flags than the enemy.' },
+  { id: 'frontline', name: 'Frontline', line: 'One flag at a time. Push the enemy back to their base.' },
+  { id: 'waves', name: 'Waves', line: 'Defend the core and buy upgrades between the waves.' },
+  { id: 'arms', name: 'Arms Race', line: 'Everyone for themselves. Each kill hands you the next gun, first through all 14 wins.' },
+  { id: 'mission', name: 'Mission', line: 'You alone against a bunker full of guards. Get in and stop the launch.' },
 ];
 export const modeName = (m: GameMode | undefined) => MODES.find((x) => x.id === (m ?? 'conquest'))!.name;
 export const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm'], ['night', 'Night']];
@@ -28,12 +29,12 @@ export const weaponName = (id: string) => (ALLW.find((w) => w.id === id) ?? GADG
 export const kitName = (id: string) => (KITS.find((k) => k.id === id) ?? KITS[0]).name;
 
 // stat bars (relative to the best primary in each stat)
-const st = (w: Weapon) => ({ dmg: w.dmg * w.pellets, rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
+const st = (w: Weapon) => ({ dmg: Math.sqrt(w.dmg * w.pellets), rate: w.rate, range: w.range, ctl: 1 / (w.kick * 40 + w.spread * 30 + w.bloom * 60 + 0.2) });
 const mx = { dmg: 0, rate: 0, range: 0, ctl: 0 };
 for (const w of PRIMARIES) { const s = st(w); for (const k of Object.keys(mx) as (keyof typeof mx)[]) mx[k] = Math.max(mx[k], s[k]); }
 export const statBars = (w: Weapon) => {
   const s = st(w);
-  return `<div class="stats">${([['dmg', 'DAMAGE'], ['rate', 'FIRE RATE'], ['range', 'RANGE'], ['ctl', 'CONTROL']] as const).map(([k, l]) => `<div><span>${l}</span><i><em style="width:${Math.min(100, Math.round((s[k] / mx[k]) * 100))}%"></em></i></div>`).join('')}</div>`;
+  return `<div class="stats">${([['dmg', 'Damage'], ['rate', 'Fire rate'], ['range', 'Range'], ['ctl', 'Control']] as const).map(([k, l]) => `<div><span>${l}</span><i><em style="width:${Math.min(100, Math.round((s[k] / mx[k]) * 100))}%"></em></i></div>`).join('')}</div>`;
 };
 
 export const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor"/></svg>';
@@ -47,13 +48,6 @@ export function rankInfo(xp: number) {
   const ri = rankOf(xp), last = ri >= RANKS.length - 1, next = last ? rankXp(ri) : rankXp(ri + 1), prev = rankXp(ri);
   return { ri, name: RANKS[ri], next, pct: last ? 100 : ((xp - prev) / (next - prev)) * 100 };
 }
-/** the old "next unlock" box (death and victory screens) */
-export const nextHtml = (xp: number) => {
-  const n = nextUnlock(xp); if (!n) return '<div class="nxt">Everything unlocked</div>';
-  const sw = n.u.kind === 'skin' ? swatch(n.u.id) : n.u.kind === 'kit' ? '' : `<canvas data-gun="${n.u.id}"></canvas>`;
-  return `<div class="nxt">${sw}<div><span>NEXT UNLOCK · RANK ${n.u.rank + 1}</span><b>${n.u.name}</b><em>${n.left} XP left</em></div></div>`;
-};
-
 const s = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const ICON = {
   play: s('<path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/>'),
@@ -68,22 +62,14 @@ export const ICON = {
   clock: s('<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 7v5.5l3.5 2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
   check: s('<path d="M4.5 12.5l5 5 10-11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'),
 };
-export const BOLT_SVG = '<svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L12 18l-6.5 3.4 1.3-7.2L1.5 9.1l7.3-1z" fill="#ffc534" stroke="#1c2340" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-export const LOGO = `<div class="mlogo">SQUAD${BOLT_SVG}<i>ASSAULT</i></div>`;
-
-// mode card illustrations (flat, same ink outline as the rest of the UI)
-const ink = '#1c2340', t0 = '#19c9d6', t1 = '#ff7a1f';
-const flag = (x: number, y: number, c: string) => `<path d="M${x} ${y}v-22" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/><path d="M${x + 1} ${y - 22}h15l-4 5 4 5h-15z" fill="${c}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
-export const MODE_ART: Record<GameMode, string> = {
-  conquest: `<svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><rect width="160" height="100" fill="#8fd0f5"/><circle cx="134" cy="22" r="10" fill="#ffc534" stroke="${ink}" stroke-width="2"/><path d="M-4 76q30-24 60-9t54-7 54 4v40H-4z" fill="#6fcf8a" stroke="${ink}" stroke-width="2.4"/><path d="M-4 88q42-11 84-2t84-4v22H-4z" fill="#f3dca0" stroke="${ink}" stroke-width="2.4"/>${flag(30, 72, t0)}${flag(78, 64, '#f8fbff')}${flag(124, 68, t1)}</svg>`,
-  frontline: `<svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><rect width="160" height="100" fill="#9cc6ec"/><path d="M-4 70h168v34H-4z" fill="#e8cf8f" stroke="${ink}" stroke-width="2.4"/><path d="M80 8v92" stroke="${ink}" stroke-width="3" stroke-dasharray="7 5"/><path d="M16 46h38l-8-9m8 9-8 9" fill="none" stroke="${ink}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 46h38l-8-9m8 9-8 9" fill="none" stroke="${t0}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>${flag(80, 70, '#ffc534')}<path d="M144 56h-38l8-9m-8 9 8 9" fill="none" stroke="${ink}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M144 56h-38l8-9m-8 9 8 9" fill="none" stroke="${t1}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  waves: `<svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><rect width="160" height="100" fill="#3d4f86"/><circle cx="80" cy="60" r="46" fill="none" stroke="${t1}" stroke-width="3" stroke-dasharray="6 6" opacity=".7"/><circle cx="80" cy="60" r="31" fill="none" stroke="${t1}" stroke-width="3" stroke-dasharray="6 6"/><path d="M-4 80h168v24H-4z" fill="#2a355f" stroke="${ink}" stroke-width="2"/><path d="M67 80V57l13-11 13 11v23z" fill="#f8fbff" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="80" cy="64" r="6" fill="${t0}" stroke="${ink}" stroke-width="2"/>${[[26, 44], [134, 40], [44, 20], [116, 18], [18, 70], [142, 68]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5" fill="${t1}" stroke="${ink}" stroke-width="2"/>`).join('')}</svg>`,
-};
+/** two rank chevrons: the mark of the game (logo, boot screen, icon) */
+export const MARK = '<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12.5 12 4l10 8.5v4L12 8 2 16.500zM2 19.500 12 11l10 8.500v4L12 15 2 23.500z" fill="currentColor"/></svg>';
+export const LOGO = `<div class="mlogo">${MARK}<span>SQUAD ASSAULT</span></div>`;
 
 /** stat bars in the new menu style (own class, so the old card styles don't apply) */
 export const mstatBars = (w: Weapon) => statBars(w).replace('class="stats"', 'class="mstats"');
 /** one line of facts under a weapon's name */
 export const weaponFacts = (w: Weapon) => {
   const m = (w as any).mode as string, fire = m === 'auto' ? 'Automatic' : m === 'burst' ? `${(w as any).burst ?? 3}-round burst` : 'Semi-auto';
-  return `${fire} · ${w.pellets > 1 ? `${w.pellets} pellets · ` : ''}Mag ${w.mag} · Reload ${w.reload.toFixed(1)} s`;
+  return `${fire}, ${w.pellets > 1 ? `${w.pellets} pellets, ` : ''}${w.mag} rounds, reload ${w.reload.toFixed(1)} s`;
 };

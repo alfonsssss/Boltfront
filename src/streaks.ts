@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { rimMaterial } from './style3d';
 import type { Game, Unit, Gadget } from './game';
-import type { Vehicle } from './vehicles';
+import { buildVehicle, type Vehicle } from './vehicles';
 import { height, rayHitWorld, lineOfSight, BASES, MAP, WATER, world } from './terrain';
+import { CUR } from './maps';
 import { TEAM_COLORS } from './robot';
 import { sfx } from './audio';
 
@@ -19,6 +20,11 @@ export const STREAKS: { id: StreakId; kills: number; name: string; desc: string 
   { id: 'mech', kills: 10, name: 'TITAN MECH', desc: 'Drop in and pilot a mech for 45 s' },
   { id: 'laser', kills: 12, name: 'ORBITAL LASER', desc: 'Pick a spot: a beam from orbit burns a path for 6 s' },
 ];
+/** under a roof nothing can fall from the sky: spy drone, EMP, and round again every six kills */
+const INDOOR: { id: StreakId; kills: number }[] = [{ id: 'spy', kills: 3 }, { id: 'emp', kills: 6 }];
+/** the reward for exactly `ks` kills in a row, and the next one after it */
+export function streakAt(ks: number): StreakId | null { if (!CUR.indoor) return STREAKS.find((q) => q.kills === ks)?.id ?? null; const m = ks > 0 ? ((ks - 1) % 6) + 1 : 0; return INDOOR.find((q) => q.kills === m)?.id ?? null; }
+export function nextStreak(ks: number): { id: StreakId; kills: number } | null { for (let k = ks + 1; k <= ks + 6; k++) { const id = streakAt(k); if (id) return { id, kills: k }; } return null; }
 export const streakById = (id: StreakId) => STREAKS.find((s) => s.id === id)!;
 const SPY_T = 15, DRONE_T = 25, DRONE_HP = 220, DRONE_R = 40, MECH_T = 45, BOT_CD = 60;
 const SPY_CD = 120; // one spy drone per team every 2 minutes (user's rule)
@@ -37,7 +43,7 @@ interface MechS { v: Vehicle; owner: Unit; t: number; land: number; salvoCd: num
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tv3 = new THREE.Vector3();
 const droneBody = new THREE.BoxGeometry(1.1, 0.35, 1.4), droneWing = new THREE.BoxGeometry(2.6, 0.08, 0.5), droneGun = new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6).rotateX(Math.PI / 2);
 const rotorGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.03, 10);
-const dMat = rimMaterial(0.4, { vertexColors: false, color: '#3a4258', key: 'drone' });
+const dMat = rimMaterial(0.4, { vertexColors: false, color: '#4a5046', key: 'drone' });
 const rMat = new THREE.MeshBasicMaterial({ color: '#cfd6da', transparent: true, opacity: 0.35 });
 const glow = [0, 1].map((t) => new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[t]).multiplyScalar(3) }));
 const markGeo = new THREE.RingGeometry(2.4, 3.6, 24).rotateX(-Math.PI / 2);
@@ -53,18 +59,8 @@ interface Arty { team: number; owner: Unit; t: number; x: number; z: number; fir
 interface Laser { team: number; owner: Unit; t: number; x: number; z: number; dx: number; dz: number; beam: THREE.Mesh; core: THREE.Mesh; mark: THREE.Mesh; fxT: number }
 interface Emp { ring: THREE.Mesh; t: number }
 
-export function buildJet() {
-  const g = new THREE.Group(); const m = rimMaterial(0.4, { vertexColors: false, color: '#6a7898', key: 'jet' });
-  const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, mm: THREE.Material = m) => { const me = new THREE.Mesh(geo, mm); me.position.set(x, y, z); me.castShadow = true; g.add(me); return me; };
-  add(new THREE.BoxGeometry(1.4, 1.1, 9), 0, 0, 0);
-  add(new THREE.ConeGeometry(0.7, 2.2, 6).rotateX(Math.PI / 2), 0, 0, 5.6);
-  add(new THREE.BoxGeometry(11, 0.18, 2.6), 0, -0.1, -0.4);
-  add(new THREE.BoxGeometry(4.2, 0.14, 1.3), 0, 0.1, -4);
-  add(new THREE.BoxGeometry(0.14, 1.9, 1.6), 0, 1.1, -3.9);
-  const fl = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb060').multiplyScalar(3) });
-  add(new THREE.ConeGeometry(0.45, 1.6, 8).rotateX(-Math.PI / 2), 0, 0, -5.2, fl);
-  return g;
-}
+/** strike aircraft of the airstrike: the same attack jet that the pilots fly */
+export function buildJet() { const g = buildVehicle('jet', 0).root; g.scale.setScalar(1.15); return g; }
 
 export class Streaks {
   g: Game;
@@ -95,7 +91,7 @@ export class Streaks {
   onKill(a: Unit) {
     if (a.vehicle && a.vehicle.spec.kind === 'mech') return; // mech kills don't chain more streaks
     a.ks++;
-    const s = STREAKS.find((q) => q.kills === a.ks); if (!s) return;
+    const sid = streakAt(a.ks); if (!sid) return; const s = streakById(sid);
     if (a.isPlayer) {
       this.avail.push(s.id); sfx.ready();
       this.g.events.push({ type: 'streakReady', data: s.name });
@@ -188,8 +184,8 @@ export class Streaks {
 
   // ---------- airstrike ----------
   /** bots: aim at the biggest clump of enemies near a front */
-  botStrikeSpot(u: Unit) {
-    let best: Unit | null = null, bn = 2;
+  botStrikeSpot(u: Unit, min = 2) {
+    let best: Unit | null = null, bn = min;
     for (const e of this.g.units) {
       if (!e.alive || e.team === u.team || e.vehicle) continue;
       let n = 0; for (const o of this.g.units) if (o.alive && o.team === e.team && Math.abs(o.pos.x - e.pos.x) < 14 && Math.abs(o.pos.z - e.pos.z) < 14) n++;
@@ -273,7 +269,7 @@ export class Streaks {
         for (const v of g.vehicles) if (v.alive && v.team !== l.team && Math.hypot(v.pos.x - l.x, v.pos.z - l.z) < LASER_R + v.spec.half[2]) g.damageVehicle(v, LASER_DPS * 3 * dt, l.owner, true);
         if (world) for (const it of world.inRadius(tv.set(l.x, y, l.z), LASER_R * 0.6)) world.breakItem(it, g.fx);
         l.fxT -= dt;
-        if (l.fxT <= 0) { l.fxT = 0.06; g.fx.fire(tv.set(l.x + (Math.random() - 0.5) * 3, y + 0.3, l.z + (Math.random() - 0.5) * 3), 1.2); g.fx.spark(tv.set(l.x, y + 0.4, l.z), 6, new THREE.Color('#fff2c0'), 9); if (Math.random() < 0.3) g.fx.decal(tv.set(l.x, y, l.z)); }
+        if (l.fxT <= 0) { l.fxT = 0.06; g.fx.fire(tv.set(l.x + (Math.random() - 0.5) * 3, y + 0.3, l.z + (Math.random() - 0.5) * 3), 1.2); g.fx.spark(tv.set(l.x, y + 0.4, l.z), 6, new THREE.Color('#fff2c0'), 9); if (Math.random() < 0.3) g.fx.impact(tv.set(l.x, y, l.z), 'ground'); }
         g.combat = Math.min(1, g.combat + dt);
         if (Math.floor(k * 3) !== Math.floor((k - dt) * 3)) sfx.laser(g.player.pos.distanceTo(tv.set(l.x, y, l.z)), tv);
       }

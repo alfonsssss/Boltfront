@@ -1,19 +1,12 @@
-// Usage: node tools/modes.cjs <mode> <runs> -> autopilot sims of a game mode; prints match length (conquest/frontline) or wave reached (waves)
+// Every mode on a map for two minutes with no drawing: page errors, does it move on?   node tools/modes.cjs <mapid>
 const { chromium } = require('playwright');
 (async () => {
-  const mode = process.argv[2] || 'frontline', runs = +(process.argv[3] || 3);
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 640, height: 360 } });
-  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto('http://localhost:5230/?noauto&map=sunset'); await p.waitForTimeout(2500);
-  const res = [];
-  for (let r = 0; r < runs; r++) {
-    const o = await p.evaluate((mode) => { const s = window.__save(); s.opts.mode = mode; window.__newGame(); const g = window.__game(); g.autopilot = true; g.player.protectT = 0;
-      let t = 0; const log = []; while (!g.over && g.time < 1500) { g.update(1 / 30); if (mode === 'frontline' && Math.floor(g.time) % 30 === 0 && Math.floor(g.time) !== t) { t = Math.floor(g.time); log.push(t + ':' + g.flK); } }
-      return { t: Math.round(g.time), winner: g.winner, tickets: g.tickets.join('/'), wave: g.waves ? g.waves.wave : 0, core: g.waves ? Math.round(g.waves.coreHp) : 0, fl: log.join(' ') }; }, mode);
-    res.push(o); console.log(JSON.stringify(o));
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 640, height: 360 } }); let pe = 0;
+  p.on('pageerror', (e) => { if (pe++ < 6) console.log('PAGEERROR', e.stack.slice(0, 400)); });
+  for (const mode of ['conquest', 'frontline', 'waves']) {
+    await p.addInitScript((m) => { window.__mode = m; }, mode);
+    await p.goto(`http://localhost:5230/?noauto&mapid=${process.argv[2] || 'island'}&map=sunset`); await p.waitForFunction(() => window.__state && document.querySelector('.overlay.show, .menu'), null, { timeout: 60000 });
+    console.log(mode, JSON.stringify(await p.evaluate((mode) => { window.__hold = true; window.__save().opts.mode = mode; window.__newGame(); const g = window.__game(); g.autopilot = true; let maxW = 0; for (let i = 0; i < 30 * 150 && !g.over; i++) { g.update(1 / 30); if (g.waves) maxW = g.waves.wave; } return { mode: g.mode, t: Math.round(g.time), tickets: g.tickets, own: g.points.map((s) => s.owner), kills: [0, 1].map((t) => g.units.filter((u) => u.team === t).reduce((s, u) => s + u.kills, 0)), wave: maxW, core: g.waves && Math.round(g.waves.coreHp), over: g.over }; }, mode)));
   }
-  if (mode === 'waves') console.log('avg wave', (res.reduce((a, b) => a + b.wave, 0) / res.length).toFixed(1));
-  else console.log('avg', (res.reduce((a, b) => a + b.t, 0) / res.length / 60).toFixed(2), 'min');
-  console.log('errors', errs.length ? errs.slice(0, 3) : 'none'); await b.close();
+  await b.close();
 })();

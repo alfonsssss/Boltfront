@@ -4,22 +4,24 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game, Unit, Gadget } from './game';
 import type { Vehicle } from './vehicles';
-import { height, POINTS, WATER } from './terrain';
+import { height, POINTS, WATER, floorAt } from './terrain';
 import { TEAM_COLORS, setKitLook } from './robot';
 import { rimMaterial } from './style3d';
 import { sfx } from './audio';
 
-export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy' | 'medic' | 'pilot';
+export type KitId = 'assault' | 'engineer' | 'recon' | 'heavy' | 'medic' | 'pilot' | 'solo';
 export interface Kit { id: KitId; name: string; abil: string; desc: string; cd: number }
 export const KITS: Kit[] = [
   { id: 'assault', name: 'ASSAULT', abil: 'JETPACK', desc: 'Hold Space to fly, refuels by itself', cd: 8 },
   { id: 'engineer', name: 'ENGINEER', abil: 'MINE', desc: 'Repairs vehicles (hold F), lays mines', cd: 10 },
   { id: 'recon', name: 'RECON', abil: 'SPOTTER DRONE', desc: 'Drone marks enemies for the team', cd: 20 },
-  { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 armor, a bit slower', cd: 15 },
-  { id: 'medic', name: 'MEDIC', abil: 'REPAIR BEACON', desc: 'Beacon repairs you and nearby teammates', cd: 18 },
+  { id: 'heavy', name: 'HEAVY', abil: 'ENERGY SHIELD', desc: 'Bullet shield, 125 health, a bit slower', cd: 15 },
+  { id: 'medic', name: 'MEDIC', abil: 'HEAL BEACON', desc: 'Beacon heals you and nearby teammates', cd: 18 },
   { id: 'pilot', name: 'DRONE PILOT', abil: 'FPV DRONE', desc: 'Fly an attack drone from anywhere: 60 rounds, thermal view, explodes on impact', cd: 40 },
 ];
-export const kitById = (id: string) => KITS.find((k) => k.id === id) ?? KITS[0];
+/** the player's class in the mission: Recon with an ammo box instead of the spotter drone (Alfons: no drones here). Not in KITS, so nobody picks it for a battle. Quick reloads are in missionGuns (mission.ts) */
+export const SOLO: Kit = { id: 'solo', name: 'RECON', abil: 'AMMO BOX', desc: 'Reloads twice as fast and carries an ammo box', cd: 45 };
+export const kitById = (id: string) => (id === 'solo' ? SOLO : KITS.find((k) => k.id === id) ?? KITS[0]);
 export const maxHp = (u: Unit) => (u.hpMax ?? (u.kit === 'heavy' ? 125 : 100)) + (u.bonusHp ?? 0);
 export const MINE: Gadget = { id: 'mine', name: 'MINE', desc: '', count: 0, speed: 0, grav: 0, radius: 6, dmg: 150, vMul: 4 };
 const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25, BEACON_T = 7, BEACON_R = 7, BEACON_HEAL = 16;
@@ -27,13 +29,13 @@ const SHIELD_HP = 400, SHIELD_T = 5, DRONE_T = 8, MARK_R = 35, REPAIR = 25, BEAC
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
 
 // materials for the kit gadgets in the world (drones, mines, beacons): same soft rim-lit look as the soldiers
-const bodyMat = rimMaterial(0.42, { vertexColors: false, color: '#e8dcc4', key: 'kitb' });
-const darkMat = rimMaterial(0.3, { vertexColors: false, color: '#3a3f4a', key: 'kitd' });
+const bodyMat = rimMaterial(0.42, { vertexColors: false, color: '#7b7d66', key: 'kitb' });
+const darkMat = rimMaterial(0.3, { vertexColors: false, color: '#33373a', key: 'kitd' });
 const glowMats = TEAM_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }));
 
 export function attachKit(u: Unit) {
   // the class shows in the soldier's outfit (hard hat, hood, medic helmet...); only the player wears a jetpack
-  setKitLook(u.model, u.kit, u.isPlayer);
+  setKitLook(u.model, u.kit === 'solo' ? 'recon' : u.kit, u.isPlayer);
 }
 
 // ---------- shield (curved energy panel, cracks as it takes damage) ----------
@@ -82,7 +84,7 @@ export class Kits {
     const k = kitById(u.kit), g = this.g, near = u.pos.distanceToSquared(g.camera.position) < 70 * 70;
     if (u.kit === 'assault') {
       // X / bots: a boost jump up and forward that costs 45 % of the tank (holding Space flies on the rest)
-      if (!u.isPlayer || u.fuel < BOOST_COST) return false; // only the player has a jetpack
+      if (!u.isPlayer || this.g.race || u.fuel < BOOST_COST) return false; // only the player has a jetpack
       u.fuel -= BOOST_COST; u.jetRest = 0;
       u.vy = 15; u.onGround = false; u.jetT = 0.75; u.jetLand = true;
       const f = Math.hypot(u.vel.x, u.vel.z) > 1 ? tv.set(u.vel.x, 0, u.vel.z).normalize() : tv.set(Math.sin(u.yaw), 0, Math.cos(u.yaw));
@@ -93,20 +95,22 @@ export class Kits {
       if (own.length >= 3) this.removeMine(own[0]);
       const x = u.pos.x + Math.sin(u.yaw) * 1.2, z = u.pos.z + Math.cos(u.yaw) * 1.2;
       if (height(x, z) < WATER + 0.5) return false;
-      this.placeMine(u, x, z); if (near) sfx.click();
+      this.placeMine(u, x, z); if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
     } else if (u.kit === 'recon') {
       let tgt = aim;
       if (!tgt) { const pi = g.fronts[u.team][0]; tgt = tv2.set(POINTS[pi].x, 0, POINTS[pi].z); if (u.target) tgt.copy(u.target.pos); }
       this.launchDrone(u, tgt);
       if (u.isPlayer) g.events.push({ type: 'order', data: 'SPOTTER DRONE LAUNCHED' });
     } else if (u.kit === 'medic') {
-      this.placeBeacon(u); if (near) sfx.capture(true);
+      this.placeBeacon(u); if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
+    } else if (u.kit === 'solo') {
+      g.gear.dropAmmo(u);
     } else if (u.kit === 'pilot') {
-      if (u.isPlayer && !g.autopilot) { if (!g.fpv.launch(u)) return false; }
+      if (u.isPlayer && !g.autopilot) { if (!g.fpv.takeUp(u)) return false; }
       else { if (!u.target || !u.target.alive) return false; g.fpv.launchBot(u, u.target); }
     } else {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;
-      if (near) sfx.capture(true);
+      if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
     }
     u.abilCd = u.kit === 'assault' ? 0.6 : k.cd * (u.cdMul ?? 1); if (u.isPlayer) g.stats.abil++;
     return true;
@@ -117,7 +121,7 @@ export class Kits {
     if (!m) { const grp = new THREE.Group(); grp.add(new THREE.Mesh(mineGeo, darkMat)); m = { m: grp, owner: u, team: u.team, p: new THREE.Vector3(), arm: 0, alive: false }; this.mines.push(m); }
     const lamp = m.m.children[1] as THREE.Mesh | undefined;
     if (!lamp) m.m.add(new THREE.Mesh(lampGeo, glowMats[u.team])); else lamp.material = glowMats[u.team];
-    m.owner = u; m.team = u.team; m.p.set(x, height(x, z), z); m.arm = 1.2; m.alive = true;
+    m.owner = u; m.team = u.team; m.p.set(x, floorAt(x, z, u.pos.y), z); m.arm = 1.2; m.alive = true;
     m.m.position.copy(m.p); this.g.scene.add(m.m);
   }
   placeBeacon(u: Unit) {
@@ -129,7 +133,7 @@ export class Kits {
     }
     (b.m.children[1] as THREE.Mesh).material = glowMats[u.team];
     const x = u.pos.x + Math.sin(u.yaw) * 0.9, z = u.pos.z + Math.cos(u.yaw) * 0.9;
-    b.owner = u; b.team = u.team; b.p.set(x, height(x, z), z); b.t = BEACON_T; b.alive = true; b.m.position.copy(b.p); this.g.scene.add(b.m);
+    b.owner = u; b.team = u.team; b.p.set(x, floorAt(x, z, u.pos.y), z); b.t = BEACON_T; b.alive = true; b.m.position.copy(b.p); this.g.scene.add(b.m);
   }
   removeMine(m: Mine) { m.alive = false; this.g.scene.remove(m.m); }
 
@@ -177,7 +181,7 @@ export class Kits {
   /** player assault: hold Space in the air to fly while there is fuel (a normal jump starts it) */
   holdJet(u: Unit, dt: number, held: boolean, wx: number, wz: number) {
     u.jetHold = held ? u.jetHold + dt : 0;
-    const fly = held && u.fuel > 0 && !u.vehicle && (!u.onGround || u.jetHold > 0.18);
+    const fly = held && !this.g.race && u.fuel > 0 && !u.vehicle && (!u.onGround || u.jetHold > 0.18);
     if (fly) {
       if (!u.jetOn && u.pos.distanceToSquared(this.g.camera.position) < 40 * 40) sfx.dash();
       u.jetOn = true; u.onGround = false; u.jetRest = 0; u.jetLand = true;
@@ -214,7 +218,7 @@ export class Kits {
         if (!sh) { sh = new THREE.Mesh(shieldGeo, shieldMat(u.team)); sh.renderOrder = 5; this.shields.set(u, sh); }
         if (sh.parent !== u.model.root) u.model.root.add(sh);
         const su = (sh.material as THREE.ShaderMaterial).uniforms; su.uDmg.value = 1 - u.shieldHp / SHIELD_HP; su.uT.value = g.time;
-        su.uA.value = Math.min(1, u.shieldT * 3, (SHIELD_T - u.shieldT) * 6 + 0.2) * (u.isPlayer ? 0.35 : 1);
+        su.uA.value = Math.min(1, u.shieldT * 3, (SHIELD_T - u.shieldT) * 6 + 0.2) * (u.isPlayer ? 0.35 : Math.min(1, Math.max(0, (u.pos.distanceTo(g.camera.position) - 3) / 3))); // a teammate's shield never fills the player's view
         sh.visible = true;
       } else if (sh && sh.visible) sh.visible = false;
     }

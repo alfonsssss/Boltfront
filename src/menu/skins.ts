@@ -15,9 +15,9 @@ export function skinsScreen(n: Nav): Screen {
   const state = (id: string) => {
     if (!ctx.unl(id)) {
       const u = unlockOf(id)!, rw = skinReward(s().xp, s().owned);
-      return `<div class="dstate lk">${LOCK_SVG}<span>Unlocks at rank ${u.rank + 1} · ${RANKS[u.rank]}${rw?.id === id ? ', or finish today\'s hard challenge' : ''}</span></div>`;
+      return `<div class="dstate lk">${LOCK_SVG}<span>Unlocks at rank ${u.rank + 1}, ${RANKS[u.rank]}${rw?.id === id ? ', or finish today\'s hard challenge' : ''}</span></div>`;
     }
-    return id === s().skin ? `<div class="dstate eq">${ICON.check}<span>EQUIPPED</span></div>` : '';
+    return id === s().skin ? `<div class="dstate eq">${ICON.check}<span>Equipped</span></div>` : '';
   };
   const detail = () => {
     const id = shown();
@@ -25,11 +25,11 @@ export function skinsScreen(n: Nav): Screen {
       <div class="dtx"><h3>${skinName(id)}</h3>${state(id)}</div>`;
   };
   return {
-    id: 'skins', title: 'SKINS', cls: 'skins',
-    extra: () => `<span class="mstep">${Object.keys(SKINS).filter((id) => ctx.unl(id)).length} / ${Object.keys(SKINS).length} UNLOCKED</span>`,
+    id: 'skins', title: 'Skins', cls: 'skins',
+    extra: () => `<span class="mstep">${Object.keys(SKINS).filter((id) => ctx.unl(id)).length} / ${Object.keys(SKINS).length} unlocked</span>`,
     html: () => `<div class="lsplit">
         <div class="lgrid skg">${Object.keys(SKINS).map((id) => `<button class="mc skn ${id === s().skin ? 'sel' : ''} ${id === shown() ? 'foc' : ''} ${lk(ctx, id)}" data-id="${id}">${swatch(id)}<b>${skinName(id)}</b>${lockTag(ctx, id)}</button>`).join('')}</div>
-        <div class="ldetail"><div class="ldin">${detail()}</div><button class="mbig ldone"><span>DONE</span></button></div>
+        <div class="ldetail"><div class="ldin">${detail()}</div><button class="mbig ldone"><span>Done</span></button></div>
       </div>`,
     bind: (el, r) => {
       el.querySelectorAll<HTMLElement>('.lgrid [data-id]').forEach((b) => b.addEventListener('click', (e) => {

@@ -4,22 +4,35 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Squad Assault</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2318141c'/%3E%3Cpath d='M13 2L5 14h6l-2 8 9-13h-6z' fill='%23ff7a1f'/%3E%3C/svg%3E" />
-<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%231b1f1a'/%3E%3Cpath d='M4 12.500 12 6l8 6.500v3.500L12 9.500 4 16zM4 18.500 12 12l8 6.500V22l-8-6.500L4 22z' fill='%23f2a93b'/%3E%3C/svg%3E" />
+<script>window.__sdk=new Promise(function(ok){var s=document.createElement('script');s.src='https://sdk.crazygames.com/crazygames-sdk-v3.js';s.async=true;s.onload=s.onerror=ok;document.head.appendChild(s)})</script>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#1c2340}
-#boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#8fc8f0;background:linear-gradient(#5aa8e6 0,#9fd2f4 55%,#e9f4fb 55.2%,#f8fbff 100%);z-index:100;transition:opacity .4s}
-#boot .lg{display:flex;align-items:center;gap:.08em;font:900 min(11vw,104px)/1 'Barlow Condensed','Arial Narrow',sans-serif;color:#1c2340;background:#f8fbff;border:6px solid #1c2340;border-radius:22px;padding:.04em .3em .08em;box-shadow:0 10px 0 #1c2340}
-#boot .lg i{font-style:normal;color:#ff6a2b}
-#boot .lg svg{width:.7em;height:.8em}
-#boot .tag{font:800 min(3.6vw,18px)/1 'Barlow Condensed','Arial Narrow',sans-serif;letter-spacing:.12em;color:#fff;background:#1c2340;border-radius:20px;padding:6px 16px;margin-top:22px}
-#boot .ld{width:min(46vw,260px);height:14px;border-radius:14px;background:#e3ecf8;border:3px solid #1c2340;margin-top:22px;overflow:hidden}
-#boot .ld i{display:block;height:100%;width:35%;background:#ff9a3c;border-radius:10px;animation:ld 1s ease-in-out infinite}
-@keyframes ld{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+html,body{margin:0;height:100%;overflow:hidden;background:#20251f}
+#pre{position:fixed;inset:0;z-index:100;background:#2b3129 center/cover no-repeat;transition:opacity .3s}
+#pre.gone{opacity:0;pointer-events:none}
+#pre .pbar{position:relative;height:6px;background:rgba(0,0,0,.45);overflow:hidden;visibility:hidden}
+#pre .pbar i{position:absolute;inset:0;background:#f2a93b;transform-origin:0 50%;transform:scaleX(0);transition:transform .2s}
+#pre.want .pbar{visibility:visible}
+#pre .hmap u{text-decoration:none}#pre [data-go]{pointer-events:none}
 </style>
 </head>
 <body>
-<div id="boot"><div class="lg">SQUAD<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L12 18l-6.5 3.4 1.3-7.2L1.5 9.1l7.3-1z" fill="#ffc534" stroke="#1c2340" stroke-width="1.6" stroke-linejoin="round"/></svg><i>ASSAULT</i></div><div class="tag">ISLAND WARFARE</div><div class="ld"><i></i></div></div>
+<!-- The menu as the visitor sees it first: plain HTML and a picture from the game. The real one (src/menu/home.ts) takes its place when the battle behind it is ready. -->
+<div id="pre"><div class="menu mhome"><div class="mstage"><section class="mscreen home"><div class="mbody"><div class="hleft">
+<div class="mlogo"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12.5 12 4l10 8.500v4L12 8 2 16.500zM2 19.500 12 11l10 8.500v4L12 15 2 23.500z" fill="currentColor"/></svg><span>SQUAD ASSAULT</span></div>
+<button class="hplay go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15a1 1 0 0 0 1.500.9l12-7.500a1 1 0 0 0 0-1.800l-12-7.500A1 1 0 0 0 7 4.500z" fill="currentColor"/></svg><span>PLAY</span></button>
+<div class="pbar"><i></i></div>
+<button class="hmap" data-go="battle"><span><b></b><u></u></span></button>
+</div></div></section></div></div></div>
+<script>(function(){
+var p=document.getElementById('pre'),s={},N={ferry:'Aurora Ferry',island:'Sunset Island',snow:'Snow Pass',canyon:'Canyon Run',volcano:'Volcano Isle',hotel:'Hotel Miramar',silo:'Silo 9'},M={frontline:'Frontline',waves:'Waves',arms:'Arms Race',mission:'Mission'},q=function(c){return p.querySelector(c)};
+try{s=JSON.parse(localStorage.boltfront_v1)||{}}catch(e){}
+var m=(/[?&]mapid=(\w+)/.exec(location.search)||[])[1]||s.start;if(!N[m])m='hotel';
+p.style.backgroundImage='url(./maps/home_'+m+'.jpg)';q('.hmap').style.backgroundImage='url(./maps/'+m+'.jpg)';q('.hmap b').textContent=N[m];q('.hmap u').textContent=M[(s.opts||{}).mode]||'Conquest';
+var u=function(){document.documentElement.style.setProperty('--u',Math.min(innerWidth/1280,innerHeight/720)+'')};u();
+var w=window.__pre={go:false,p:0,progress:function(v){w.p=Math.max(w.p,v);q('.pbar i').style.transform='scaleX('+w.p+')';if(w.go)q('.hplay span').textContent='LOADING '+Math.min(99,Math.floor(w.p*100))+'%'}};
+q('.hplay').addEventListener('click',function(){w.go=true;p.classList.add('want');w.progress(w.p)});
+})()</script>
 <canvas id="gl"></canvas>
 <div id="ui"></div>
 <script type="module" src="./src/main.ts"></script>

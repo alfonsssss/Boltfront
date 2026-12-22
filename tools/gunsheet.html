@@ -1,22 +1,22 @@
-<!doctype html><html><body style="margin:0;background:#2a3044"><canvas id="c"></canvas>
+<!doctype html><html><head><base href="/"></head><body style="margin:0;background:#2a3044"><canvas id="c"></canvas>
 <script type="module">
 // contact sheet of every weapon model (tools/gunsheet.cjs): side view + 3/4 view, game material and outline
 import * as THREE from 'three';
-import { buildGun, loadGunModels } from '/src/guns.ts';
+import { buildGun, loadGunModels, loadAllGuns } from '/src/guns.ts';
 import { buildEnv } from '/src/gfx.ts';
 import { TEAM_COLORS } from '/src/robot.ts';
 const q = new URLSearchParams(location.search);
-const ids = (q.get('ids') || 'ak47,m4,mp5,m249,m870,svd,m24,rifle,smg,carbine,lmg,scatter,dmr,rail,m1911,m9,m93r,revolver,magnum,rocket,grenade').split(',');
+const ids = (q.get('ids') || 'ak47,m4,carbine,rifle,g3,mp5,smg,mac10,m870,scatter,dbl,lever,m249,lmg,mg3,m79,svd,dmr,m24,rail,xbow,rocket,stinger,sawn,m1911,m9,m93r,revolver,magnum,grenade,smoke,charge,ammobox,spade').split(',');
 const view = q.get('view') || 'side', cols = +(q.get('cols') || 4), W = +(q.get('w') || 400), H = +(q.get('h') || 240), low = q.get('low') === '1';
-if (q.get('code') !== '1') await loadGunModels('/models/' + (q.get('f') || 'guns') + '.glb');
+if (q.get('code') !== '1') { await loadGunModels('guns_a'); await loadAllGuns(); }
 const rows = Math.ceil(ids.length / cols), cv = document.getElementById('c');
 const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
 r.setSize(W * cols, H * rows); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace; r.setScissorTest(true);
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#3a4462');
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#77818f');
 scene.environment = buildEnv(r, '#5f6f9a', '#e8b98a', '#4a4038');
-const key = new THREE.DirectionalLight('#ffd9b0', 2.4); key.position.set(2, 3, 2); scene.add(key);
+const key = new THREE.DirectionalLight('#ffe6c8', 7); key.position.set(1.5, 3, 5); scene.add(key);
 const rim = new THREE.DirectionalLight('#7fd8ff', 1.6); rim.position.set(-3, 1, -2); scene.add(rim);
-scene.add(new THREE.HemisphereLight('#9ab0d8', '#3a3430', 0.6));
+scene.add(new THREE.HemisphereLight('#9ab0d8', '#6a6460', 3));
 const cam = new THREE.PerspectiveCamera(22, W / H, 0.05, 30);
 let tris = {};
 ids.forEach((id, i) => {

@@ -73,7 +73,7 @@ export class Router {
   }
 
   private header(s: Screen) {
-    return `<header class="mhead"><button class="mback">${ICON.back}<span>BACK</span>${this.ctx.touch ? '' : '<kbd>⌫</kbd>'}</button><h2>${s.title}</h2><div class="mhx">${s.extra?.() ?? ''}</div></header>`;
+    return `<header class="mhead"><button class="mback">${ICON.back}<span>Back</span></button><h2>${s.title}</h2><div class="mhx">${s.extra?.() ?? ''}</div></header>`;
   }
   private mount(s: Screen, dir: number) {
     const stage = this.root!.querySelector('.mstage')!;
@@ -83,7 +83,7 @@ export class Router {
     el.innerHTML = (s.title ? this.header(s) : '') + `<div class="mbody">${s.html()}</div>`;
     const anim = dir !== 0 && !document.body.classList.contains('rm');
     if (anim) el.classList.add(dir > 0 ? 'from-r' : 'from-l');
-    stage.appendChild(el);
+    stage.appendChild(el); this.root!.classList.toggle('deep', !!s.title); // the plate behind lists is darker than on home and pause
     for (const o of old) {
       if (anim) { o.classList.add('out', dir > 0 ? 'to-l' : 'to-r'); setTimeout(() => o.remove(), 230); } else o.remove();
     }

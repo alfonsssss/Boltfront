@@ -26,6 +26,7 @@ const startTime = performance.now();
 
 export const Platform = {
   async init() {
+    await Promise.race([(window as any).__sdk, new Promise((ok) => setTimeout(ok, 2500))]); // the script loads beside the game (index.html)
     const s = (window as any).CrazyGames?.SDK as CGSDK | undefined;
     if (!s) return;
     try {

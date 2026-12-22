@@ -96,7 +96,7 @@ export class Boats {
       aimTurret(v, Math.atan2(tx, tz), Math.atan2(t.pos.y + 1.1 - tv.y, hd), dt);
       u.aimErr = Math.max(0, u.aimErr - dt * 0.8);
       if (hd < 100 && v.fireT <= 0 && v.reloadT <= 0) {
-        const err = 0.03 * (0.5 + u.aimErr + hd / 120) * (t.isPlayer && !g.autopilot ? 1.4 : 1);
+        const err = 0.03 * (0.5 + u.aimErr + hd / 120) * (t.isPlayer && g.hero ? 1.4 : 1);
         const dirv = new THREE.Vector3(Math.sin(v.tYaw) * Math.cos(v.tPitch), Math.sin(v.tPitch), Math.cos(v.tYaw) * Math.cos(v.tPitch));
         dirv.x += (Math.random() - 0.5) * 2 * err; dirv.y += (Math.random() - 0.5) * err; dirv.z += (Math.random() - 0.5) * 2 * err;
         g.vehicleFire(v, u, dirv.normalize());

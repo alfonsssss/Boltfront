@@ -1,19 +1,17 @@
-// First-battle tutorial: one small coach card at the top, never pauses the game. Each step clears itself as soon as the
+// First-battle tutorial: one line of text at the bottom, one tip at a time, never pauses the game. Each step clears itself as soon as the
 // player does it (or after a few seconds for the info steps), and it can be skipped. Runs once per save (save.tut).
-// After that, the first battle of every session only shows a small "Press H for help" chip for a few seconds.
+// After that, the first battle of every session only shows a small "H shows all keys" line for a few seconds.
 import type { Game } from './game';
 import { POINTS } from './terrain';
 
-interface Step { id: string; title: (t: boolean) => string; text: (t: boolean, g: Game) => string; done: (s: TutState, g: Game) => boolean; minT?: number; maxT?: number }
+interface Step { id: string; text: (t: boolean, g: Game) => string; done: (s: TutState, g: Game) => boolean; minT?: number; maxT?: number }
 interface TutState { t: number; moved: number; shots0: number; caps0: number; abil: boolean; start: { x: number; z: number } }
 
 const STEPS: Step[] = [
-  { id: 'move', title: () => 'MOVE', text: (t) => t ? 'Left stick to run, drag on the right side to look around.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to run, move the mouse to look around.', done: (s) => s.moved > 8, maxT: 14 },
-  { id: 'shoot', title: () => 'SHOOT', text: (t) => t ? 'Tap FIRE to shoot, AIM to look down the sight.' : '<b>Click</b> to shoot. Hold <b>right click</b> or <kbd>Q</kbd> to aim down the sight.', done: (s, g) => g.stats.shots > s.shots0, maxT: 14 },
-  { id: 'flag', title: () => 'CAPTURE A FLAG', text: (_t, g) => `Run to flag <b>${POINTS[g.fronts[0][0]]?.name ?? 'C'}</b> (marked on the compass) and stand in the ring. More flags = enemy tickets drain faster.`, done: (s, g) => g.stats.caps > s.caps0 || inRing(g), minT: 2, maxT: 30 },
-  { id: 'abil', title: () => 'CLASS ABILITY', text: (t) => t ? 'Tap the round ABILITY button. Every class has its own trick.' : 'Press <kbd>X</kbd> for your class ability. Every class has its own trick.', done: (s) => s.abil, maxT: 14 },
-  { id: 'veh', title: () => 'VEHICLES', text: (t) => `Tanks, buggies, a helicopter, a jet and a boat wait at your base. Walk up and ${t ? 'tap the vehicle button' : 'press <kbd>F</kbd>'} to drive.`, done: () => false, maxT: 7 },
-  { id: 'help', title: () => 'YOU ARE READY', text: (t) => t ? 'Win by holding more flags. Good luck, soldier!' : 'Press <kbd>H</kbd> any time to see all controls. Good luck, soldier!', done: () => false, maxT: 5 },
+  { id: 'move', text: (t) => t ? '<b>Left thumb</b> to run, <b>right thumb</b> to look around' : '<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to run, mouse to look around', done: (s) => s.moved > 8, maxT: 12 },
+  { id: 'shoot', text: (t) => t ? 'Hold the big button to <b>fire</b>, the one above it to <b>aim</b>' : '<b>Click</b> to fire, hold <b>right click</b> or <kbd>Q</kbd> to aim', done: (s, g) => g.stats.shots > s.shots0, maxT: 14 },
+  { id: 'flag', text: (_t, g) => g.mission ? 'The guards hold their rooms. Look for their feet and shoot <b>through thin walls</b>' : `Stand by <b>flag ${POINTS[g.fronts[0][0]]?.name ?? 'C'}</b> to take it. Holding more flags than the enemy wins the battle`, done: (s, g) => !g.mission && (g.stats.caps > s.caps0 || inRing(g)), minT: 3, maxT: 30 },
+  { id: 'abil', text: (t) => t ? 'The <b>bolt button</b> uses your special equipment' : '<kbd>X</kbd> uses your special equipment, <kbd>H</kbd> shows all keys', done: (s) => s.abil, maxT: 10 },
 ];
 function inRing(g: Game) { const p = g.player.pos; return POINTS.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r); }
 
@@ -24,9 +22,9 @@ export class Tutorial {
   onDone?: () => void;
   constructor(root: HTMLElement, private touch: boolean) {
     this.el = document.createElement('div'); this.el.className = 'tut'; root.appendChild(this.el);
-    this.chip = document.createElement('div'); this.chip.className = 'helpchip'; this.chip.innerHTML = touch ? 'Tap <b>?</b> in the pause menu for help' : 'Press <kbd>H</kbd> for help'; root.appendChild(this.chip);
+    this.chip = document.createElement('div'); this.chip.className = 'helpchip'; this.chip.innerHTML = '<kbd>H</kbd> shows all keys'; root.appendChild(this.chip);
     addEventListener('keydown', (e) => { if (e.code === 'KeyX') this.s.abil = true; });
-    addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement)?.closest?.('.abil, .t-abil')) this.s.abil = true; }, true);
+    addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement)?.closest?.('.abil, .abilb')) this.s.abil = true; }, true);
   }
   get active() { return this.i >= 0; }
   /** start of a battle: tutorial on the very first battle, else the help chip on the first battle of the session */
@@ -35,10 +33,12 @@ export class Tutorial {
     else if (firstThisSession && !this.touch) this.chipT = 7;
   }
   skip() { if (this.i < 0) return; this.i = -1; this.el.classList.remove('show'); this.onDone?.(); }
+  /** the battle is over: hide the tips without counting them as read */
+  stop() { this.i = -1; this.chipT = 0; this.el.classList.remove('show'); this.chip.classList.remove('show'); }
   private enter(g: Game) {
     const st = STEPS[this.i]; this.s.t = 0; this.s.moved = 0; this.s.shots0 = g.stats.shots; this.s.caps0 = g.stats.caps; this.s.abil = false;
     this.last = { x: g.player.pos.x, z: g.player.pos.z };
-    this.el.innerHTML = `<div class="tn">${this.i + 1} / ${STEPS.length}</div><b>${st.title(this.touch)}</b><p>${st.text(this.touch, g)}</p><button class="tskip">Skip tutorial</button>`;
+    this.el.innerHTML = `${st.text(this.touch, g)}<button class="tskip">Skip tips</button>`;
     this.el.querySelector('.tskip')!.addEventListener('click', (e) => { e.stopPropagation(); this.skip(); });
     this.el.classList.remove('show'); void this.el.offsetWidth; this.el.classList.add('show');
   }
