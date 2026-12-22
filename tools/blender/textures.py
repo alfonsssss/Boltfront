@@ -64,7 +64,15 @@ def make():
     bl = noise(31, .9, .35, 1.0, .35); T['grass'] = shade(mix(mix(flat('#5f7a35'), flat('#8c9a48'), big), flat('#3f5526'), ss(.5, .75, bl) * .7), .72 + .56 * bl)
     peb = ss(.68, .72, noise(33, 2.2, .5)); T['dirt'] = shade(mix(mix(flat('#8a6b4a'), flat('#a98a62'), big), flat('#c2ab88'), peb * .7), .8 + .35 * mid + .12 * (fine - .5))
     rip = noise(35, 5, 1.0, 2.6, .6); T['sand'] = shade(flat('#dcc096'), .86 + .2 * rip + .1 * (fine - .5))
-    st = noise(37, 1.5, 1.3, 3.2, .5); cr = np.abs(noise(38, 3, 1.4) - .5); c = shade(mix(flat('#a39a8d'), flat('#7e766d'), big), .62 + .62 * st); T['rock'] = shade(shade(c, .6 + .4 * ss(0, .035, cr)), emboss(st, 1.8))
+    # rock: broken into angular plates with dark cracks, grain and pale worn edges (nothing that runs like wood)
+    def plates(seed, n):
+        r = np.random.default_rng(seed); P = r.random((n, 2)) * N; w1, w2 = (noise(seed + 1, 12, 1.5) - .5) * 60, (noise(seed + 2, 12, 1.5) - .5) * 60; d1 = np.full((N, N), 1e9); d2 = d1.copy(); idx = np.zeros((N, N), int)
+        for k, (a, b) in enumerate(P):
+            dx = np.abs((X + w1 - a) % N); dy = np.abs((Y + w2 - b) % N); dx = np.minimum(dx, N - dx); dy = np.minimum(dy, N - dy) * 1.35; d = np.sqrt(dx * dx + dy * dy); nn = d < d1; d2 = np.where(nn, d1, np.minimum(d2, d)); idx = np.where(nn, k, idx); d1 = np.where(nn, d, d1)
+        return d2 - d1, r.random(n)[idx]
+    e1, v1 = plates(37, 13); e2, v2 = plates(53, 60); gr = noise(38, 1.2, .5)
+    c = shade(mix(flat('#a09688'), flat('#857c71'), v1), .8 + .22 * v2 + .3 * (gr - .5) + .22 * (big - .5)); c = shade(c, .72 + .28 * ss(0, 7, e1)); c = shade(c, .9 + .1 * ss(0, 4, e2)); c = mix(c, flat('#c9beab'), ss(5, 9, e1) * (1 - ss(9, 20, e1)) * .22)
+    T['rock'] = shade(c, emboss(v2 * .25 * ss(0, 5, e2) + gr * .5, 1.1))
     T['snow'] = shade(mix(flat('#f3f6fa'), flat('#ccd9ea'), ss(.4, .8, big)), .93 + .1 * mid + .05 * (fine - .5))
     T['ash'] = shade(mix(flat('#4a4543'), flat('#6b625c'), big), .72 + .5 * mid + .16 * (fine - .5))
     wv = (np.sin(X * np.pi / 2) * np.sin(Y * np.pi / 2)); T['canvas'] = shade(flat('#d6ccb4'), .84 + .2 * big + .06 * wv + .06 * (fine - .5))

@@ -85,7 +85,7 @@ export const MAPS: MapDef[] = [
     ground: { base: ['grass', [1.22, 0.92, 0.86]], alt: ['dirt', [1.0, 0.93, 0.82]], rock: ['rock', [1.12, 1.04, 0.94]], beach: ['sand', [1, 0.97, 0.92]], road: ['dirt', [1.14, 1.06, 0.96]], patch: 0.42, grass: 1, grassCol: ['#6f7238', '#b3a862'] },
     waves: 0,
     layout: {
-      flagC: 8.2, cover: ['rock_a', 'wall_low', 'rock_a', 'sandbags', 'crates', 'wall_low', 'hesco', 'rock_a'], trees: { pine: 3, olive: 4, cypress: 2, dead: 0.4 }, treeCount: 230, bush: 420, palms: 46,
+      flagC: 8.2, cover: ['rock_a', 'farm', 'rock_a', 'nest', 'wall_low', 'rock_a', 'farm'], trees: { pine: 3, olive: 4, cypress: 2, dead: 0.4 }, treeCount: 230, bush: 420, palms: 46,
       pads: [
         { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: 'dirt' }, { x: 0, z: -29, hx: 9, hz: 8, h: 8.1, fall: 9, pave: null },
         { x: -62, z: -44, hx: 29, hz: 25, h: 8.4, fall: 16, pave: null, one: true }, { x: -62, z: -44, hx: 14, hz: 12, h: 8.4, fall: 1, pave: 'stone', one: true },
@@ -141,7 +141,7 @@ export const MAPS: MapDef[] = [
     ground: { base: ['snow', [0.97, 0.98, 1]], alt: ['snow', [0.84, 0.88, 0.94]], rock: ['rock', [0.74, 0.82, 0.96]], beach: ['snow', [0.8, 0.84, 0.9]], road: ['snow', [0.6, 0.62, 0.66]], patch: 0.5, grass: 0, grassCol: ['#5c6b2c', '#a9a354'] },
     ice: 35, cap: [0.9, 0.94, 1], stone: '#b9c6da', waves: 0,
     layout: {
-      cover: ['rock_a', 'snowbank', 'logs', 'wall_low', 'snowbank', 'crates'], trees: { fir: 1 }, treeCount: 420, bush: 0, palms: 0,
+      cover: ['rock_a', 'snowbank', 'camp', 'rock_a', 'snowbank', 'nest'], trees: { fir: 1 }, treeCount: 420, bush: 0, palms: 0,
       pads: [
         { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null },
         { x: -50, z: -62, hx: 19, hz: 17, h: 8.5, fall: 16, pave: null, one: true }, { x: 66, z: -28, hx: 17, hz: 17, h: 11, fall: 18, pave: 'concrete', one: true },
@@ -193,7 +193,7 @@ export const MAPS: MapDef[] = [
     ground: { base: ['dirt', [1.42, 0.92, 0.68]], alt: ['sand', [1.0, 0.72, 0.52]], rock: ['rock', [1.75, 0.98, 0.68]], beach: ['sand', [1, 0.8, 0.62]], road: ['dirt', [1.55, 1.14, 0.9]], patch: 0.5, grass: 0.28, grassCol: ['#8a7a3a', '#cdb468'] },
     cap: null, stone: '#d8ab8e', waves: 0,
     layout: {
-      cover: ['rock_a', 'rock_a', 'wall_low', 'crates', 'wagon', 'rock_a', 'sandbags'], trees: { dead: 1, cypress: 0.2 }, treeCount: 70, bush: 260, palms: 0,
+      cover: ['rock_a', 'claim', 'rock_a', 'wall_low', 'nest', 'rock_a'], trees: { dead: 1, cypress: 0.2 }, treeCount: 70, bush: 260, palms: 0,
       pads: [
         { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: 'dirt' },
         { x: -58, z: -50, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true }, { x: 62, z: -46, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true },
@@ -209,7 +209,7 @@ export const MAPS: MapDef[] = [
         ...HQ,
         ['ropebridge', 0, -44, 90, '=20.05'],
         // gorge floor
-        ['wagon', -5, -92, 10], ['wagon', 6, -70, 80], ['rock_a', -6, -78, 0], ['cliff', 11, -58, 80], ['crates', -9, -62, 0], ['wagon', -4, -36, 20], ['rock_a', 9, -40, 0], ['sandbags', 0, -52, 0], ['rock_a', -9, -22, 40], ['wagon', 7, -14, 60], ['crates', -7, -10, 0], ['hesco', 1, -100, 0],
+        ['wagon', -5, -92, 10], ['wagon', 6, -70, 80], ['rock_a', -6, -78, 0], ['crates', -9, -62, 0], ['wagon', -4, -36, 20], ['rock_a', 9, -40, 0], ['sandbags', 0, -52, 0], ['rock_a', -9, -22, 40], ['wagon', 7, -14, 60], ['crates', -7, -10, 0], ['hesco', 1, -100, 0],
         // plateau edge and the ways up
         ['rock_a', -30, -92, 0], ['wall_low', -38, -84, 40], ['truck', -44, -92, 120], ['shack', -30, -70, 40], ['rock_a', -36, -60, 0], ['wagon', 30, -88, 30], ['shack', 44, -88, 150], ['wall_low', 46, -74, 40], ['rock_a', 34, -62, 0],
         ['shack', -84, -18, 90], ['wall_low', -64, -16, 0], ['rock_a', -76, 0, 0], ['wagon', -60, 8, 0], ['crates', -46, -6, 0], ['wall_low', -34, 3, 90], ['rock_a', -30, -8, 0], ['cliff', -50, 18, 60], ['pole', -64, -28, 0], ['pole', -66, 2, 0], ['wall_low', -28, -38, 90], ['crates', 30, -50, 0], ['rock_a', 34, -36, 20],
@@ -240,7 +240,7 @@ export const MAPS: MapDef[] = [
     ground: { base: ['ash', [1.0, 0.97, 0.98]], alt: ['ash', [0.72, 0.69, 0.7]], rock: ['rock', [0.6, 0.56, 0.56]], beach: ['ash', [0.75, 0.72, 0.72]], road: ['ash', [1.75, 1.6, 1.48]], patch: 0.5, grass: 0.14, grassCol: ['#5c5f36', '#9a9150'] },
     lava: 27, cap: null, stone: '#8a7f7c', waves: 0,
     layout: {
-      flagC: 21.2, cover: ['rock_a', 'pipes', 'rock_a', 'crates', 'wall_low', 'sandbags'], trees: { dead: 1 }, treeCount: 110, bush: 120, palms: 0,
+      flagC: 21.2, cover: ['rock_a', 'valve', 'rock_a', 'nest', 'rock_a', 'wall_low'], trees: { dead: 1 }, treeCount: 110, bush: 120, palms: 0,
       pads: [
         { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: null },
         { x: 0, z: -32, hx: 5, hz: 3, h: 21, fall: 5, pave: null }, { x: -32, z: 0, hx: 3, hz: 5, h: 21, fall: 5, pave: null },

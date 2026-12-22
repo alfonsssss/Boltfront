@@ -2,6 +2,7 @@
 #   python tools/blender/kit.py .models/kit-raw.glb src/kit.json [preview.png [module]]
 # Each module exports two meshes: <name> (full) and <name>_lo (big parts only, no bevels: far LOD + shadow caster) and its
 # collision boxes / ramps go to kit.json, authored in the same call as the visible part so the two can never drift apart.
+import random
 import sys, os, json; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib; from lib import *
 reset(); K = {}
@@ -300,12 +301,62 @@ def d_fence(m):
 def lamp(m): m.tube('metal', '#3a4144', (0, 0, 0), (0, 5, 0), .07); m.tube('metal', '#3a4144', (0, 4.9, 0), (0, 5.2, 1.3), .05); m.box('metal', '#f4dfa6', (.3, .14, .6), (0, 5.15, 1.4), bevel=.04); m.box('concrete', CONC, (.4, .4, .4), (0, .1, 0)); m.solid((0, 1.5, 0), (.25, 3, .25))
 @mod
 def pole(m): m.cyl('planks', DARKW, .14, 8, (0, 4, 0), seg=7, rad2=.1); m.box('planks', DARKW, (2, .14, .14), (0, 7.4, 0)); [m.cyl('metal', '#5c8a86', .05, .18, (x, 7.55, 0), seg=6) for x in (-.85, 0, .85)]; m.solid((0, 1.5, 0), (.3, 3, .3))
+def boulder(m, col, size, p, seed, ry=0, n=26, bevel=.05, sink=.25): # angular stone: hull of points spread over a squared ellipsoid, flat underneath
+    r = random.Random(seed); bm = bmesh.new(); w, h, d = size
+    for k in range(n):
+        y = 1 - 2 * (k + .5) / n; a = k * 2.39996 + r.random() * .9; q = math.sqrt(1 - max(y, 0) ** 2) * (1 + .12 * max(0, -y)); v = [q * math.cos(a), y, q * math.sin(a)]; e = max(abs(c) for c in v) ** .55; g = (.86 + .26 * r.random()) / (e if e > .2 else 1) * .9
+        bm.verts.new((v[0] * g * w / 2, (.5 + v[1] * g * .5) * h if y > -.45 else -sink * h - .5, v[2] * g * d / 2))
+    o = bmesh.ops.convex_hull(bm, input=bm.verts[:]); junk = {q for q in o['geom_interior'] + o['geom_unused'] if isinstance(q, bmesh.types.BMVert)}; bmesh.ops.delete(bm, geom=list(junk), context='VERTS')
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(9), verts=bm.verts[:], edges=bm.edges[:]); m._add(bm, 'rock', col, bevel, m.tr(p, (0, ry, 0)))
 @mod
 def rock_a(m):
-    m.loft('rock', '#d5cbbb', [(0, -.6, 0, 2.2, 1.7, 3), (.1, .5, .05, 2.05, 1.6, 2.6), (-.1, 1.3, .1, 1.5, 1.25, 2.8), (.1, 1.9, 0, .8, .6, 2.4)], 7, smooth=None, bevel=.12); m.loft('rock', '#c9beac', [(0, -.4, 0, 1.0, .9, 2.6), (0, .6, 0, .85, .7, 2.6), (.1, 1.0, 0, .35, .3)], 6, (2.1, 0, .8), (0, 30, 8), smooth=None, bevel=.08); m.solid((0, .7, 0), (3.5, 1.8, 2.7)); m.solid((0, 1.5, 0), (2, .8, 1.5)); m.solid((2.1, .4, .8), (1.3, 1, 1.2))
+    boulder(m, '#d5cbbb', (4.3, 2.35, 3.3), (0, 0, 0), 3); boulder(m, '#c9beac', (2.1, 1.15, 1.8), (2.2, 0, .8), 8, 40, 18); boulder(m, '#ddd2c0', (1.1, .6, .9), (-2.0, 0, 1.4), 5, 10, 14, .03)
+    m.solid((0, .7, 0), (3.5, 1.8, 2.7)); m.solid((0, 1.7, 0), (2.2, .8, 1.6)); m.solid((2.2, .4, .8), (1.5, 1, 1.3), 40)
 @mod
 def cliff(m): # tall rock face, 9 m wide
-    for i, (x, h, s_) in enumerate(((-3.2, 5.2, 2.4), (0, 7, 2.9), (3.1, 5.8, 2.5))): m.loft('rock', ('#d5cbbb', '#c9beac', '#ddd2c0')[i], [(0, -2, 0, s_ * 1.1, s_ * .95, 3.4), (0, h * .4, .1, s_, s_ * .85, 3), (.1, h * .8, 0, s_ * .85, s_ * .7, 3.2), (0, h, 0, s_ * .5, s_ * .4, 3)], 8, (x, 0, (i % 2) * .5), (0, 20 * i, 0), smooth=None, bevel=.2); m.solid((x, h / 2 - .6, (i % 2) * .5), (s_ * 1.7, h + .6, s_ * 1.45), 20 * i)
+    for i, (x, h, s_) in enumerate(((-3.2, 5.2, 2.4), (0, 7, 2.9), (3.1, 5.8, 2.5))):
+        z = (i % 2) * .5; boulder(m, ('#d5cbbb', '#c9beac', '#ddd2c0')[i], (s_ * 2.1, h, s_ * 1.8), (x, 0, z), 11 + i, 20 * i, 34, .1, .2); m.solid((x, h / 2 - .6, z), (s_ * 1.7, h + .6, s_ * 1.45), 20 * i)
+    boulder(m, '#c9beac', (2.6, 1.5, 2.0), (-1.6, 0, 2.5), 21, 30, 18); boulder(m, '#d5cbbb', (1.5, .8, 1.3), (1.6, 0, 2.9), 23, 0, 14); m.solid((-1.6, .5, 2.5), (1.9, 1.3, 1.5), 30)
+# ---- small places that give cover along the routes (Layout.cover): each one is something somebody built, not a loose box
+def bags(m, x, z, ry, n=4, rows=4):
+    M = m.M; m.M = M @ m.tr((x, 0, z), (0, ry, 0))
+    for row in range(rows):
+        for i in range(n - (row % 2)): m.loft('canvas', ('#b7a47c', '#a8966f', '#c2b08a')[(i + row) % 3], [(0, -.36, 0, .13, .13), (0, -.24, 0, .17, .21), (0, .24, 0, .17, .21), (0, .36, 0, .13, .13)], 7, ((i - (n - 1) / 2) * .65 + (row % 2) * .32, .15 + row * .27, 0), (0, 3 * (i % 3 - 1), 90))
+    m.M = M; m.solid((x, rows * .135, z), (n * .66, rows * .27 + .04, .5), ry)
+def drum(m, col, x, z, h=.9): m.cyl('metal', col, .29, h, (x, h / 2, z), seg=12); [m.cyl('metal', col, .31, .05, (x, y, z), seg=12) for y in (.3, .6)]
+@mod
+def nest(m): # machine-gun nest: two breastworks at an angle, ammunition, camouflage net on poles
+    bags(m, -.75, 1.35, -18); bags(m, 1.65, .55, 58, 3); m.box('canvas', '#5f6a45', (.9, .42, .5), (-1.1, .21, .3), (0, 12, 0), .03, True); m.box('canvas', '#6c774f', (.8, .36, .45), (-1.05, .6, .3), (0, -6, 0), .03)
+    for x, z, h in ((-2.0, 1.6, 2.3), (2.3, 1.4, 2.5), (-1.8, -1.5, 2.2), (1.9, -1.5, 2.3)): m.tube('planks', DARKW, (x, 0, z), (x, h, z), .05)
+    m.loft('canvas', '#6d7447', [(0, 0, 0, 2.5, 2.0, 3), (.1, .16, 0, 1.7, 1.3, 3), (.2, .3, .1, .7, .5)], 9, (.1, 2.24, 0), cap=False, smooth=None); m.tube('metal', '#2c2e2b', (-.6, 1.3, 1.15), (-.75, 1.42, 2.3), .035); m.box('metal', '#2c2e2b', (.14, .2, .6), (-.52, 1.28, .85), (0, -8, 0), .02)
+@mod
+def farm(m): # corner of an old field: tumbled stone wall, clay jars, a cart wheel
+    m.box('stone', STONE, (3.4, 1.2, .5), (-.3, .5, 1.1), bevel=.06, solid=True); m.box('stone', '#c9bca4', (1.0, .6, .5), (1.9, .22, 1.1), (0, 0, -9), .06, True); m.box('stone', STONE, (.5, 1.35, 2.6), (-1.9, .6, -.1), bevel=.06, solid=True)
+    for i, (x, y, z, s_) in enumerate(((2.8, .1, 1.3, .5), (2.4, .1, .5, .36), (-1.9, 1.32, .6, .4), (.6, 1.1, 1.1, .34), (-.9, 1.1, 1.1, .38))): m.box('stone', ('#b5a890', STONE)[i % 2], (s_ * 1.3, s_ * .7, s_), (x, y + s_ * .25, z), (0, 31 * i, 4), .05)
+    for x, z, k in ((-1.2, .45, 1), (-.55, .5, .82)): m.loft('plaster', '#c06f4a', [(0, 0, 0, .16 * k, .16 * k), (0, .3 * k, 0, .34 * k, .34 * k), (0, .62 * k, 0, .3 * k, .3 * k), (0, .8 * k, 0, .14 * k, .14 * k), (0, .92 * k, 0, .2 * k, .2 * k)], 11, (x, 0, z)); m.solid((x, .4, z), (.5, .85, .5))
+    for i in range(12): a = i * math.pi / 6; m.box('planks', DARKW, (.3, .1, .09), (.75 + .52 * math.cos(a), .55 + .52 * math.sin(a), .74), (0, 0, math.degrees(a) + 90), 0); i % 2 and m.box('planks', WOOD, (.5, .05, .05), (.75 + .26 * math.cos(a), .55 + .26 * math.sin(a), .74), (0, 0, math.degrees(a)), 0)
+@mod
+def camp(m): # firewood under a lean-to, chopping block with an axe
+    for x in (-1.9, 1.9): m.box('planks', DARKW, (.14, 1.9, .14), (x, .95, .9), solid=True); m.box('planks', DARKW, (.14, 1.35, .14), (x, .67, -.7), solid=True)
+    m.box('planks', '#8f6b45', (4.5, .09, 2.3), (0, 1.72, .1), (-19, 0, 0), .01); m.box('snow', '#f4f8ff', (4.4, .16, 2.2), (0, 1.83, .1), (-19, 0, 0), .07)
+    for r in range(4): [m.cyl('planks', ('#a9794f', '#93704d', '#b98a5c')[(i + r) % 3], .15, .95, (-1.62 + i * .32 + (r % 2) * .16, .16 + r * .27, .15), (90, 0, 0), 7, bevel=0) for i in range(11 - (r % 2))]
+    m.solid((0, .6, .15), (3.6, 1.2, 1.0)); m.cyl('planks', '#a9794f', .32, .55, (1.2, .27, -1.5), seg=10); m.solid((1.2, .27, -1.5), (.55, .55, .55)); m.tube('planks', '#c9a878', (1.25, .6, -1.5), (1.6, 1.2, -1.3), .03); m.box('metal', STEEL, (.1, .16, .32), (1.22, .6, -1.52), (0, 30, 20), .01)
+@mod
+def claim(m): # a prospector's shaft: timber frame with a windlass, bucket, spoil heap
+    for x in (-1, 1): m.box('planks', DARKW, (.16, 1.9, .16), (x, .95, 0)); m.tube('planks', DARKW, (x, 1.5, 0), (x, 0, .9), .06); m.solid((x, .95, 0), (.2, 1.9, .3))
+    m.cyl('planks', WOOD, .13, 2.3, (0, 1.75, 0), (0, 0, 90), 9); m.tube('metal', '#4a4642', (1.15, 1.75, 0), (1.3, 1.45, .1), .03); m.tube('canvas', '#c9b58a', (.1, 1.7, .1), (.1, .9, .1), .025, 5); m.cyl('metal', '#8a5a3c', .2, .34, (.1, .78, .1), seg=10, rad2=.24)
+    for a, b, l in ((0, -.75, 2.3), (0, .75, 2.3)): m.box('planks', '#8a6f4d', (l, .7, .16), (a, .3, b), bevel=.02)
+    for x in (-1.08, 1.08): m.box('planks', '#8a6f4d', (.16, .7, 1.6), (x, .3, 0), bevel=.02)
+    m.box('dirt', '#2a1a12', (2.0, .05, 1.4), (0, .45, 0), bevel=0); m.solid((0, .33, 0), (2.4, .7, 1.7)); boulder(m, '#c98a62', (2.4, 1.1, 1.8), (2.3, 0, -.5), 31, 20, 20); m.solid((2.3, .45, -.5), (1.8, 1.0, 1.4), 20)
+    drum(m, '#7d5a3a', -1.75, .5); drum(m, '#8a6440', -1.9, -.2); m.solid((-1.82, .45, .15), (.7, .9, 1.3)); m.tube('planks', '#c9a878', (-1.3, .0, 1.2), (-1.15, 1.0, .85), .03); m.box('metal', STEEL, (.7, .07, .07), (-1.15, 1.0, .85), (0, 20, 12), .01)
+@mod
+def valve(m): # pipe junction with hand wheels and a gauge on concrete feet
+    P = '#b06a3c'
+    m.tube('metal', P, (-2.3, .75, 0), (2.3, .75, 0), .34, 12); [m.cyl('metal', '#8a4f2c', .44, .12, (x, .75, 0), (0, 0, 90), 12) for x in (-2.2, -.9, .9, 2.2)]; [m.box('concrete', CONC, (.6, .7, 1.1), (x, .2, 0), bevel=.05) for x in (-1.6, 1.6)]
+    m.tube('metal', P, (0, .75, 0), (0, .75, 1.5), .3, 12); m.tube('metal', P, (0, .75, 1.5), (0, -.2, 1.5), .3, 12); m.cyl('metal', '#8a4f2c', .4, .1, (0, .75, .95), (90, 0, 0), 12)
+    for x in (-.5, .55): m.tube('metal', '#4a4642', (x, 1.0, 0), (x, 1.5, 0), .05); m.loft('metal', '#c0442f', [(0, -.03, 0, .3, .3), (0, .03, 0, .3, .3)], 14, (x, 1.5, 0)); m.cyl('metal', '#2c2e2b', .22, .075, (x, 1.5, 0), seg=14)
+    m.cyl('metal', '#e8e2d4', .17, .07, (0, 1.32, .0), (90, 0, 0), 12); m.tube('metal', '#4a4642', (0, 1.0, 0), (0, 1.2, 0), .035); m.solid((0, .6, 0), (4.7, 1.2, .8)); m.solid((0, .5, 1.1), (.7, 1.1, 1.3))
+    m.box('metal', '#5f6a5a', (.9, 1.3, .5), (-1.4, .6, 1.1), bevel=.04, solid=True); m.box('metal', '#e0b53a', (.4, .34, .02), (-1.4, .85, 1.36), bevel=0)
 @mod
 def gen(m): m.box('metal', '#c79a35', (2.4, 1.3, 1.2), (0, .85, 0), bevel=.06, solid=True); m.box('louver', '#5a5f58', (.9, .8, .04), (.5, .9, .61), bevel=0); m.box('metal', '#2c2e2b', (2.6, .2, 1.4), (0, .15, 0)); m.tube('metal', '#3a3d42', (-.8, 1.5, 0), (-.8, 2.1, 0), .06); m.solid((0, .1, 0), (2.4, .4, 1.2))
 @mod

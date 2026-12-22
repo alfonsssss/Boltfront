@@ -402,6 +402,8 @@ const disposeTree = (o: THREE.Object3D) => o.traverse((c: any) => {
 /** Builds (or rebuilds, after applyMap) everything that belongs to the map: ground, sea, rocks, cover, decor, landmarks.
  *  It all lives under one group, so switching maps in the menu swaps it in place without a page reload. */
 let plan: Placed[] = [];
+/** test aid: everything that was placed */
+export const placed = () => plan;
 /** first half of building a map: heights, hand-placed pieces, cover, roads. Only numbers, so it can run while the models are still on their way. */
 export async function planTerrain() {
   obstacles.length = 0; foliage.length = 0; for (const c of fgrid) c.length = 0; clearSolids();
@@ -520,6 +522,7 @@ function fillCover(put: (id: string, x: number, y: number, z: number, ry: number
     const d = route(x, z), far = d > 26; if (d > 60 || (far && r() < 0.6)) continue; const h = height(x, z), h2 = height(-x, -z), hq = Math.hypot(x, z + 128) < 26;
     if (hq || h < 2 || h2 < 2 || inLava(x, z, h) || (CUR.ice && Math.hypot(x, z) < CUR.ice + 1) || normalAt(x, z).y < 0.86 || normalAt(-x, -z).y < 0.86 || roadAt(x, z) > 0.35 || roadAt(-x, -z) > 0.35) continue;
     if (coverDist(x, z) < (far ? 13 : 8.5) || coverDist(-x, -z) < (far ? 13 : 8.5) || !fits(x, z, h - 0.3, 2.4) || !fits(-x, -z, h2 - 0.3, 2.4)) continue;
-    const id = L.cover[Math.floor(r() * L.cover.length)], ry = r() * 6.283; put(id, x, h - 0.12, z, ry); put(id, -x, h2 - 0.12, -z, ry + Math.PI);
+    const flat = (px: number, pz: number, y: number) => [[2, 0], [-2, 0], [0, 2], [0, -2]].every(([ox, oz]) => Math.abs(height(px + ox, pz + oz) - y) < 0.75); if (!flat(x, z, h) || !flat(-x, -z, h2)) continue; // no wall hanging out over an edge
+    const id = L.cover[Math.floor(r() * L.cover.length)], ry = r() * 6.283; const low = (px: number, pz: number) => Math.min(...[[0, 0], [1.6, 1.2], [-1.6, 1.2], [1.6, -1.2], [-1.6, -1.2]].map(([ox, oz]) => height(px + ox, pz + oz))) - 0.06; put(id, x, low(x, z), z, ry); put(id, -x, low(-x, -z), -z, ry + Math.PI);
   }
 }

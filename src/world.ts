@@ -2,7 +2,7 @@ import { sfx } from './audio';
 import * as THREE from 'three';
 import { inLava, groundShade, height, normalAt, POINTS, MAP, roadAt } from './terrain';
 import { modules, surfaceMaterial } from './kit';
-import { addSolid, fits, Solid, toggleSolid } from './solids';
+import { addSolid, fits, near, Solid, toggleSolid } from './solids';
 import { shared } from './gfx';
 import type { FX } from './fx';
 
@@ -40,9 +40,18 @@ export class World {
       const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry, false, t === 'barrel' ? 'metal' : 'wood') };
       this.items.push(it); this.setItem(it, true); if (t !== 'fence') groundShade(x, z, d.r * 2);
     };
+    // stacked by twos and threes against a wall or beside something somebody built, never alone in a field
+    const by = (x: number, z: number) => near(x, z).some((q) => { const dx = x - q.x, dz = z - q.z; return q.hy > 0.4 && Math.abs(dx * q.c - dz * q.s) < q.hx + 1.3 && Math.abs(dx * q.s + dz * q.c) < q.hz + 1.3; });
     POINTS.forEach((pt, pi) => {
-      for (let k = 0; k < (pi === 2 ? 4 : 9); k++) { const a = rr() * Math.PI * 2, d = pt.r * 0.45 + rr() * (pt.r + 10); add(rr() < 0.5 ? 'crate' : 'barrel', pt.x + Math.cos(a) * d, pt.z + Math.sin(a) * d, rr() * 6); }
-      for (let k = 0; k < 4; k++) { const a = rr() * Math.PI * 2, d = pt.r + 6 + rr() * 14, x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d; if (roadAt(x, z) < 0.2 && normalAt(x, z).y > 0.97) add('fence', x, z, a); }
+      for (let k = 0, n = 0; k < 160 && n < (pi === 2 ? 2 : 4); k++) {
+        const a = rr() * Math.PI * 2, d = pt.r * 0.4 + rr() * (pt.r + 10), x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d; if (!free(x, z) || !by(x, z) || roadAt(x, z) > 0.5) continue; n++;
+        const t: DType = rr() < 0.55 ? 'crate' : 'barrel', b = rr() * 6; for (let q = 0; q < 3; q++) if (q < 2 || rr() < 0.5) add(q === 1 && rr() < 0.4 ? (t === 'crate' ? 'barrel' : 'crate') : t, x + Math.cos(b + q * 1.05) * (q ? 0.95 : 0), z + Math.sin(b + q * 1.05) * (q ? 0.95 : 0), b + q * 0.4);
+      }
+      for (let k = 0, n = 0; k < 30 && n < 2; k++) { // a run of fence, three lengths in line
+        const a = rr() * Math.PI * 2, d = pt.r + 6 + rr() * 14, x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d, tx = Math.cos(a + Math.PI / 2), tz = Math.sin(a + Math.PI / 2);
+        if ([-1, 0, 1].some((q) => { const fx = x + tx * q * 2.4, fz = z + tz * q * 2.4; return !free(fx, fz) || roadAt(fx, fz) > 0.2 || normalAt(fx, fz).y < 0.97; })) continue; n++;
+        for (const q of [-1, 0, 1]) add('fence', x + tx * q * 2.4, z + tz * q * 2.4, -a - Math.PI / 2);
+      }
     });
   }
   private setItem(it: DItem, on: boolean) {
