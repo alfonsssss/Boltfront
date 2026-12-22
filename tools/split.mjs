@@ -1,7 +1,7 @@
 // Splits a model file into the parts the game loads one after another (first what every battle needs, then the rest in the background).
 //   node tools/split.mjs kit    -> public/models/kit_base.glb (used on three maps or more) + kit_<map>.glb
 //   node tools/split.mjs guns   -> public/models/guns_a.glb (carried in the first battle) + guns/<id>.glb, one for each of the others
-import { NodeIO } from '@gltf-transform/core';
+import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune, meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -27,5 +27,9 @@ if (what === 'kit') {
 for (const [name, keep] of Object.entries(groups)) {
   const doc = await io.read(from); let n = 0;
   for (const s of doc.getRoot().listScenes()) for (const node of s.listChildren()) if (keep(what === 'kit' ? node.getName().replace(/_lo$/, '') : node.getName())) n++; else { node.dispose(); }
-  await doc.transform(prune(), meshopt({ encoder: MeshoptEncoder })); const out = `public/models/${name}.glb`; await io.write(out, doc); console.log(name, n, 'models', Math.round(statSync(out).size / 1024), 'kB');
+  // texture coordinates are tiles (they run far outside 0..1): packed into 0..1 here and unpacked in kit.ts, so they can be stored in 16 bits
+  const seen = new Set();
+  for (const m of doc.getRoot().listMeshes()) for (const q of m.listPrimitives()) { const t = q.getAttribute('TEXCOORD_0'); if (t && !seen.has(t)) { seen.add(t); const a = t.getArray().map((v) => v / 64 + 0.5); t.setArray(a); if (a.some((v) => v < 0 || v > 1)) throw new Error('tile coordinate out of range in ' + m.getName()); } }
+  doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+  await doc.transform(prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, quantizeTexcoord: 15 })); const out = `public/models/${name}.glb`; await io.write(out, doc); console.log(name, n, 'models', Math.round(statSync(out).size / 1024), 'kB');
 }

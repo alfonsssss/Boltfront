@@ -9,7 +9,7 @@ import '@fontsource/barlow-condensed/latin-900.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
 import { loadKit, hookShadowPass } from './kit';
-import { planTerrain, buildTerrain, updateMapLod, applyMap, pointY, floorAt, coverDist, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
+import { planTerrain, buildTerrain, updateMapLod, applyMap, pointY, floorAt, coverDist, POINTS, viewR, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
 import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav, walkableTo, setFlagY, navStats, flowDir, findPath, routeCost } from './nav';
@@ -233,7 +233,7 @@ async function boot() {
   const menu = createMenu(menuCtx);
   // menu clicks are a user gesture: start the audio there, so clicks, sliders and the menu music work before the first battle
   overlay.addEventListener('pointerdown', () => { if (state === 'start' || state === 'paused') { initAudio(); applySound(); } });
-  const smx = (x: number) => 50 - (x / (MAP * 2)) * 100, smz = (z: number) => 50 - (z / (MAP * 2)) * 100;
+  const smx = (x: number) => 50 - (x / (viewR() * 2)) * 100, smz = (z: number) => 50 - (z / (viewR() * 2)) * 100;
   /** deploy points as a row of buttons: HQ, own flags, squad mates (the ones in a fight are greyed out) */
   const spotsHtml = () => {
     const opts = game.spawnOptions().filter((o) => o.ok || !o.squad);
@@ -348,7 +348,7 @@ async function boot() {
     strikeEl.querySelector('.sm')!.addEventListener('click', (ev) => {
       ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(), me = ev as MouseEvent;
       const px = ((me.clientX - r.left) / r.width) * 100, pz = ((me.clientY - r.top) / r.height) * 100;
-      sfx.click(); closeStrike((50 - px) * MAP * 2 / 100, (50 - pz) * MAP * 2 / 100);
+      sfx.click(); closeStrike((50 - px) * viewR() * 2 / 100, (50 - pz) * viewR() * 2 / 100);
     });
     strikeEl.querySelector('button')!.addEventListener('click', (ev) => { ev.stopPropagation(); closeStrike(null); });
   };

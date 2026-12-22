@@ -40,9 +40,12 @@ export const POINTS: CapturePoint[] = [
 export function applyMap(m: MapDef) {
   const set = (i: number, x: number, z: number) => { POINTS[i].x = x; POINTS[i].z = z; };
   set(0, m.A.x, m.A.z); set(1, m.B.x, m.B.z); set(2, 0, 0); set(3, -m.B.x, -m.B.z); set(4, -m.A.x, -m.A.z);
+  for (const p of POINTS) p.r = m.flagR ?? (p === POINTS[2] ? 11 : 10); BASES[0].z = -(m.base ?? 128); BASES[1].z = m.base ?? 128;
   grid = null; pads = null;
 }
 /** floor height at a flag (the C flag of Sunset Island stands on the bridge) */
+/** half size of what the small maps show */
+export const viewR = () => CUR.view ?? MAP;
 export const pointY = (i: number) => (i === 2 && CUR.layout.flagC !== undefined ? CUR.layout.flagC : height(POINTS[i].x, POINTS[i].z));
 export const BASES = [
   { x: 0, z: -128 }, // team 0 (Tide, player)
@@ -92,7 +95,7 @@ export let places: { id: string; x: number; z: number; ry: number; y: number | n
 const foot: Record<string, [number, number, number, number]> = {};
 export function footprint(id: string) {
   if (foot[id]) return foot[id]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const [, x, y, z, hx, hy, hz, r] of KIT[id] ?? []) { if (y - hy > 1.2) continue; const c = Math.abs(Math.cos(r)), n = Math.abs(Math.sin(r)), ex = c * hx + n * hz, ez = n * hx + c * hz; x0 = Math.min(x0, x - ex); x1 = Math.max(x1, x + ex); z0 = Math.min(z0, z - ez); z1 = Math.max(z1, z + ez); }
+  for (const [_k, x, y, z, hx, hy, hz, r] of KIT[id] ?? []) { if (_k === 'g' || y - hy > 1.2) continue; const c = Math.abs(Math.cos(r)), n = Math.abs(Math.sin(r)), ex = c * hx + n * hz, ez = n * hx + c * hz; x0 = Math.min(x0, x - ex); x1 = Math.max(x1, x + ex); z0 = Math.min(z0, z - ez); z1 = Math.max(z1, z + ez); }
   if (x0 > x1) return (foot[id] = [0.5, 0.5, 0, 0]);
   return (foot[id] = [(x1 - x0) / 2, (z1 - z0) / 2, (x0 + x1) / 2, (z0 + z1) / 2]);
 }
@@ -414,12 +417,22 @@ export async function planTerrain() {
   await breathe(); await paintGround(false); // roads must exist before cover is spread
   fillCover(put); await breathe(); await paintGround(true); progress('ground', 1);
 }
+/** pools of warm light around the lamps of the kit pieces (kind g in kit.json): one additive quad each, one draw call */
+function lampGlow() {
+  const m: THREE.Matrix4[] = [], z = new THREE.Vector3(0, 0, 1), p = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  for (const it of plan) for (const [k, x, y, w, dx, dy, dz, r] of KIT[it.id] ?? []) if (k === 'g') { p.set(x, y, w).applyMatrix4(it.m); d.set(dx, dy, dz).transformDirection(it.m); m.push(new THREE.Matrix4().compose(p, q.setFromUnitVectors(z, d), s.setScalar(r * 2))); }
+  if (!m.length) return null;
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 v; void main(){ float d = length(v); float a = max(0.0, 1.0 - d); gl_FragColor = vec4(vec3(1.0, 0.66, 0.3) * (a * a * 0.62 + pow(a, 8.0) * 0.9), 1.0); }' });
+  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, m.length); m.forEach((q2, i) => im.setMatrixAt(i, q2)); im.frustumCulled = false; im.renderOrder = 2; im.name = 'lamps'; return im;
+}
 /** Second half: everything that is drawn. It all lives under one group, so switching maps swaps it in place without a page reload. Needs planTerrain() and the map's models. */
 export async function buildTerrain(scene: THREE.Scene) {
   if (mapRoot) { scene.remove(mapRoot); kitBatch?.dispose(); terrainMesh?.dispose(); disposeTree(mapRoot); waterMat?.uniforms.uH.value?.dispose(); }
   mapRoot = new THREE.Group(); mapRoot.name = 'map'; const root = mapRoot as unknown as THREE.Scene; // the builders below only call .add()
   await breathe();
-  kitBatch = new Batch(plan.filter((p) => modules[p.id]), modules, surfaceMaterial({}, CUR.cap ? capPatch : undefined, CUR.cap ? 'cap' : '')); kitBatch.addTo(root); if (CUR.lava) root.add(lavaMesh(CUR.lava));
+  kitBatch = new Batch(plan.filter((p) => modules[p.id]), modules, surfaceMaterial({}, CUR.cap ? capPatch : undefined, CUR.cap ? 'cap' : '')); kitBatch.addTo(root); if (CUR.lava) root.add(lavaMesh(CUR.lava)); { const l = lampGlow(); if (l) root.add(l); }
   await breathe(); terrainMesh = await groundMesh(); root.add(terrainMesh);
 
   // sea: a grid near the island for waves, a coarse ring beyond

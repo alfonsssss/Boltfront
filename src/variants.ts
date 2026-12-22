@@ -19,6 +19,7 @@ interface Look {
 }
 /** each map has its own clear-weather light */
 const MAP_LOOK: Record<string, Partial<Look>> = {
+  hotel: { sunEl: 0.85, sunSkyEl: 0.4, sunI: 4.6, hemiS: '#e6dccb', hemiG: '#cdb292', hemiI: 2.6, fillI: 0.9, top: '#3f78a8', mid: '#8dbad2', low: '#d9d8c8', exposure: 0.9 },
   snow: { sunEl: 0.42, sunSkyEl: 0.24, sun: '#ffe2c4', sunI: 3.3, hemiS: '#b4cbe8', hemiG: '#a9b6c8', hemiI: 1.7, fill: '#bcd0ee', fillI: 0.6, top: '#3f6fa3', mid: '#8db4d6', low: '#d9e0e6', haze: '#d3dce4', cloudA: '#b4bfcb', cloudB: '#fff4ea', exposure: 0.74, water: '#6f93a8', fogNear: 90, fogFar: 480 },
   canyon: { sunEl: 0.8, sunSkyEl: 0.5, sun: '#ffe3b4', sunI: 4.1, hemiS: '#a9c4e0', hemiG: '#c08a62', hemiI: 1.9, top: '#2f6aa6', mid: '#7fb0d2', low: '#e6d3b2', haze: '#e2c9a2', cloudB: '#fff3dc', cloud: 0.7, water: '#6fa3ac', fogNear: 120, fogFar: 640 },
   volcano: { sunEl: 0.4, sunSkyEl: 0.17, sun: '#ffb27a', sunI: 3.2, hemiS: '#a9a3a6', hemiG: '#8d6a56', hemiI: 2.5, fill: '#b9a7a0', fillI: 0.6, top: '#4a4650', mid: '#86706c', low: '#d99a68', haze: '#c2977a', cloudA: '#5c4f50', cloudB: '#e2a87c', sunCol: '#ff9a55', cloud: 1.5, exposure: 1.02, water: '#6a6a70', fogNear: 80, fogFar: 460, env: ['#5c5358', '#c89470', '#4a3a34'] },

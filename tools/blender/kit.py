@@ -429,6 +429,8 @@ def deck(m): # steel platform on legs, 13 x 13 m, deck y=0, open in the middle o
             m.box('metal', '#5d6a6e', (1.7, 1.25, 1), (x * 3.3, .63, z * 3.6), (0, x * z * 20, 0), solid=True)
     for x in (-1, 1): m.box('metal', '#4a4642', (.3, .5, 13), (x * 5, -.45, 0), bevel=0); m.box('metal', '#4a4642', (13, .5, .3), (0, -.46, x * 5), bevel=0)
 
+import hotel; hotel.register(mod, stairs)
+
 if __name__ == '__main__':
     out, js = sys.argv[1], sys.argv[2]; prev = sys.argv[3] if len(sys.argv) > 3 else None; only = sys.argv[4].split(',') if len(sys.argv) > 4 else None; data = {}; stat = {}
     if prev: lib.load_textures()

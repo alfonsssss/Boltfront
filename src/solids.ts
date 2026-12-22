@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 export interface Solid { x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; ramp: boolean; r: number; id: number }
-/** kit.json entry: kind (b box, r ramp rising along local +z), centre, half size, yaw */
+/** kit.json entry: kind (b box, r ramp rising along local +z), centre, half size, yaw; or g (light of a lamp): centre, direction it shines away from, radius */
 export type SolidDef = [string, number, number, number, number, number, number, number];
 
 export const STEP_UP = 0.55, BODY_H = 1.7, BODY_R = 0.4;
@@ -30,7 +30,7 @@ export function toggleSolid(s: Solid, on: boolean) {
 /** place a kit module's collision shapes at (x, y, z) turned by ry */
 export function addModule(defs: SolidDef[], x: number, y: number, z: number, ry: number) {
   const c = Math.cos(ry), s = Math.sin(ry);
-  for (const [k, px, py, pz, hx, hy, hz, r] of defs) addSolid(x + px * c + pz * s, y + py, z - px * s + pz * c, hx, hy, hz, ry + r, k === 'r');
+  for (const [k, px, py, pz, hx, hy, hz, r] of defs) if (k !== 'g') addSolid(x + px * c + pz * s, y + py, z - px * s + pz * c, hx, hy, hz, ry + r, k === 'r');
 }
 export const near = (x: number, z: number) => (Math.abs(x) < HALF && Math.abs(z) < HALF ? grid[cell(z) * N + cell(x)] : NONE);
 /** height of the walkable top at local z */

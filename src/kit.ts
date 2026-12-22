@@ -29,7 +29,7 @@ async function loadSurfaces(url: string) {
 }
 
 /** merge a glTF node (one primitive per texture layer) into one compact geometry: aTex = uv (tiles) + layer */
-export function compact(root: THREE.Object3D, paint?: Record<string, [string, THREE.Color]>): THREE.BufferGeometry {
+export function compact(root: THREE.Object3D, paint?: Record<string, [string, THREE.Color]>, tiles = false): THREE.BufferGeometry {
   const parts: { g: THREE.BufferGeometry; layer: number; m: THREE.Matrix4; c?: THREE.Color }[] = []; root.updateMatrixWorld(true);
   root.traverse((o) => { const q = o as THREE.Mesh; if (!q.isMesh) return; const n = (q.material as THREE.Material).name.split('.')[0], w = paint?.[n]; parts.push({ g: q.geometry, layer: layerOf(w ? w[0] : n), m: q.matrixWorld.clone(), c: w?.[1] }); });
   let nv = 0, ni = 0; for (const p of parts) { nv += p.g.attributes.position.count; ni += p.g.index!.count; }
@@ -41,7 +41,7 @@ export function compact(root: THREE.Object3D, paint?: Record<string, [string, TH
     for (let i = 0; i < P.count; i++, a++) {
       v.fromBufferAttribute(P, i).applyMatrix4(p.m); pos[a * 3] = v.x; pos[a * 3 + 1] = v.y; pos[a * 3 + 2] = v.z;
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor[a * 4] = v.x * 127; nor[a * 4 + 1] = v.y * 127; nor[a * 4 + 2] = v.z * 127;
-      tex[a * 3] = U ? U.getX(i) : 0; tex[a * 3 + 1] = U ? U.getY(i) : 0; tex[a * 3 + 2] = p.layer;
+      tex[a * 3] = U ? (tiles ? (U.getX(i) - 0.5) * 64 : U.getX(i)) : 0; tex[a * 3 + 1] = U ? (tiles ? (U.getY(i) - 0.5) * 64 : U.getY(i)) : 0; tex[a * 3 + 2] = p.layer;
       if (C) { let r = C.getX(i), gr = C.getY(i), bl = C.getZ(i); if (p.c) { r *= p.c.r; gr *= p.c.g; bl *= p.c.b; } if (p.layer === WOOD) { const m = (r + gr + bl) / 3; r = (r + (m - r) * 0.42) * 1.35; gr = (gr + (m - gr) * 0.42) * 1.35; bl = (bl + (m - bl) * 0.42) * 1.35; } // sun-bleached planks
         col[a * 4] = Math.min(255, r * 255); col[a * 4 + 1] = Math.min(255, gr * 255); col[a * 4 + 2] = Math.min(255, bl * 255); } else col[a * 4] = col[a * 4 + 1] = col[a * 4 + 2] = 255;
       col[a * 4 + 3] = 255;
@@ -61,7 +61,7 @@ async function loadPack(file: string, track: boolean) {
   const gl = await loadGlb(`./models/${file}.glb`, track);
   const byName: Record<string, THREE.Object3D> = {}; for (const o of gl.scene.children) byName[o.name] = o;
   for (const id of Object.keys(KIT)) {
-    if (!byName[id]) continue; await breathe(); const hi = compact(byName[id]), l = byName[id + '_lo']; let lo = hi; if (l) { const q = compact(l); if (q.index!.count > 30) lo = q; }
+    if (!byName[id]) continue; await breathe(); const hi = compact(byName[id], undefined, true), l = byName[id + '_lo']; let lo = hi; if (l) { const q = compact(l, undefined, true); if (q.index!.count > 30) lo = q; }
     modules[id] = { hi, lo, r: hi.boundingSphere!.radius };
   }
 }

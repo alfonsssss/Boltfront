@@ -149,6 +149,7 @@ export class Game {
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: BattleOpts = DEFAULT_OPTS) {
     this.scene = scene; this.camera = camera; this.mode = opts.mode ?? 'conquest';
     if (this.mode === 'waves') opts = { ...opts, teamSize: 8, vehicles: false };
+    if (CUR.indoor) opts = { ...opts, teamSize: Math.min(opts.teamSize, CUR.indoor), vehicles: false };
     this.opts = opts;
     this.tickets = [opts.tickets, opts.tickets];
     this.fx = new FX(scene); this.kits = new Kits(this); this.gear = new Gear(this); this.streaks = new Streaks(this); this.helis = new Helis(this); this.jets = new Jets(this); this.boats = new Boats(this); this.chaos = new Chaos(scene); this.tactics = new Tactics(this); this.fpv = new Fpv(this);

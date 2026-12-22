@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
 import { STREAKS, streakById } from './streaks';
-import { POINTS, MAP, height, WATER, roadAt } from './terrain';
+import { POINTS, MAP, viewR, height, WATER, roadAt } from './terrain';
 import { solids } from './solids';
 import { CUR, waveFlag } from './maps';
 import { TEAM_COLORS, TEAM_NAMES } from './robot';
@@ -312,7 +312,7 @@ export class HUD {
   /** Pre-rendered height map (north-up, same transform as drawMini). */
   renderTerrain(W: number) {
     const cv = document.createElement('canvas'); cv.width = cv.height = W; const c = cv.getContext('2d')!;
-    const N = 150, px = W / N, s = W / (MAP * 2);
+    const N = 150, px = W / N, s = W / (viewR() * 2);
     const img = c.createImageData(N, N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = (W / 2 - (i + 0.5) * px) / s, z = (W / 2 - (j + 0.5) * px) / s;
@@ -335,7 +335,7 @@ export class HUD {
 
   drawMini() {
     const g = this.g, c = this.mm, W = 300;
-    const s = W / (MAP * 2);
+    const s = W / (viewR() * 2);
     c.clearRect(0, 0, W, W);
     c.save();
     c.beginPath(); c.arc(W / 2, W / 2, W / 2 - 4, 0, Math.PI * 2); c.clip();
