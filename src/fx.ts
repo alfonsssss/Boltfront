@@ -24,46 +24,57 @@ export type BoomKind = 'rocket' | 'grenade' | 'vehicle' | 'shell';
 const C = (c: string, k = 1) => new THREE.Color(c).multiplyScalar(k);
 const TRACER_COL = [C('#5ff0ff', 2.4), C('#ffa040', 2.4), C('#9fb8ff', 4)];
 
+/** daylight on smoke and dust (set with the weather): they are unlit, so without it they glow at dusk and in rain */
+export const smokeLight = { value: new THREE.Color(1, 1, 1) };
 /** One-draw-call particle system (soft discs and stars) with per-particle colour/alpha/size. */
 class PSys {
   N: number; pos: Float32Array; col: Float32Array; size: Float32Array; alpha: Float32Array; shape: Float32Array;
   vel: Float32Array; t: Float32Array; life: Float32Array; s0: Float32Array; s1: Float32Array; c0: Float32Array; c1: Float32Array; a0: Float32Array;
   grav: Float32Array; drag: Float32Array; fadeIn: Float32Array;
+  lim: Float32Array; // floor and ceiling (world y): big puffs fade out there instead of being sliced by the ground
   idx = 0; points: THREE.Points; geo: THREE.BufferGeometry;
   constructor(N: number, additive: boolean, scene: THREE.Object3D) {
     this.N = N;
     const f = () => new Float32Array(N);
     this.pos = new Float32Array(N * 3); this.col = new Float32Array(N * 3); this.size = f(); this.alpha = f(); this.shape = f();
     this.vel = new Float32Array(N * 3); this.t = f(); this.life = f(); this.s0 = f(); this.s1 = f(); this.c0 = new Float32Array(N * 3); this.c1 = new Float32Array(N * 3);
-    this.a0 = f(); this.grav = f(); this.drag = f(); this.fadeIn = f();
+    this.a0 = f(); this.grav = f(); this.drag = f(); this.fadeIn = f(); this.lim = new Float32Array(N * 2);
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('shape', new THREE.BufferAttribute(this.shape, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('lim', new THREE.BufferAttribute(this.lim, 2).setUsage(THREE.DynamicDrawUsage));
     for (let i = 0; i < N; i++) this.pos[i * 3 + 1] = -999;
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uScale: { value: 600 } },
+      uniforms: { uScale: { value: 600 }, uLight: additive ? { value: new THREE.Color(1, 1, 1) } : smokeLight },
       vertexShader: `
-        attribute float size; attribute float alpha; attribute float shape; attribute vec3 color;
-        uniform float uScale; varying vec3 vC; varying float vA; varying float vS;
-        void main(){ vC = color; vA = alpha; vS = shape;
+        attribute float size; attribute float alpha; attribute float shape; attribute vec3 color; attribute vec2 lim;
+        uniform float uScale; varying vec3 vC; varying float vA; varying float vS; varying vec2 vLim; varying float vH; varying float vSeed;
+        void main(){ vC = color; vA = alpha; vS = shape; vH = size * 0.5; vLim = lim - position.y; vSeed = fract(float(gl_VertexID) * 0.618) * 6.283;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = alpha <= 0.001 ? 0.0 : size * uScale / max(0.5, -mv.z); }`,
       fragmentShader: `
-        varying vec3 vC; varying float vA; varying float vS;
+        varying vec3 vC; varying float vA; varying float vS; varying vec2 vLim; varying float vH; varying float vSeed; uniform vec3 uLight;
         void main(){
           vec2 c = gl_PointCoord * 2.0 - 1.0; float r = length(c);
-          float a;
-          if (vS < 0.5) a = smoothstep(1.0, 0.15, r);                       // soft disc
+          float a; vec3 col = vC * uLight;
+          if (vS < 0.5) {
+            float puff = smoothstep(0.35, 1.0, vH);                          // big ones: a lumpy edge, light from above, no cut at floor and ceiling
+            float an = atan(c.y, c.x); r += puff * (0.1 * sin(an * 3.0 + vSeed) + 0.07 * sin(an * 5.0 - vSeed * 2.0)) * r;
+            a = smoothstep(1.0, 0.15, r);
+            float y = -c.y * vH, f = min(1.0, vH * 0.6);
+            a *= mix(1.0, smoothstep(vLim.x, vLim.x + f, y) * (1.0 - smoothstep(vLim.y - f, vLim.y, y)), puff);
+            col *= mix(1.0, 0.86 - c.y * 0.24, puff);
+          }
           else { float ang = atan(c.y, c.x);                                  // star flash
             float sp = pow(abs(cos(ang * 2.0 + vS)), 14.0);
             a = clamp(smoothstep(1.0, 0.0, r) * (sp * 0.9 + smoothstep(0.45, 0.0, r)), 0.0, 1.0); }
           if (a * vA < 0.004) discard;
-          gl_FragColor = vec4(vC, a * vA);
+          gl_FragColor = vec4(col, a * vA);
         }`,
     });
     this.points = new THREE.Points(g, mat); this.points.frustumCulled = false;
@@ -76,8 +87,11 @@ class PSys {
     this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
     this.t[i] = 0; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = a0; this.grav[i] = grav; this.drag[i] = drag; this.shape[i] = shape; this.fadeIn[i] = fadeIn;
     this.c0[i3] = c0.r; this.c0[i3 + 1] = c0.g; this.c0[i3 + 2] = c0.b; this.c1[i3] = c1.r; this.c1[i3 + 1] = c1.g; this.c1[i3 + 2] = c1.b;
+    this.lim[i * 2] = -1e4; this.lim[i * 2 + 1] = 1e4;
     this.size[i] = s0; this.alpha[i] = fadeIn > 0 ? 0 : a0; this.col[i3] = c0.r; this.col[i3 + 1] = c0.g; this.col[i3 + 2] = c0.b;
   }
+  /** floor and ceiling for the particle emitted last */
+  clip(floor: number, ceil = 1e4) { this.lim[this.idx * 2] = floor; this.lim[this.idx * 2 + 1] = ceil; }
   update(dt: number) {
     for (let i = 0; i < this.N; i++) {
       if (this.life[i] <= 0) continue;
@@ -94,7 +108,7 @@ class PSys {
       this.col[i3 + 1] = this.c0[i3 + 1] + (this.c1[i3 + 1] - this.c0[i3 + 1]) * k;
       this.col[i3 + 2] = this.c0[i3 + 2] + (this.c1[i3 + 2] - this.c0[i3 + 2]) * k;
     }
-    for (const n of ['position', 'color', 'size', 'alpha', 'shape']) (this.geo.attributes[n] as THREE.BufferAttribute).needsUpdate = true;
+    for (const n of ['position', 'color', 'size', 'alpha', 'shape', 'lim']) (this.geo.attributes[n] as THREE.BufferAttribute).needsUpdate = true;
   }
 }
 
@@ -185,7 +199,7 @@ export class FX {
     this.scene = scene;
     this.root = new THREE.Group(); scene.add(this.root);
     this.add = new PSys(1400, true, this.root as any);
-    this.soft = new PSys(1200, false, this.root as any);
+    this.soft = new PSys(1800, false, this.root as any);
     const tg = tracerGeo(); const tmats = TRACER_COL.map(tracerMaterial);
     for (let i = 0; i < 180; i++) { const m = new THREE.Mesh(tg, tmats[0]); m.visible = false; m.frustumCulled = false; m.renderOrder = 3; this.root.add(m); this.tracers.push({ m, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0, d: 0, seg: 0, speed: 0, on: false, w: 1 }); }
     (this as any).tmats = tmats;
@@ -386,13 +400,13 @@ export class FX {
     const col = kind === 'vehicle' ? 10 : 6;
     for (let i = 0; i < Math.round(col * M); i++) {
       const a = Math.random() * 6.28, s = Math.random() * r * 0.4, up = i / col;
-      this.soft.emit(this.tv.set(p.x + Math.cos(a) * s, p.y + r * 0.3 + up * r * 0.6, p.z + Math.sin(a) * s), Math.cos(a) * 0.6, 1.6 + up * 2 + Math.random(), Math.sin(a) * 0.6, 1.8 + Math.random() * 0.8, r * (0.45 + Math.random() * 0.2), r * 1.1, s0, s1, 0.6, -0.2, 0.8, 0, 0.12);
+      this.soft.emit(this.tv.set(p.x + Math.cos(a) * s, p.y + r * 0.3 + up * r * 0.6, p.z + Math.sin(a) * s), Math.cos(a) * 0.6, 1.6 + up * 2 + Math.random(), Math.sin(a) * 0.6, 1.8 + Math.random() * 0.8, r * (0.45 + Math.random() * 0.2), r * 1.1, s0, s1, 0.6, -0.2, 0.8, 0, 0.12); if (onGround) this.soft.clip(gh);
     }
     // 5. ground shock: ring + a skirt of dust rolling outward
     if (onGround) {
       this.ring(this.tv.set(p.x, gh + 0.15, p.z), 0.4, r * 1.9, 0.4);
       const d0 = this.tc.set('#d8c0a0'), d1 = this.tc2.set('#f0e4d0');
-      for (let i = 0; i < Math.round(14 * M); i++) { const a = (i / 14) * 6.28 + Math.random() * 0.3; this.soft.emit(this.tv.set(p.x + Math.cos(a) * r * 0.3, gh + 0.3, p.z + Math.sin(a) * r * 0.3), Math.cos(a) * r * 2.2, 0.4 + Math.random(), Math.sin(a) * r * 2.2, 1.2 + Math.random() * 0.6, r * 0.25, r * 0.8, d0, d1, 0.5, 0, 2.2, 0, 0.05); }
+      for (let i = 0; i < Math.round(14 * M); i++) { const a = (i / 14) * 6.28 + Math.random() * 0.3; this.soft.emit(this.tv.set(p.x + Math.cos(a) * r * 0.3, gh + 0.3, p.z + Math.sin(a) * r * 0.3), Math.cos(a) * r * 2.2, 0.4 + Math.random(), Math.sin(a) * r * 2.2, 1.2 + Math.random() * 0.6, r * 0.25, r * 0.8, d0, d1, 0.5, 0, 2.2, 0, 0.05); this.soft.clip(gh); }
     }
     this.spark(p, 14, arc ? this.tc.set('#a9d8ff') : this.tc.set('#ffcf6a'), 12);
     // 6. bouncing debris chunks (rock/metal) that trail a little smoke
@@ -423,10 +437,10 @@ export class FX {
     this.soft.emit(p, (Math.random() - 0.5) * 0.6, 1.2 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6, 1.4 + Math.random() * 0.8, s * 0.5, s * 1.6, c0, c1, 0.5, -0.2, 0.6, 0, 0.1);
   }
   /** smoke grenade: n new puffs somewhere in a ball of radius r (n may be a fraction) */
-  cloud(x: number, y: number, z: number, r: number, n: number) {
+  cloud(x: number, y: number, z: number, r: number, n: number, floor = -1e4, ceil = 1e4) {
     for (n = n + Math.random(); n >= 1; n--) {
       const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r * 0.72; this.tv.set(x + Math.cos(a) * q, y - 1.2 + Math.random() * r * 0.62, z + Math.sin(a) * q);
-      const g = 0.62 + Math.random() * 0.16; this.soft.emit(this.tv, Math.cos(a) * 0.25, 0.08, Math.sin(a) * 0.25, 5.4 + Math.random() * 1.8, 4.2, 8, this.tc.setRGB(g, g * 0.985, g * 0.95), this.tc2.setRGB(g * 0.9, g * 0.89, g * 0.87), 0.96, 0, 0.3, 0, 0.1);
+      const g = 0.4 + Math.random() * 0.12; this.soft.emit(this.tv, Math.cos(a) * 0.25, 0.08, Math.sin(a) * 0.25, 5.4 + Math.random() * 1.8, 3, 5.6, this.tc.setRGB(g, g * 0.985, g * 0.95), this.tc2.setRGB(g * 0.9, g * 0.89, g * 0.87), 0.96, 0, 0.3, 0, 0.1); this.soft.clip(floor, ceil);
     }
   }
   /** Rocket exhaust: small flame + light smoke puff. */

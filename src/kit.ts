@@ -6,6 +6,7 @@ import { fetchBytes, loadGlb } from './packed';
 import { breathe } from './breathe';
 import kitData from './kit.json';
 import type { SolidDef } from './solids';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const KIT = kitData as unknown as Record<string, SolidDef[]>;
 export const LAYERS = ['plaster', 'stone', 'concrete', 'rooftile', 'planks', 'corrugated', 'metal', 'paving', 'grass', 'dirt', 'sand', 'rock', 'snow', 'ash', 'canvas', 'louver'];
@@ -61,7 +62,8 @@ async function loadPack(file: string, track: boolean) {
   const gl = await loadGlb(`./models/${file}.glb`, track);
   const byName: Record<string, THREE.Object3D> = {}; for (const o of gl.scene.children) byName[o.name] = o;
   for (const id of Object.keys(KIT)) {
-    if (!byName[id]) continue; await breathe(); const hi = compact(byName[id], undefined, true), l = byName[id + '_lo']; let lo = hi; if (l) { const q = compact(l, undefined, true); if (q.index!.count > 30) lo = q; }
+    if (!byName[id]) continue; await breathe(); let hi = compact(byName[id], undefined, true), l = byName[id + '_lo']; let lo = hi; if (l) { const q = compact(l, undefined, true); if (q.index!.count > 30) lo = q; }
+    if (id === 'sandring') { const more = mergeGeometries([hi, hi.clone().rotateY(0.24)])!; more.computeBoundingSphere(); if (lo === hi) lo = more; hi = more; } // the model's bags stand a hand apart: a second, turned set closes the gaps
     modules[id] = { hi, lo, r: hi.boundingSphere!.radius };
   }
 }

@@ -98,10 +98,10 @@ button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 .reticle{position:absolute;left:50%;top:50%;opacity:0;transition:opacity .1s}
 .reticle.show{opacity:1}
 .reticle i{position:absolute;transform:translate(-50%,-50%)}
-.reticle.dot i{width:5px;height:5px;border-radius:50%;background:#ff3b2f;box-shadow:0 0 6px 2px rgba(255,60,40,.7)}
-.reticle.holo i{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,96,64,.9);box-shadow:0 0 6px rgba(255,80,50,.5)}
-.reticle.holo i::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ff6a48}
-.reticle.iron i{width:3px;height:3px;border-radius:50%;background:rgba(255,220,120,.85);box-shadow:0 0 3px rgba(0,0,0,.8)}
+.reticle.dot i{width:max(6px,1.1vh);height:max(6px,1.1vh);border-radius:50%;background:#ff2a1c;box-shadow:0 0 0 1px rgba(90,0,0,.45),0 0 8px 2px rgba(255,50,30,.55)}
+.reticle.holo i{width:max(38px,8.5vh);height:max(38px,8.5vh);border-radius:50%;border:2px solid #ff3b26;box-shadow:0 0 0 1px rgba(90,0,0,.28),inset 0 0 0 1px rgba(90,0,0,.28);background:linear-gradient(#ff3b26,#ff3b26) center top/2px 14% no-repeat,linear-gradient(#ff3b26,#ff3b26) center bottom/2px 14% no-repeat,linear-gradient(#ff3b26,#ff3b26) left center/14% 2px no-repeat,linear-gradient(#ff3b26,#ff3b26) right center/14% 2px no-repeat}
+.reticle.holo i::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#ff2a1c;box-shadow:0 0 0 1px rgba(90,0,0,.4)}
+.reticle.iron i{width:max(5px,.9vh);height:max(5px,.9vh);border-radius:50%;background:#c8ff3d;box-shadow:0 0 0 1px rgba(20,40,0,.7)}
 .reticle.launcher i{width:34px;height:34px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .reticle.launcher i::before{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:var(--amber)}
 .reticle.launcher i::after{content:'';position:absolute;left:50%;top:calc(100% + 5px);width:2px;height:22px;margin-left:-1px;background:repeating-linear-gradient(#fff 0 3px,transparent 3px 8px)}
@@ -199,7 +199,9 @@ body.rm.emped #gl{animation:none;filter:saturate(.4) brightness(1.1)}
 .spot{min-width:2.5em;height:2.5em;padding:0 .55em;border:0;border-radius:2px;font-size:max(13px,1em);color:var(--bone);background:rgba(241,234,219,.13)}
 .spot:hover{background:rgba(241,234,219,.26)}
 .spot.sel{background:var(--t0);color:var(--ink)}
-.spot.off{opacity:.35;cursor:default}
+.spot.off{opacity:.4;cursor:default}
+.spot small{font-size:.85em;margin-left:.2em}
+.srow{grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:.9em}.rides:empty{display:none}
 .sload{white-space:nowrap}
 .lpanel{position:absolute;left:50%;bottom:6.4em;transform:translateX(-50%);width:min(58em,calc(100vw - 1.5em));max-height:calc(100vh - 7.4em);overflow:auto;pointer-events:auto;padding:.8em 1em 1em;background:rgba(22,25,21,.93);scrollbar-width:thin;scrollbar-color:var(--mut) transparent}
 .load .lt{font-size:max(12px,.9em);color:var(--mut);margin:.5em 0 .25em}
@@ -297,8 +299,8 @@ body.has-streak .tb.streak{display:flex;background:var(--amber);color:var(--ink)
 .is-touch .tut,.is-touch .helpchip{left:46%;max-width:min(24em,36vw);font-size:13px}
 @media (max-height:420px){.is-touch .tb{scale:.84;transform-origin:100% 100%}.is-touch .stick{scale:.84;transform-origin:0 100%}}
 @media (max-height:520px){.end h1{font-size:4.6em}.end{padding:.6em 1.4em;gap:.6em 1.6em}.eline{margin:.2em 0 .45em}.enum{margin-bottom:.5em}}
-@media (max-width:1500px){.spots>span{display:none}}
-@media (max-width:1000px){.spots>span{display:none}.sgo{min-width:9.5em}.strip{gap:.8em}}
+@media (max-width:1500px){.spots:not(.rides)>span{display:none}}
+@media (max-width:1000px){.spots:not(.rides)>span{display:none}.sgo{min-width:9.5em}.strip{gap:.8em}}
 @media (max-width:760px),(max-aspect-ratio:1/1){.strip{grid-template-columns:1fr;gap:.5em;text-align:center}.sright{justify-content:center;flex-wrap:wrap}.lpanel{bottom:11em;max-height:calc(100vh - 12em)}.end{grid-template-columns:1fr;overflow:auto;align-content:start}.end h1{font-size:4em}}
 .rm .toast.show,.rm .big-banner.show{animation-name:rmmsg}
 @keyframes rmmsg{0%{opacity:0}7%{opacity:1}82%{opacity:1}100%{opacity:0}}

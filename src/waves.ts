@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { rimMaterial } from './style3d';
 import type { Game, Unit, Weapon } from './game';
 import type { Vehicle } from './vehicles';
-import { height, lineOfSight, obstacles, pointY, POINTS, WATER, MAP } from './terrain';
+import { fits } from './solids';
+import { floorAt, height, lineOfSight, obstacles, pointY, POINTS, WATER, MAP } from './terrain';
 import { waveFlag } from './maps';
 import { modules, surfaceMaterial } from './kit';
 import { standNear, walkableTo } from './nav';
@@ -24,6 +25,18 @@ export const SHOP: { id: ShopId; name: string; desc: string; base: number; step:
 ];
 const CORE_MAX = 3000, BREAK_T = 20, MAX_ALIVE = 26;
 let C = POINTS[2]; // the defended flag (set per battle)
+
+/** level open ground beside the flag, wide enough for the post and its sandbags (never up on a fountain or a crate) */
+function postSpot(): [number, number, number] {
+  const py = pointY(waveFlag());
+  for (let r = 7; r <= 16; r += 1) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2 + Math.PI / 4, x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r, y = floorAt(x, z, py + 1); if (y < WATER + 0.6) continue;
+    let ok = Math.abs(y - height(x, z)) < 0.15 || Math.abs(y - py) < 0.3;
+    for (let j = 0; ok && j < 37; j++) { const d = j === 0 ? 0 : [2.2, 3.4, 4.6][j % 3], b = Math.floor((j - 1) / 3) / 12 * Math.PI * 2, qx = x + Math.cos(b) * d, qz = z + Math.sin(b) * d; ok = Math.abs(floorAt(qx, qz, py + 2) - y) < 0.3 && fits(qx, qz, y + 0.1); }
+    if (ok) return [x, y, z];
+  }
+  return standNear(C.x + 4, C.z + 4, py);
+}
 
 interface Turret { g: THREE.Group; head: THREE.Object3D; p: THREE.Vector3; fireT: number }
 
@@ -47,7 +60,7 @@ export class Waves {
   /** the command post that must survive: a field generator with a radio mast and a light in the team colour */
   private added: any[] = [];
   private buildPost() {
-    const [x, y, z] = standNear(C.x + 4, C.z + 4, pointY(waveFlag())), mat = surfaceMaterial();
+    const [x, y, z] = postSpot(), mat = surfaceMaterial();
     const core = new THREE.Group(); core.position.set(x, y, z);
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM_COLORS[0]).multiplyScalar(2.5) });
     for (const [id, px, pz, ry] of [['gen', 0, 0, 0.3], ['sandring', 0, 2.6, 0], ['sandring', 0, -2.6, Math.PI]] as [string, number, number, number][]) { const m = new THREE.Mesh(modules[id].hi, mat); m.position.set(px, 0, pz); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; core.add(m); }

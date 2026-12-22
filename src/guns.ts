@@ -61,8 +61,8 @@ function CY(r: number, len: number, x: number, y: number, z: number, mat: Mat = 
   r *= FAT; seg = LOWG ? Math.min(Math.max(seg, 8), 10) : Math.max(seg, 12);
   const g = new THREE.CylinderGeometry(r, r, len, seg); g.translate(x, y, z); return finish(g, mat);
 }
-function T(r: number, tube: number, x: number, y: number, z: number, mat: Mat = 'st', axis: 'z' | 'x' = 'z'): Part {
-  const g = new THREE.TorusGeometry(r, tube, 6, 14); if (axis === 'x') g.rotateY(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
+function T(r: number, tube: number, x: number, y: number, z: number, mat: Mat = 'st', axis: 'z' | 'x' = 'z', seg = 14): Part {
+  const g = new THREE.TorusGeometry(r, tube, 6, LOWG ? 14 : seg); if (axis === 'x') g.rotateY(Math.PI / 2); g.translate(x, y, z); return finish(g, mat);
 }
 function cable(pts: number[][], r = 0.008, mat: Mat = 'rb'): Part {
   r *= 1.8; // thick, soft hose
@@ -291,30 +291,31 @@ function addAttachments(d: GunDef, a: Att) {
     G(B(0.005, 0.005, 0.003, 0, L - 0.001, fz - 0.007, 'wh', 0), B(0.004, 0.004, 0.003, 0.009, L - 0.002, rz - 0.028, 'wh', 0), B(0.004, 0.004, 0.003, -0.009, L - 0.002, rz - 0.028, 'wh', 0));
     d.sight = { y: L, z: rz - 0.02, type: 'iron' };
   } else if (o === 'dot' && m.small) { // pistol micro dot (open reflex window)
-    const c = ry + 0.024;
-    P(B(0.03, 0.01, 0.04, 0, ry + 0.005, rz, 'bk', 0.003), B(0.005, 0.026, 0.012, 0.014, c - 0.004, rz + 0.012, 'bk', 0.002), B(0.005, 0.026, 0.012, -0.014, c - 0.004, rz + 0.012, 'bk', 0.002), B(0.033, 0.005, 0.012, 0, c + 0.011, rz + 0.012, 'bk', 0.002));
-    d.glass.push(B(0.024, 0.02, 0.002, 0, c, rz + 0.012, 'wh', 0));
+    const c = ry + 0.034, fr = rz + 0.012;
+    P(B(0.034, 0.009, 0.042, 0, ry + 0.0045, rz, 'bk', 0.003), B(0.0035, 0.044, 0.008, 0.0235, c - 0.006, fr, 'bk', 0.0015), B(0.0035, 0.044, 0.008, -0.0235, c - 0.006, fr, 'bk', 0.0015), B(0.05, 0.0035, 0.008, 0, c + 0.0165, fr, 'bk', 0.0015));
+    d.glass.push(B(0.044, 0.032, 0.001, 0, c, fr, 'wh', 0));
     d.sight = { y: c, z: rz, type: 'dot' };
   } else if (o === 'iron') { // rear aperture ring + thin front post with a glowing tip: both on one sight line
-    const L = ry + 0.045, rzz = rz - 0.04;
+    const L = ry + 0.05, rzz = rz - 0.04;
     // ghost ring: a wide hole (about 3x the old one) so the front post and the target stay in view
-    P(B(0.06, 0.02, 0.04, 0, ry + 0.01, rzz, 'bk', 0.004), B(0.008, 0.034, 0.03, 0.03, ry + 0.032, rzz, 'bk', 0.002), B(0.008, 0.034, 0.03, -0.03, ry + 0.032, rzz, 'bk', 0.002));
-    P(T(0.019, 0.0028, 0, L, rzz, 'bk'), B(0.004, 0.006, 0.006, 0, L - 0.0235, rzz, 'bk', 0));
+    P(B(0.06, 0.02, 0.04, 0, ry + 0.01, rzz, 'bk', 0.004), B(0.008, 0.024, 0.02, 0.026, ry + 0.027, rzz, 'bk', 0.002), B(0.008, 0.024, 0.02, -0.026, ry + 0.027, rzz, 'bk', 0.002));
+    P(T(0.026, 0.0022, 0, L, rzz, 'bk', 'z', 28), B(0.004, 0.006, 0.006, 0, L - 0.0295, rzz, 'bk', 0));
     const h = Math.max(0.02, L - fy + 0.003);
     P(B(0.044, 0.014, 0.03, 0, fy + 0.007, fz, 'bk', 0.003), B(0.005, h, 0.008, 0, fy + h / 2, fz, 'bk', 0), B(0.005, h * 0.85, 0.02, 0.019, fy + h * 0.42, fz, 'bk', 0), B(0.005, h * 0.85, 0.02, -0.019, fy + h * 0.42, fz, 'bk', 0));
     G(B(0.006, 0.006, 0.004, 0, L + 0.0005, fz - 0.005, 'wh', 0));
     d.sight = { y: L, z: rzz, type: 'iron' };
   } else if (o === 'dot') { // micro red dot: two thin rings, open sides
-    const c = ry + 0.04;
-    P(B(0.042, 0.014, 0.055, 0, ry + 0.007, rz, 'bk', 0.004), B(0.006, 0.03, 0.05, 0.023, c - 0.014, rz, 'bk', 0.002), B(0.006, 0.03, 0.05, -0.023, c - 0.014, rz, 'bk', 0.002));
-    P(T(0.022, 0.0035, 0, c, rz + 0.022, 'bk'), T(0.022, 0.0035, 0, c, rz - 0.022, 'bk'), B(0.014, 0.006, 0.05, 0, c + 0.024, rz, 'bk', 0.002), B(0.012, 0.012, 0.02, 0.028, ry + 0.02, rz - 0.01, 'dk', 0.003));
-    d.glass.push(C(0.019, 0.002, 0, c, rz + 0.022, 'wh', 14));
+    const c = ry + 0.062, r = 0.034, fr = rz + 0.02; // tall mount: the gun stays below the picture; one thin ring, nothing else in the way
+    P(B(0.04, 0.012, 0.06, 0, ry + 0.006, rz, 'bk', 0.004), B(0.022, 0.018, 0.036, 0, ry + 0.019, rz + 0.004, 'bk', 0.004));
+    P(T(r, 0.0026, 0, c, fr, 'bk', 'z', 32), T(r, 0.0022, 0, c, fr - 0.012, 'bk', 'z', 32), CX(0.008, 0.01, 0.022, ry + 0.02, rz, 'dk'));
+    d.glass.push(C(r / FAT, 0.001, 0, c, fr, 'wh', 24));
     d.sight = { y: c, z: rz, type: 'dot' };
   } else if (o === 'holo') { // holographic: thin square window on a battery housing
-    const c = ry + 0.047;
-    P(B(0.05, 0.022, 0.08, 0, ry + 0.011, rz, 'bk', 0.005), B(0.006, 0.05, 0.014, 0.033, c, rz + 0.022, 'bk', 0.002), B(0.006, 0.05, 0.014, -0.033, c, rz + 0.022, 'bk', 0.002), B(0.072, 0.006, 0.014, 0, c + 0.027, rz + 0.022, 'bk', 0.002));
-    P(B(0.022, 0.02, 0.035, 0.032, ry + 0.02, rz - 0.025, 'dk', 0.004), B(0.008, 0.008, 0.012, 0.045, ry + 0.02, rz - 0.04, 'st', 0.002));
-    d.glass.push(B(0.06, 0.046, 0.002, 0, c, rz + 0.022, 'wh', 0));
+    const c = ry + 0.064, fr = rz + 0.022, hw = 0.048, hh = 0.031; // wide window in a thin frame on a low battery housing
+    P(B(0.05, 0.02, 0.08, 0, ry + 0.01, rz, 'bk', 0.005), B(0.1, 0.006, 0.016, 0, c - hh - 0.003, fr, 'bk', 0.002), B(0.04, 0.012, 0.03, 0, ry + 0.024, fr, 'bk', 0.003));
+    for (const s of [1, -1]) P(B(0.004, hh * 2 - 0.006, 0.01, s * (hw + 0.002), c - 0.003, fr, 'bk', 0.0015), B(0.004, 0.012, 0.01, s * (hw - 0.0025), c + hh - 0.003, fr, 'bk', 0.0015, 0, s * 0.78));
+    P(B(hw * 2 - 0.012, 0.004, 0.01, 0, c + hh + 0.001, fr, 'bk', 0.0015), B(0.008, 0.008, 0.012, 0.028, ry + 0.012, rz - 0.03, 'st', 0.002));
+    d.glass.push(B(hw * 2, hh * 2, 0.001, 0, c, fr, 'wh', 0));
     d.sight = { y: c, z: rz, type: 'holo' };
   } else { // magnified scope: 3x compact prism, 8x long sniper scope (the scope overlay takes over when fully aimed)
     const big = o === 'x8', c = ry + (big ? 0.055 : 0.045), r = big ? 0.026 : 0.024, len = big ? 0.3 : 0.14;
@@ -364,7 +365,7 @@ export const gunMat = rimMaterial(0.4, { key: 'gun', extra: (sh) => {
       outgoingLight += diffuseColor.rgb * hl * vSh * 0.55 + vec3(hl * vSh * 0.12); }
       #include <opaque_fragment>`);
 } });
-const glassMat = new THREE.MeshBasicMaterial({ color: '#9fe6ff', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+const glassMat = new THREE.MeshBasicMaterial({ color: '#dff4ff', transparent: true, opacity: 0.006, depthWrite: false, side: THREE.DoubleSide });
 const glowMats = new Map<string, THREE.MeshBasicMaterial>();
 /** Energy-cell glow: HDR colour that pulses slowly (shared clock). */
 function glowMat(c: string, k = 1.9) {

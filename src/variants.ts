@@ -4,6 +4,7 @@ import { terrainWet, world, setWaterLook } from './terrain';
 import { sfx } from './audio';
 import { CUR } from './maps';
 import { STYLE } from './style3d';
+import { smokeLight } from './fx';
 
 // Three looks for the same island, picked at random per battle (override with ?map=sunset|fog|storm).
 // Only light, sky, fog and weather change: the map, cover and balance are identical in all three.
@@ -67,6 +68,7 @@ export function applyVariant(id: VariantId, c: VariantCtx) {
   const el = L.sunEl; SUN_LIGHT_DIR.set(SUN_AZ.x, el, SUN_AZ.z).normalize(); SUN_SKY_DIR.set(SUN_AZ.x, L.sunSkyEl, SUN_AZ.z).normalize();
   c.sun.color.set(L.sun); c.sun.intensity = L.sunI;
   c.hemi.color.set(L.hemiS); c.hemi.groundColor.set(L.hemiG); c.hemi.intensity = L.hemiI;
+  { const s = c.sun.color, h = c.hemi.color, m = (a: number, b: number) => Math.min(1, Math.max(0.05, (a * L.sunI * 0.5 + b * L.hemiI * 0.8) / 2.6)); smokeLight.value.setRGB(m(s.r, h.r), m(s.g, h.g), m(s.b, h.b)); }
   c.fill.color.set(L.fill); c.fill.intensity = L.fillI; c.fill.position.set(-SUN_LIGHT_DIR.x, 0.5, -SUN_LIGHT_DIR.z).multiplyScalar(100);
   const u = (c.sky.material as THREE.ShaderMaterial).uniforms;
   u.top.value.set(L.top); u.mid.value.set(L.mid); u.low.value.set(L.low); u.haze.value.set(L.haze); u.cloudA.value.set(L.cloudA); u.cloudB.value.set(L.cloudB); u.sunCol.value.set(L.sunCol);

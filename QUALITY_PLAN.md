@@ -203,3 +203,15 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - A save from the version before keeps XP, battles, guns and settings.
 - Worst in a fight: 192 draw calls and 399 000 triangles (limits 250 and 500 000). Upload folder 7.4 MB, 54 files.
 - Not tested: a real graphics card, a human ear, Safari and Edge.
+
+# Sights, vehicles and smoke (22 December 2026, asked for by Alfons)
+
+- **Sights.** Red dot, holo and iron sights sit on a taller mount and closer to the eye (0.17 m, was 0.30 m). The round window is about 3 times wider on
+  screen, the holo window about 2.7 times. The glass is clear (it was blue haze), the frame thin, the dot and ring crisp at every size. Zoom on dot and holo:
+  42 degrees (was 47 and 46). Flag markers fade while aiming. All 27 guns with every sight: `tools/sights.cjs`.
+- **Start in a vehicle.** The deploy strip has a second row: jet, gunship, tank, buggy, boat, with a countdown when one is destroyed. A bot that sits in it
+  hands it over and respawns. The jet always starts fresh in the air over the HQ; others are taken over where they are, or brought in fresh at the HQ when enemies
+  are within 60 m or the vehicle is badly damaged. "Start in" on the battle screen does the same for the start of a battle (`startIn` in the save).
+- **Smoke** fades at floor and ceiling, has a lumpy edge and takes its light from the weather. It used to look like a white box cut off by the ground.
+- **Waves**: the generator and its sandbags stand on level ground instead of floating over the fountain. The sandbag ring has no gaps.
+- Battle screen: five maps and four modes on one row each.

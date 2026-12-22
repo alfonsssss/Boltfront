@@ -6,8 +6,8 @@ import { gunKey, defaultOptic, FINISHES, finishOf, type Att, type OpticId, type 
 export interface AttOpt<T extends string> { id: T; name: string; desc: string }
 export const OPTICS: AttOpt<OpticId>[] = [
   { id: 'iron', name: 'IRON SIGHTS', desc: 'Open view, fastest aim' },
-  { id: 'dot', name: 'RED DOT', desc: 'Small dot, clear view' },
-  { id: 'holo', name: 'HOLO SIGHT', desc: 'Ring reticle in a wide window' },
+  { id: 'dot', name: 'RED DOT', desc: 'Precise dot, thin round frame' },
+  { id: 'holo', name: 'HOLO SIGHT', desc: 'Ring and dot in a wide window' },
   { id: 'x3', name: '3x SCOPE', desc: 'Mid-range zoom, slower aim' },
   { id: 'x8', name: '8x SCOPE', desc: 'Long-range zoom, slow aim' },
 ];
@@ -56,13 +56,13 @@ export const nextStep = (w: Weapon, kills: number) => ladder(w).find((s) => s.ki
 
 export const current = (w: Weapon, a: Att | undefined, k: Slot): string => (a?.[k] as string) ?? (k === 'o' ? defaultOptic(w.id) : k === 'm' || k === 'u' ? 'none' : 'std');
 
-const FOV: Record<OpticId, number> = { iron: 50, dot: 47, holo: 46, x3: 30, x8: 18 };
+const FOV: Record<OpticId, number> = { iron: 48, dot: 42, holo: 42, x3: 30, x8: 18 };
 const ADS: Record<OpticId, number> = { iron: 1.15, dot: 1, holo: 1, x3: 0.85, x8: 0.7 };
 /** weapon with the attachments' effects applied (and the model key) */
 export function applyAtt(base: Weapon, a: Att | undefined): Weapon {
   const at: Att = {}; for (const s of SLOTS) { const v = a?.[s.k]; if (v && allowed(base, s.k).includes(v)) (at as any)[s.k] = v; }
   const o = (at.o ?? defaultOptic(base.id)) as OpticId;
-  const w: Weapon = { ...base, att: at, key: gunKey(base.id, at), zoomFov: base.pistol ? Math.max(FOV[o], 52) : at.o ? FOV[o] : base.zoomFov, adsMul: ADS[o] * (base.adsMul ?? 1), hipMul: o === 'x8' ? 1.2 : 1 };
+  const w: Weapon = { ...base, att: at, key: gunKey(base.id, at), zoomFov: base.pistol ? Math.max(FOV[o], 48) : at.o ? FOV[o] : base.zoomFov, adsMul: ADS[o] * (base.adsMul ?? 1), hipMul: o === 'x8' ? 1.2 : 1 };
   if (at.m === 'sup') { w.sup = true; w.falloff *= 0.85; w.range *= 0.92; }
   else if (at.m === 'comp') { w.kick *= 0.7; w.recoil *= 0.75; }
   if (at.u === 'vg') { w.kick *= 0.85; w.bloom *= 0.75; }
