@@ -93,9 +93,9 @@ def boom(f, at, d): s = flt(shot(f, at), 'lowpass', 900); return s * env(len(s),
 
 
 # the big guns: a dry crack up close, the boom of another recording under it, and an echo
-write(outdoors(mix(.8, (natural(shot('1911/A_42P.wav', 5.0), .4), 1, 0), (boom('1917/B_24P.wav', 1.31, .12), .5, .002)), 1.3, .25), GAME, 'pistol1')
-write(outdoors(mix(1, (natural(shot('Mossberg/N_30P.wav', 4.96), .6), 1, 0), (boom('Nova/O_17P.wav', 3.7, .1), .7, .002), (sine(95, 42, .4, .09), .35, 0)), 1.6, .3, 1400), GAME, 'shotgun1')
-write(outdoors(natural(shot('Mosin Nagant/M_21P.wav', 9.16), .8), 2.4, .35), GAME, 'sniper1')
+write(outdoors(mix(.8, (natural(shot('1911/A_42P.wav', 5.0), .4), 1, 0), (boom('1917/B_24P.wav', 1.31, .12), .5, .002)), 1.0, .11), GAME, 'pistol1')
+write(outdoors(mix(1, (natural(shot('Mossberg/N_30P.wav', 4.96), .6), 1, 0), (boom('Nova/O_17P.wav', 3.7, .1), .7, .002), (sine(95, 42, .4, .09), .35, 0)), 1.2, .13, 1400), GAME, 'shotgun1')
+write(outdoors(natural(shot('Mosin Nagant/M_21P.wav', 9.16), .8), 1.7, .15), GAME, 'sniper1')
 
 grit = mix(.2, *[(noise(.03, .006, 'bandpass', [900, 3800]), .5 * rng.uniform(.5, 1), .012 + i * .013) for i in range(6)])
 write(mix(.2, (fx('click-clip-firm'), .5, 0), (fx('impact-light-hard'), 1, 0), (sine(160, 80, .1, .025), .5, 0)), GAME, 'kill1', .14)

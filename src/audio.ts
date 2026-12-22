@@ -173,14 +173,17 @@ const REC: Record<string, [string, number]> = {
 };
 const REC_VOL = 1.6; // brings the recordings to the loudness the made guns had (tools/sounds.cjs)
 
+/** recordings with their own echo: turned down, and hardly any of the game's echo on top */
+const REC_ECHO: Record<string, number> = { pistol: 0.68, shotgun: 0.55, sniper: 0.62 };
+
 export const sfx = {
   shoot(dist = 0, id = 'rifle', p?: P) {
     const a = att(dist, 170); if (a < 0.015) return;
     const v = GUN[id] ?? GUN.rifle, near = dist < 3;
-    const c = chain(dist, near ? 0 : panOf(p), !near ? 0.22 : takes[REC[id]?.[0]]?.length ? 0.06 + inside * 0.2 : 0.4); if (!c) return;
+    const c = chain(dist, near ? 0 : panOf(p), takes[REC[id]?.[0]]?.length ? (REC_ECHO[REC[id][0]] ? 0.02 : near ? 0.06 : 0.22) + (near ? inside * 0.12 : 0) : near ? 0.4 : 0.22); if (!c) return;
     const A = v.vol * a, rec = REC[id];
-    if (rec && sampleTo(c, rec[0], A * REC_VOL * (near ? 1 : Math.max(0.35, 1 - dist / 35)), rec[1] * (0.97 + Math.random() * 0.06))) {
-      if (dist > 25) noiseTo(c, 0.25 + v.tail, 900, 0.6, A * v.tail * Math.min(1, dist / 60), 'lowpass', 0.05); // rolls over the hills
+    if (rec && sampleTo(c, rec[0], A * REC_VOL * (REC_ECHO[rec[0]] ?? 1) * (near ? 1 : Math.max(0.35, 1 - dist / 35)), rec[1] * (0.97 + Math.random() * 0.06))) {
+      if (dist > 25 && !REC_ECHO[rec[0]]) noiseTo(c, 0.25 + v.tail, 900, 0.6, A * v.tail * Math.min(1, dist / 60), 'lowpass', 0.05); // rolls over the hills
       return;
     }
     // 1. supersonic crack (sharp when close, gone when far: the lowpass in the chain eats it)
