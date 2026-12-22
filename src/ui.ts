@@ -1,6 +1,6 @@
 import { clouds } from './smoke';
 import * as THREE from 'three';
-import { Game, MATCH, FL_CAP, kindOf } from './game';
+import { Game, MATCH, FL_CAP, MULTI, kindOf } from './game';
 import { kitById, maxHp } from './kits';
 import { RACE_GUNS, RACE_CAP } from './race';
 import { nextStreak, streakById } from './streaks';
@@ -11,7 +11,7 @@ import { TEAM_COLORS, TEAM_NAMES } from './robot';
 import { input } from './input';
 
 /** 'ARROW JET' -> 'Arrow jet' */
-const cap = (t: string) => (t.charAt(0) + t.slice(1).toLowerCase()).replace(/^Fpv/, 'FPV');
+const cap = (t: string) => (t.charAt(0) + t.slice(1).toLowerCase()).replace(/^(Fpv|Emp)/, (m) => m.toUpperCase());
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector(s) as T;
 
 // simple side-view silhouettes of each weapon (menus + killfeed)
@@ -224,10 +224,11 @@ export class HUD {
       if (e.type === 'vkill') this.toast(`Enemy ${cap(e.data)} destroyed`, '#ffc466', true);
       if (e.type === 'dmg') this.dmgPop(e.data.p, e.data.n, e.data.head);
       if (e.type === 'xp') {
-        if (e.data.label !== 'KILL') this.xpPop(e.data.n, cap(e.data.label)); // a kill already shows with the name
+        if (e.data.label !== 'KILL' && !MULTI.includes(e.data.label)) this.xpPop(e.data.n, cap(e.data.label)); // a kill already shows with the name
         const before = rankOf(this.baseXp + g.stats.xp - e.data.n), after = rankOf(this.baseXp + g.stats.xp);
         if (after > before) { const un = unlocksAt(after).map((u) => u.name).join(', '); this.banner('Promoted', `${RANKS[after]}${un ? `. New: ${un}` : ''}`, '#ffc466'); }
       }
+      if (e.type === 'multi') this.multiPop(e.data);
       if (e.type === 'streak') this.toast(`${e.data} kills in a row`, '#ffc466');
       if (e.type === 'final') this.banner('Final battle', `Everyone to flag ${e.data}. Tickets drain twice as fast.`, '#ff8a66');
       if (e.type === 'laststand') this.banner(e.data === 0 ? 'Last stand' : 'Finish them', e.data === 0 ? 'We are almost out of tickets. Hold the flags!' : 'Ember Legion is almost out of tickets.', e.data === 0 ? '#ff8a66' : '#7fe0e8');
@@ -289,6 +290,12 @@ export class HUD {
     for (const q of ['.hurt', '.hdir', '.hitm']) $<HTMLElement>(q, r).style.opacity = '0';
   }
   radioLog: { el: HTMLElement; t: number }[] = [];
+  /** two or more in quick succession: big, short, right under the crosshair */
+  private multiEl: HTMLElement | null = null;
+  multiPop(n: number) {
+    this.multiEl?.remove(); const el = this.multiEl = document.createElement('div'); el.className = 'multi' + (n > 3 ? ' big' : ''); el.innerHTML = `${cap(MULTI[Math.min(5, n)])}<i>+${25 * Math.min(6, n)}</i>`;
+    this.root.appendChild(el); setTimeout(() => el.remove(), 1700);
+  }
   radioMsg(name: string, text: string) {
     const el = document.createElement('div'); el.innerHTML = `<b>${name}</b> ${text}`; $('.radio', this.root).appendChild(el);
     this.radioLog.push({ el, t: 0 }); if (this.radioLog.length > 2) this.radioLog.shift()!.el.remove();

@@ -7,6 +7,10 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null, sfxBus: GainNode | null = null, musicBus: GainNode | null = null, ambBus: GainNode | null = null, verbIn: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let muted = false, musicOn = true;
+const OPEN = 5.5, ROOM = 8; // how much of the two echoes is heard
+let roomG: GainNode | null = null, openG: GainNode | null = null, inside = 0;
+/** 0 = under the open sky, 1 = in a room: the echo changes over in a third of a second */
+export function setRoom(k: number) { if (Math.abs(k - inside) < 0.05 || !ctx || !roomG || !openG) return; inside = k; roomG.gain.setTargetAtTime(k * ROOM, ctx.currentTime, 0.12); openG.gain.setTargetAtTime(OPEN * (1 - k * 0.85), ctx.currentTime, 0.12); }
 const listener = { x: 0, y: 0, z: 0, yaw: 0 };
 
 export function initAudio() {
@@ -28,8 +32,12 @@ export function initAudio() {
     const len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const a = ir.getChannelData(c); for (let i = 0; i < len; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < 400 ? i / 400 : 1); }
     const conv = ctx.createConvolver(); conv.buffer = ir;
+    // indoors: a short dense room with hard early reflections instead of the long open echo
+    const rl = Math.floor(ctx.sampleRate * 0.62), rr = ctx.createBuffer(2, rl, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const a = rr.getChannelData(c); for (let i = 0; i < rl; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 2.1) * 0.8; for (const ms of [7, 11, 17, 23, 31, 44]) { const q = Math.floor(ctx.sampleRate * (ms + c * 2.3) / 1000); a[q] += (c ? -1 : 1) * 2.4 / (1 + ms / 12); } }
+    const room = ctx.createConvolver(); room.buffer = rr; roomG = ctx.createGain(); roomG.gain.value = 0; openG = ctx.createGain(); openG.gain.value = OPEN;
     verbIn = ctx.createGain(); verbIn.gain.value = 0.55; const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 3200;
-    verbIn.connect(vlp); vlp.connect(conv); conv.connect(sfxBus);
+    verbIn.connect(vlp); vlp.connect(openG); openG.connect(conv); conv.connect(sfxBus); verbIn.connect(roomG); roomG.connect(room); room.connect(sfxBus);
     startAmbience(); startMusic(); applyGains(0.01);
     // test aid: RMS level of the mix
     const an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); const buf = new Float32Array(2048);
@@ -143,7 +151,7 @@ export const sfx = {
   shoot(dist = 0, id = 'rifle', p?: P) {
     const a = att(dist, 170); if (a < 0.015) return;
     const v = GUN[id] ?? GUN.rifle, near = dist < 3;
-    const c = chain(dist, near ? 0 : panOf(p), near ? 0.12 : 0.2); if (!c) return;
+    const c = chain(dist, near ? 0 : panOf(p), near ? 0.4 : 0.22); if (!c) return;
     const A = v.vol * a;
     // 1. supersonic crack (sharp when close, gone when far: the lowpass in the chain eats it)
     noiseTo(c, 0.035 + v.len * 0.25, v.crack, 0.8, A * 0.9, 'highpass');
@@ -156,19 +164,41 @@ export const sfx = {
     if (dist < 20) { toneTo(c, v.mech, v.mech * 0.7, 0.018, A * 0.12, 'square', 0.028); noiseTo(c, 0.025, v.mech * 1.2, 3, A * 0.15, 'bandpass', 0.03); }
     // 5. echo tail (mostly through the reverb send)
     noiseTo(c, 0.25 + v.tail, 900, 0.6, A * v.tail * (0.35 + Math.min(1, dist / 60)), 'lowpass', 0.05);
-    if (near && v.vol > 0.35) toneTo(c, 140, 45, 0.08, 0.2, 'sine');
+    // 6. your own gun: a chest thump that grows with the calibre, a low push of air, and indoors a slap off the walls
+    if (near && v.vol > 0.3) {
+      const h = v.vol * v.body; toneTo(c, 118 + 20 / h, 40, 0.1 + v.len * 0.8, Math.min(0.85, 0.34 + h * 0.5), 'sine'); noiseTo(c, 0.08 + v.len * 0.6, 200, 0.7, Math.min(1.3, 0.5 + h * 0.9), 'lowpass');
+      if (inside > 0.5) { noiseTo(c, 0.05, v.bodyF * 1.6, 0.8, A * 0.42, 'bandpass', 0.032); noiseTo(c, 0.06, v.bodyF * 1.1, 0.8, A * 0.26, 'bandpass', 0.061); }
+      else if (h > 0.45) noiseTo(c, 0.5 + v.tail, 520, 0.5, A * 0.2 * v.tail, 'lowpass', 0.19); // comes back from the hills
+    }
   },
   /** enemy bullet passing close by the player's head */
   whizz(pan = 0) {
     const c = chain(0, pan, 0.05); if (!c) return;
     noiseTo(c, 0.14, 4200, 6, 0.22, 'bandpass', 0, 1300, 0.02); toneTo(c, 2400, 900, 0.1, 0.03, 'sine');
   },
-  /** metal robot footstep */
-  step(dist = 0, p?: P, heavy = 1) {
+  /** a bullet strikes something close by: every surface answers in its own way */
+  impact(mat: string, dist = 0, p?: P) {
+    const a = att(dist, 42); if (a < 0.05) return; const c = chain(dist, panOf(p), 0.1); if (!c) return; const k = 0.88 + Math.random() * 0.24;
+    if (mat === 'leaf') { noiseTo(c, 0.09, 4200 * k, 0.8, 0.16 * a, 'bandpass', 0, 2400, 0.02); return; }
+    if (mat === 'metal') { toneTo(c, 2300 * k, 1700 * k, 0.16, 0.09 * a, 'triangle'); toneTo(c, 3650 * k, 3300 * k, 0.1, 0.05 * a, 'sine'); noiseTo(c, 0.03, 5200, 1.5, 0.2 * a, 'highpass'); }
+    else if (mat === 'wood') { toneTo(c, 330 * k, 170 * k, 0.07, 0.3 * a, 'triangle'); noiseTo(c, 0.05, 1300 * k, 1.6, 0.34 * a, 'bandpass'); noiseTo(c, 0.09, 3100, 2.5, 0.08 * a, 'bandpass', 0.03); }
+    else if (mat === 'stone' || mat === 'rock') { noiseTo(c, 0.05, 2600 * k, 1.2, 0.32 * a, 'bandpass'); noiseTo(c, 0.16, 4600, 2, 0.09 * a, 'bandpass', 0.05); if (Math.random() < 0.22) toneTo(c, 2900 * k, 900, 0.32, 0.045 * a, 'sine', 0.02); }
+    else noiseTo(c, 0.1, mat === 'snow' ? 1500 : 520 * k, 0.8, 0.34 * a, mat === 'snow' ? 'bandpass' : 'lowpass');
+  },
+  /** a crate gives way */
+  crack(dist = 0, p?: P) { const a = att(dist, 70); if (a < 0.04) return; const c = chain(dist, panOf(p), 0.15); if (!c) return; for (let i = 0; i < 5; i++) noiseTo(c, 0.05 + Math.random() * 0.05, 700 + Math.random() * 1700, 2, 0.32 * a, 'bandpass', i * 0.035 * Math.random() * 2); toneTo(c, 210, 80, 0.14, 0.35 * a, 'triangle'); },
+  /** a footstep on whatever is under the boot */
+  step(dist = 0, p?: P, heavy = 1, mat = 'sand') {
     const a = att(dist, 35); if (a < 0.03) return;
     const c = chain(dist, dist < 1 ? 0 : panOf(p), 0.05); if (!c) return;
     const k = 0.9 + Math.random() * 0.2;
-    noiseTo(c, 0.06, 2200 * k, 4, 0.11 * a * heavy, 'bandpass'); toneTo(c, 260 * k, 170 * k, 0.07, 0.07 * a * heavy, 'triangle'); noiseTo(c, 0.08, 300, 1, 0.12 * a * heavy, 'lowpass');
+    const v = a * heavy * 1.9;
+    if (mat === 'wood') { toneTo(c, 150 * k, 85, 0.1, 0.24 * v, 'triangle'); noiseTo(c, 0.05, 900 * k, 2, 0.13 * v, 'bandpass'); }
+    else if (mat === 'metal') { toneTo(c, 420 * k, 330 * k, 0.12, 0.07 * v, 'triangle'); toneTo(c, 1130 * k, 1000, 0.07, 0.03 * v, 'sine'); noiseTo(c, 0.04, 2600 * k, 3, 0.12 * v, 'bandpass'); }
+    else if (mat === 'stone' || mat === 'rock') { noiseTo(c, 0.035, 2300 * k, 1.6, 0.17 * v, 'bandpass'); noiseTo(c, 0.07, 340, 1, 0.16 * v, 'lowpass'); }
+    else if (mat === 'snow') { noiseTo(c, 0.13, 2900 * k, 1.1, 0.11 * v, 'bandpass', 0, 1500, 0.03); noiseTo(c, 0.08, 420, 1, 0.09 * v, 'lowpass'); }
+    else if (mat === 'grass') { noiseTo(c, 0.11, 3600 * k, 0.9, 0.055 * v, 'bandpass', 0, 2100, 0.03); noiseTo(c, 0.08, 260, 1, 0.15 * v, 'lowpass'); }
+    else { noiseTo(c, 0.11, 1500 * k, 0.8, 0.09 * v, 'bandpass', 0, 800, 0.02); noiseTo(c, 0.09, 280, 1, 0.16 * v, 'lowpass'); }
   },
   land() { const c = ui(); if (!c) return; noiseTo(c, 0.14, 260, 0.8, 0.35, 'lowpass'); toneTo(c, 180, 90, 0.1, 0.12, 'triangle'); noiseTo(c, 0.08, 2400, 3, 0.1); },
   /** smoke grenade letting go */
@@ -199,9 +229,10 @@ export const sfx = {
     duck(0.6 * a);
   },
   rocket(p?: P, dist = 0) { const c = chain(dist, panOf(p), 0.2); if (!c) return; noiseTo(c, 0.5, 900, 0.8, 0.4 * att(dist), 'bandpass', 0, 300, 0.01); toneTo(c, 320, 90, 0.35, 0.12 * att(dist), 'sawtooth'); },
-  hit() { tone(1400, 1100, 0.05, 0.13, 'square'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
-  headshot() { tone(2100, 2600, 0.06, 0.12, 'triangle'); tone(1050, 1400, 0.09, 0.1, 'square', 0.015); noise(0.05, 7000, 3, 0.08, 'highpass'); },
-  kill() { tone(700, 1400, 0.09, 0.14, 'square'); tone(1050, 2100, 0.12, 0.1, 'square', 0.07); },
+  hit() { tone(1400, 1100, 0.05, 0.12, 'square'); noise(0.045, 420, 0.9, 0.3, 'lowpass'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
+  headshot() { noise(0.05, 520, 0.9, 0.34, 'lowpass'); tone(2100, 2600, 0.06, 0.14, 'triangle'); tone(1050, 1400, 0.09, 0.1, 'square', 0.015); noise(0.05, 7000, 3, 0.08, 'highpass'); },
+  /** n = how many in quick succession: each one a step higher and a little fuller */
+  kill(n = 1) { const r = Math.pow(2, Math.min(6, n - 1) * 2 / 12); noise(0.07, 240, 0.8, 0.4, 'lowpass'); tone(150, 60, 0.1, 0.3, 'sine'); tone(700 * r, 1400 * r, 0.09, 0.14, 'square'); tone(1050 * r, 2100 * r, 0.12, 0.1, 'square', 0.07); if (n > 1) { tone(1400 * r, 1400 * r, 0.22, 0.09, 'triangle', 0.15); tone(2100 * r, 2100 * r, 0.26, 0.06, 'triangle', 0.2); } },
   hurt() { noise(0.14, 500, 1.5, 0.35); tone(300, 140, 0.12, 0.08, 'sawtooth'); },
   clang(dist = 0, p?: P) { const a = att(dist); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.2); if (!c) return; toneTo(c, 520, 260, 0.3, 0.12 * a, 'triangle'); toneTo(c, 1460, 1300, 0.25, 0.05 * a, 'sine'); noiseTo(c, 0.3, 3000, 2, 0.15 * a); },
   reload() { tone(400, 300, 0.05, 0.1, 'square'); noise(0.04, 3000, 3, 0.08, 'bandpass', 0.1); tone(600, 700, 0.05, 0.1, 'square', 0.25); },

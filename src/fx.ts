@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 import { rimMaterial } from './style3d';
 import { height, normalAt, WATER, floorAt } from './terrain';
+import { surfaceAt, type Mat } from './surface';
+
+/** what comes off a surface when a bullet strikes it */
+interface Chip { dust: string; dust2: string; puffs: number; size: number; alpha: number; spark: number; chips: number; chip: string; long: number; halo: string }
+const CHIP: Record<Mat, Chip> = {
+  stone: { dust: '#efe4d0', dust2: '#d6c8b2', puffs: 5, size: 0.8, alpha: 0.6, spark: 2, chips: 4, chip: '#e6d8c0', long: 1, halo: '#cfc0a8' },
+  wood: { dust: '#c79b68', dust2: '#a9845c', puffs: 3, size: 0.5, alpha: 0.5, spark: 0, chips: 6, chip: '#d9a869', long: 2.6, halo: '#d8ab72' },
+  metal: { dust: '#d8d4cc', dust2: '#a8a49c', puffs: 1, size: 0.35, alpha: 0.35, spark: 8, chips: 1, chip: '#b9c0c6', long: 1, halo: '#d9dde0' },
+  cloth: { dust: '#d8c39a', dust2: '#c2ad86', puffs: 5, size: 0.7, alpha: 0.6, spark: 0, chips: 2, chip: '#d8c39a', long: 0.8, halo: '#8d7a5a' },
+  sand: { dust: '#e2c596', dust2: '#d0b082', puffs: 6, size: 0.95, alpha: 0.65, spark: 0, chips: 2, chip: '#caa670', long: 0.7, halo: '#b8925e' },
+  grass: { dust: '#b89c70', dust2: '#9c8660', puffs: 4, size: 0.75, alpha: 0.55, spark: 0, chips: 3, chip: '#6f7a3a', long: 1.4, halo: '#6d5a3c' },
+  snow: { dust: '#ffffff', dust2: '#e8f0f6', puffs: 7, size: 0.95, alpha: 0.75, spark: 0, chips: 2, chip: '#ffffff', long: 0.7, halo: '#c4d2de' },
+  leaf: { dust: '#8c9a50', dust2: '#6f7d40', puffs: 1, size: 0.4, alpha: 0.35, spark: 0, chips: 5, chip: '#5f7034', long: 1.1, halo: '#000' },
+  rock: { dust: '#cbb9a2', dust2: '#ac9a86', puffs: 4, size: 0.75, alpha: 0.6, spark: 3, chips: 4, chip: '#a08c78', long: 1, halo: '#b7a48e' },
+};
 
 // Everything here is pooled: no Mesh/Material is created per shot or explosion.
 export type FlashKind = 'rifle' | 'smg' | 'scatter' | 'rail' | 'cannon' | 'mg' | 'carbine' | 'lmg' | 'dmr';
@@ -154,7 +169,7 @@ export class FX {
   scene: THREE.Scene; root!: THREE.Group;
   add: PSys; soft: PSys;
   tracers: Tracer[] = []; rings: Ring[] = []; scorches: Scorch[] = []; arcs: Arc[] = []; debris: Debris[] = [];
-  flakes: THREE.InstancedMesh; flakeP: Float32Array; flakeV: Float32Array; flakeT: Float32Array; flakeR: Float32Array; flakeN = 0;
+  flakes: THREE.InstancedMesh; flakeP: Float32Array; flakeV: Float32Array; flakeT: Float32Array; flakeR: Float32Array; flakeN = 0; private flakeS!: Float32Array; private flakeW!: Float32Array; private flakeCol!: Float32Array; private flakeC = new THREE.Color(); private sn = new THREE.Vector3(); private decalHalo!: THREE.InstancedBufferAttribute;
   muzzleLights: THREE.PointLight[] = []; mlT: number[] = []; mlI = 0;
   boomLight = new THREE.PointLight('#ffa64d', 0, 30, 1.6); boomT = 0;
   eye = new THREE.Vector3(); // the camera: debris right in front of it is not drawn
@@ -187,7 +202,8 @@ export class FX {
     }
     // metal flakes (instanced)
     const NF = 260;
-    this.flakes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.03, 0.07), new THREE.MeshLambertMaterial({ color: '#b9c0c6', flatShading: true }), NF);
+    this.flakes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.03, 0.07), new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), NF);
+    this.flakeS = new Float32Array(NF).fill(1); this.flakeW = new Float32Array(NF).fill(1); this.flakeCol = new Float32Array(NF * 3).fill(0.6); this.flakes.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NF * 3).fill(1), 3);
     this.flakes.count = 0; this.flakes.frustumCulled = false; this.flakes.castShadow = false; this.root.add(this.flakes);
     this.flakeP = new Float32Array(NF * 3); this.flakeV = new Float32Array(NF * 3); this.flakeT = new Float32Array(NF); this.flakeR = new Float32Array(NF);
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight('#ffd27a', 0, 14, 1.8); this.root.add(l); this.muzzleLights.push(l); this.mlT.push(0); }
@@ -201,13 +217,13 @@ export class FX {
     this.chunkMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), rimMaterial(0.35, { vertexColors: false, color: '#8a7a70', key: 'chunk' }), 90);
     this.chunkMesh.count = 0; this.chunkMesh.frustumCulled = false; this.chunkMesh.castShadow = true; this.root.add(this.chunkMesh);
     // bullet-impact decals on the ground: pool of 200, fade after ~20 s
-    { const N = 200; const g = new THREE.CircleGeometry(0.11, 8); g.rotateX(-Math.PI / 2);
-      this.decalBirth = new THREE.InstancedBufferAttribute(new Float32Array(N).fill(-999), 1); g.setAttribute('aBirth', this.decalBirth);
+    { const N = 200; const g = new THREE.CircleGeometry(0.11, 10); g.rotateX(-Math.PI / 2);
+      this.decalBirth = new THREE.InstancedBufferAttribute(new Float32Array(N).fill(-999), 1); g.setAttribute('aBirth', this.decalBirth); this.decalHalo = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3); g.setAttribute('aHalo', this.decalHalo);
       const m = new THREE.MeshBasicMaterial({ color: '#1a1410', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
       const tU = { value: 0 }; (this as any).decalT = tU;
       m.onBeforeCompile = (sh) => { sh.uniforms.uT = tU;
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBirth; uniform float uT; varying float vA; varying vec2 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = clamp(1.0 - (uT - aBirth - 14.0) / 6.0, 0.0, 1.0) * step(0.0, uT - aBirth); vL = position.xz / 0.11;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA; varying vec2 vL;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'float r = length(vL); vec4 diffuseColor = vec4(diffuse, opacity * vA * 0.7 * (1.0 - smoothstep(0.4, 1.0, r)));'); };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBirth; attribute vec3 aHalo; uniform float uT; varying float vA; varying vec2 vL; varying vec3 vH; varying float vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = clamp(1.0 - (uT - aBirth - 14.0) / 6.0, 0.0, 1.0) * step(0.0, uT - aBirth); vL = position.xz / 0.11; vH = aHalo * 0.72; vP = aBirth * 7.3;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vA; varying vec2 vL; varying vec3 vH; varying float vP;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'float a = atan(vL.y, vL.x), r = length(vL) * (1.0 + 0.13 * sin(a * 3.0 + vP) + 0.09 * sin(a * 7.0 - vP * 1.7)); float core = 1.0 - smoothstep(0.24, 0.4, r); vec4 diffuseColor = vec4(mix(vH, diffuse, core), opacity * vA * mix(0.55 * (1.0 - smoothstep(0.62, 0.95, r)), 0.95, core)); // dark hole in a chipped rim'); };
       this.decals = new THREE.InstancedMesh(g, m, N); this.decals.frustumCulled = false;
       for (let i = 0; i < N; i++) { this.tm.makeTranslation(0, -999, 0); this.decals.setMatrixAt(i, this.tm); }
       this.root.add(this.decals); }
@@ -281,26 +297,48 @@ export class FX {
     const i = this.flakeN++, i3 = i * 3;
     this.flakeP[i3] = p.x; this.flakeP[i3 + 1] = p.y; this.flakeP[i3 + 2] = p.z;
     this.flakeV[i3] = (Math.random() - 0.5) * speed; this.flakeV[i3 + 1] = 1 + Math.random() * speed * 0.7; this.flakeV[i3 + 2] = (Math.random() - 0.5) * speed;
+    this.flakeS[i] = this.flakeW[i] = 1; this.flakeC.set('#b9c0c6').toArray(this.flakeCol, i3);
     this.flakeT[i] = 0.9 + Math.random() * 0.8; this.flakeR[i] = Math.random() * 6;
   }
 
   /** Bullet impact by surface: robot/metal = sparks + flakes, ground = dust puff, water = splash. */
-  impact(p: THREE.Vector3, kind: 'robot' | 'metal' | 'ground', col?: THREE.Color) {
-    if (kind === 'robot') { this.tuft(p, col ?? this.tc2.set('#c8c0b0')); return; } // soldier: cloth tuft + dust, no blood
+  impact(p: THREE.Vector3, kind: 'robot' | 'metal' | 'ground', col?: THREE.Color): string {
+    if (kind === 'robot') { this.tuft(p, col ?? this.tc2.set('#c8c0b0')); return ''; } // soldier: cloth tuft + dust, no blood
     if (kind !== 'ground') {
       this.spark(p, 5, this.tc2.set('#fff2a8'), 5);
       for (let i = 0; i < this.n(2); i++) this.flake(p, 4);
-      return;
+      return 'metal';
     }
     if (p.y < WATER + 0.35 && height(p.x, p.z) < WATER) { // water splash
       const w = this.tc.set('#e8f6ff');
       for (let i = 0; i < this.n(5); i++) this.soft.emit(p, (Math.random() - 0.5) * 1.5, 2.5 + Math.random() * 2.5, (Math.random() - 0.5) * 1.5, 0.6, 0.18, 0.4, w, w, 0.8, 12, 0.5);
-      return;
+      return '';
     }
-    this.decal(p);
-    const d0 = this.tc.set('#d8b48c'), d1 = this.tc2.set('#c9a888');
-    for (let i = 0; i < this.n(3); i++) this.soft.emit(p, (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 1.2, 0.7 + Math.random() * 0.4, 0.22, 0.75, d0, d1, 0.55, 0.6, 1.5);
-    this.spark(p, 2, this.tc.set('#ffdca0'), 3);
+    const h = surfaceAt(p), m = h.mat, n = this.sn.copy(h.n), look = CHIP[m]; this.hole(p, n, m);
+    const c0 = this.tc.set(look.dust), c1 = this.tc2.set(look.dust2);
+    // a puff straight out of the surface, then chips that fall: splinters, plaster, sparks
+    for (let i = 0; i < this.n(look.puffs); i++) { const k = 0.8 + Math.random() * 1.8; this.soft.emit(this.tv.copy(p).addScaledVector(n, 0.05 + Math.random() * 0.16), n.x * k + (Math.random() - 0.5) * 1.3, n.y * k + 0.25 + Math.random() * 0.6, n.z * k + (Math.random() - 0.5) * 0.9, 0.45 + Math.random() * 0.5, 0.1, look.size * (0.7 + Math.random() * 0.6), c0, c1, look.alpha * 0.55, 0.5, 2.6); }
+    if (look.spark) this.spark(p, look.spark, this.tc.set('#ffdca0'), 5);
+    for (let i = 0; i < this.n(look.chips); i++) this.chip(p, n, look);
+    return m;
+  }
+
+  /** a crate or a fence goes to pieces: planks, splinters and dust */
+  shatter(p: THREE.Vector3, m: Mat, n = 16) {
+    const look = CHIP[m]; this.sn.set(0, 1, 0);
+    for (let i = 0; i < this.n(n); i++) { this.tv.set(p.x + (Math.random() - 0.5) * 0.9, p.y + (Math.random() - 0.4) * 0.8, p.z + (Math.random() - 0.5) * 0.9); this.chip(this.tv, this.sn.set((Math.random() - 0.5) * 1.6, 0.7, (Math.random() - 0.5) * 1.6), i % 3 ? look : { ...look, long: look.long * 2.4 }, 1); }
+    const c0 = this.tc.set(look.dust), c1 = this.tc2.set(look.dust2); for (let i = 0; i < this.n(9); i++) this.soft.emit(p, (Math.random() - 0.5) * 3, 0.4 + Math.random() * 1.4, (Math.random() - 0.5) * 3, 0.8 + Math.random() * 0.6, 0.3, 1.5, c0, c1, 0.5, 0.2, 2);
+  }
+  /** a splinter, a bit of plaster, a clod: thrown out along the surface normal */
+  private chip(p: THREE.Vector3, n: THREE.Vector3, look: Chip, w = 0.55) {
+    if (this.flakeN >= this.flakeT.length) return; const i = this.flakeN, i3 = i * 3; this.flake(p, 3); const k = 2 + Math.random() * 3.5;
+    this.flakeV[i3] = n.x * k + (Math.random() - 0.5) * 2.6; this.flakeV[i3 + 1] = n.y * k + 0.6 + Math.random() * 2; this.flakeV[i3 + 2] = n.z * k + (Math.random() - 0.5) * 2.6; this.flakeS[i] = look.long; this.flakeW[i] = w * (0.7 + Math.random() * 0.6); this.flakeC.set(look.chip).toArray(this.flakeCol, i3);
+  }
+  /** bullet hole on any surface, turned to face out of it */
+  private hole(p: THREE.Vector3, n: THREE.Vector3, m: Mat) {
+    if (p.y < WATER || m === 'grass' || m === 'leaf') return; const i = this.decalI = (this.decalI + 1) % this.decals.count, s = (m === 'snow' || m === 'sand' ? 1.3 : m === 'metal' ? 0.5 : 0.8) * (0.8 + Math.random() * 0.45);
+    this.tq.setFromUnitVectors(this.tv.set(0, 1, 0), n); this.tm.compose(this.tv.copy(p).addScaledVector(n, 0.012), this.tq, this.tv2.set(s, 1, s));
+    this.decals.setMatrixAt(i, this.tm); this.decals.instanceMatrix.needsUpdate = true; this.decalBirth.setX(i, this.time); this.decalBirth.needsUpdate = true; this.decalHalo.setXYZ(i, ...this.tc.set(CHIP[m].halo).toArray() as [number, number, number]); this.decalHalo.needsUpdate = true;
   }
 
   private ring(p: THREE.Vector3, r0: number, r1: number, life: number, dir?: THREE.Vector3) {
@@ -321,15 +359,6 @@ export class FX {
       d.v.copy(vel).add(push); d.v.x += (Math.random() - 0.5) * 5; d.v.y += 2 + Math.random() * 5; d.v.z += (Math.random() - 0.5) * 5;
       d.av.set(Math.random() * 10 - 5, Math.random() * 10 - 5, Math.random() * 10 - 5); d.t = 9 + Math.random() * 2; d.on = true;
     }
-  }
-
-  /** dark impact mark on the ground (bullet holes) */
-  decal(p: THREE.Vector3) {
-    const gh = floorAt(p.x, p.z, p.y); if (Math.abs(p.y - gh) > 0.4 || gh < WATER) return;
-    const i = this.decalI = (this.decalI + 1) % this.decals.count;
-    this.tq.setFromUnitVectors(this.tv.set(0, 1, 0), normalAt(p.x, p.z));
-    const s = 0.7 + Math.random() * 0.6; this.tm.compose(this.tv.set(p.x, gh + 0.03, p.z), this.tq, this.tv2.set(s, 1, s));
-    this.decals.setMatrixAt(i, this.tm); this.decals.instanceMatrix.needsUpdate = true; this.decalBirth.setX(i, this.time); this.decalBirth.needsUpdate = true;
   }
 
   explosion(p: THREE.Vector3, r: number, kind: BoomKind = 'rocket') {
@@ -493,19 +522,20 @@ export class FX {
       this.flakeT[i] -= dt;
       if (this.flakeT[i] <= 0) {
         const j = --this.flakeN;
-        for (let c = 0; c < 3; c++) { this.flakeP[i * 3 + c] = this.flakeP[j * 3 + c]; this.flakeV[i * 3 + c] = this.flakeV[j * 3 + c]; }
+        for (let c = 0; c < 3; c++) { this.flakeP[i * 3 + c] = this.flakeP[j * 3 + c]; this.flakeV[i * 3 + c] = this.flakeV[j * 3 + c]; this.flakeCol[i * 3 + c] = this.flakeCol[j * 3 + c]; }
+        this.flakeS[i] = this.flakeS[j]; this.flakeW[i] = this.flakeW[j];
         this.flakeT[i] = this.flakeT[j]; this.flakeR[i] = this.flakeR[j]; i--; continue;
       }
       const i3 = i * 3;
       this.flakeV[i3 + 1] -= 20 * dt;
       this.flakeP[i3] += this.flakeV[i3] * dt; this.flakeP[i3 + 1] += this.flakeV[i3 + 1] * dt; this.flakeP[i3 + 2] += this.flakeV[i3 + 2] * dt;
-      const g = height(this.flakeP[i3], this.flakeP[i3 + 2]) + 0.03;
+      const g = floorAt(this.flakeP[i3], this.flakeP[i3 + 2], this.flakeP[i3 + 1] + 0.2) + 0.03;
       if (this.flakeP[i3 + 1] < g) { this.flakeP[i3 + 1] = g; this.flakeV[i3] *= 0.4; this.flakeV[i3 + 2] *= 0.4; this.flakeV[i3 + 1] = 0; } else this.flakeR[i] += dt * 12;
       this.tq.setFromAxisAngle(this.tv.set(0.6, 0.8, 0).normalize(), this.flakeR[i]);
-      this.tm.compose(this.tv.set(this.flakeP[i3], this.flakeP[i3 + 1], this.flakeP[i3 + 2]), this.tq, this.tv2.set(1, 1, 1));
-      this.flakes.setMatrixAt(i, this.tm);
+      this.tm.compose(this.tv.set(this.flakeP[i3], this.flakeP[i3 + 1], this.flakeP[i3 + 2]), this.tq, this.tv2.set(this.flakeS[i], 1, this.flakeS[i] > 1.5 ? 0.4 : 0.8).multiplyScalar(this.flakeW[i]));
+      this.flakes.setMatrixAt(i, this.tm); (this.flakes.instanceColor!.array as Float32Array).set(this.flakeCol.subarray(i3, i3 + 3), i3);
     }
-    this.flakes.count = this.flakeN; this.flakes.instanceMatrix.needsUpdate = true;
+    this.flakes.count = this.flakeN; this.flakes.instanceMatrix.needsUpdate = true; this.flakes.instanceColor!.needsUpdate = true;
     for (const d of this.debris) {
       if (!d.on) continue;
       d.t -= dt;

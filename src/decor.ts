@@ -89,7 +89,7 @@ export function buildDecor(root: THREE.Object3D) {
   batch?.dispose(); batch = null;
   const L = CUR.layout, r = rng(4242), mods = vegetation(), list: Placed[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
   const put = (id: string, x: number, z: number, s: number, tint?: string) => { e.set((r() - 0.5) * 0.08, r() * 6.283, (r() - 0.5) * 0.08); q.setFromEuler(e); list.push({ id, m: new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.05, z), q, new THREE.Vector3(s, s * (0.92 + r() * 0.16), s)), tint }); };
-  const block = (id: string, x: number, z: number, s: number) => { const [tr, tt, cr, cb, ct] = VOL[id], h = height(x, z) - 0.05; addSolid(x, h + tt * s / 2 - 0.2, z, tr * s * 0.85, tt * s / 2 + 0.2, tr * s * 0.85, 0); if (cr) addFoliage({ x, z, r: cr * s * 0.85, bot: h + cb * s, top: h + ct * s }); };
+  const block = (id: string, x: number, z: number, s: number) => { const [tr, tt, cr, cb, ct] = VOL[id], h = height(x, z) - 0.05; addSolid(x, h + tt * s / 2 - 0.2, z, tr * s * 0.85, tt * s / 2 + 0.2, tr * s * 0.85, 0, false, 'wood'); if (cr) addFoliage({ x, z, r: cr * s * 0.85, bot: h + cb * s, top: h + ct * s }); };
   const TINT = ['#ffffff', '#f2e8c8', '#e2ecd0', '#fff2d8', '#dfe4c0'];
   const wet = (x: number, z: number) => Math.hypot(x, z) < Math.max(CUR.lava ? CUR.lava + 7 : 0, CUR.ice ? CUR.ice + 3 : 0);
   // trees in small groves, the same on both sides so cover and sight lines stay fair

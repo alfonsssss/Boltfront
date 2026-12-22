@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY, lavaTide, lavaLevel, setLava, onIce } from './terrain';
 import { CUR, waveFlag } from './maps';
+import { floorMat } from './surface';
 import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
 import { animateGun, gunReady } from './guns';
 import { rimMaterial } from './style3d';
@@ -51,6 +52,8 @@ const KILLCAM = 2.4;
 const GRAV = 22;
 const EYE = 1.75;
 
+export const MULTI = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'WIPEOUT'];
+const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], cap1 = (t: string) => t.charAt(0) + t.slice(1).toLowerCase();
 const classHeavy = (u: Unit) => { const k = kindOf(u.prim); return k === 'lmg' || k === 'scatter' ? 1.4 : k === 'smg' || k === 'rail' ? 0.7 : 1; };
 export const ROCKETS_MAX = 3;
 
@@ -69,7 +72,7 @@ export interface Unit {
   kills: number; deaths: number; caps: number;
   vehicle: Vehicle | null; claim: Vehicle | null; claimT?: number; revT: number; vStuck: number; squad: boolean;
   // cover / flank / grenade AI, assist tracking
-  cover: { x: number; z: number; px: number; pz: number; low: boolean } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number;
+  cover: { x: number; z: number; px: number; pz: number; low: boolean } | null; coverT: number; coverCheck: number; peek: boolean; peekT: number; peeks: number; peekMax: number; coverAt: number; blind: boolean;
   flank: number; nades: number; nadeCd: number; tool?: string; toolN?: number; toolT?: number; playerHitT: number; supplyT: number;
   // fronts: 0 = primary front, 1 = secondary, 2 = defend; bots move in groups behind a leader
   role: number; grp: number; lead: Unit | null; ordV: number; wpOn: boolean;
@@ -104,9 +107,9 @@ export class Game {
   killer: Unit | null = null;
   playerSpawnPoint = -1; // -1 = base
   camYaw = 0; camPitch = 0; aimZoom = 0;
-  kickP = 0; kickY = 0; bloomV = 0; crouchOn = false; braced = false; gunLow = 0; burstLeft = 0; trigHeld = false; viewKick = 0; viewGunId = '';
+  kickP = 0; kickY = 0; bloomV = 0; crouchOn = false; braced = false; gunLow = 0; burstLeft = 0; trigHeld = false; viewKick = 0; kickSide = 0; viewGunId = '';
   heat = 0; shotN = 0; swayX = 0; swayY = 0; sprinting = false; sprintA = 0; viewGunGrp: THREE.Group | null = null; dmgNumbers = true;
-  recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
+  multi = 0; private multiT = -9; recoil = 0; hitMarker = 0; hurtFlash = 0; hurtDir = 0; killMark = 0;
   sensitivity = 1;
   playerPrim: Weapon = RIFLE; playerSec: Weapon = SECONDARIES[0]; slot = 0; slotMag = [0, 0]; slotRes = [0, 0]; playerGad: Gadget = GADGETS[0]; playerKit: KitId = 'assault'; kits!: Kits; streaks!: Streaks; gear!: Gear; mode: GameMode = 'conquest'; waves: Waves | null = null; helis!: Helis; chaos!: Chaos; tactics!: Tactics; fpv!: Fpv; jets!: Jets; boats!: Boats; flK = 2; playerPrimBase: Weapon | null = null; useHold = -1; repairV: any = null;
   autopilot = false; // test aid: player robot is driven by the AI
@@ -122,7 +125,7 @@ export class Game {
   rocketFlameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb84a').multiplyScalar(4) }); rocketFlameGeo = new THREE.ConeGeometry(0.1, 0.5, 6).rotateX(Math.PI).translate(0, -0.5, 0);
   wreckMat = rimMaterial(0.2, { vertexColors: false, color: '#2b2826', key: 'wreck' });
   shakeOff = new THREE.Vector3(); teamCol = TEAM_COLORS.map((c) => new THREE.Color(c));
-  stats = { kills: 0, deaths: 0, caps: 0, shots: 0, hits: 0, xp: 0, heads: 0, assists: 0, best: 0, vkills: 0, streaks: 0, abil: 0, killsBy: {} as Record<string, number> };
+  stats = { kills: 0, deaths: 0, caps: 0, shots: 0, hits: 0, xp: 0, heads: 0, assists: 0, best: 0, multi: 0, vkills: 0, streaks: 0, abil: 0, killsBy: {} as Record<string, number> };
   // movement extras (player): slide, mantle, thruster dash
   slideT = 0; slideDir = new THREE.Vector3(); dashCd = 0; dashT = 0; dashDir = new THREE.Vector3();
   mantleT = -1; mantleA = new THREE.Vector3(); mantleB = new THREE.Vector3(); mantleTop = 0; eyeDrop = 0; camRoll = 0;
@@ -145,6 +148,13 @@ export class Game {
     const pool = this.units.filter((u) => u.team === 0 && !u.isPlayer && u.alive);
     const who = from ?? pool[Math.floor(Math.random() * pool.length)]; if (!who) return;
     this.events.push({ type: 'radio', data: { name: who.name, text } });
+  }
+  /** what soldiers near the player shout: never two at once, and the same kind of call only now and then */
+  private sayT = 0; private saidAt: Record<string, number> = {};
+  say(u: Unit, kind: string, lines: string[], gap = 16) {
+    if (u.team !== 0 || u.isPlayer || this.race || this.autopilot || !this.player.alive || this.time - this.sayT < 4.5 || this.time - (this.saidAt[kind] ?? -99) < gap) return;
+    if (!u.squad && u.pos.distanceToSquared(this.player.pos) > 30 * 30) return;
+    this.sayT = this.saidAt[kind] = this.time; this.radio(0, lines[Math.floor(Math.random() * lines.length)], u);
   }
   vehicles: Vehicle[] = [];
   nearVehicle: Vehicle | null = null;
@@ -341,7 +351,7 @@ export class Game {
       target: null, thinkT: 0, goal: new THREE.Vector3(), goalPoint: -1,
       burst: 0, burstPause: 0, aimErr: 1, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0,
       kills: 0, deaths: 0, caps: 0, vehicle: null, claim: null, revT: 0, vStuck: 0, squad: false,
-      cover: null, coverT: 0, coverCheck: 0, peek: false, peekT: 0, flank: 0, nades: 1, nadeCd: 6, playerHitT: -99, supplyT: 0,
+      cover: null, coverT: 0, coverCheck: 0, peek: false, peekT: 0, peeks: 0, peekMax: 3, coverAt: 0, blind: false, flank: 0, nades: 1, nadeCd: 6, playerHitT: -99, supplyT: 0,
       role: 0, grp: 0, lead: null, ordV: -1, wpOn: false,
       kit: 'assault', abilCd: 0, jetT: 0, jetLand: false, fuel: 1, jetOn: false, jetHold: 0, jetRest: 0, shieldT: 0, shieldHp: 0, markT: -99, repairing: 0, ks: 0, empT: -99,
     };
@@ -577,7 +587,7 @@ export class Game {
     // the side that is behind gets its soldiers back sooner (up to 35 %), so battles stay close to the end
     const behind = Math.max(0, this.tickets[1 - victim.team] - this.tickets[victim.team]) / this.opts.tickets;
     victim.respawnT = (victim.isPlayer ? 3 : (3 + Math.random() * 2) * (1 - Math.min(0.35, behind * 2.2))) * (this.final ? 0.5 : 1);
-    if (attacker !== victim) attacker.kills++; victim.ks = 0;
+    if (attacker !== victim) attacker.kills++; victim.ks = 0; if (attacker !== victim && attacker.squad) this.say(attacker, 'down', ['Got one.', 'Enemy down.', 'One less.'], 22);
     if (!this.race && attacker.team !== victim.team) this.streaks.onKill(attacker);
     if (this.race) this.race.onKill(victim, attacker, cause);
     else if (this.mode !== 'waves') this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
@@ -592,7 +602,9 @@ export class Game {
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
     if (attacker.isPlayer && attacker !== victim) {
-      this.stats.kills++; this.stats.killsBy[id] = (this.stats.killsBy[id] ?? 0) + 1; sfx.kill(); this.killMark = 1; this.events.push({ type: 'kill', data: victim.name }); this.xp(100, 'KILL');
+      this.stats.kills++; this.stats.killsBy[id] = (this.stats.killsBy[id] ?? 0) + 1; this.multi = this.time - this.multiT < 4.5 ? this.multi + 1 : 1; this.multiT = this.time; sfx.kill(this.multi); this.killMark = 1;
+      this.events.push({ type: 'kill', data: victim.name }); this.xp(100, 'KILL');
+      if (this.multi > 1) { this.events.push({ type: 'multi', data: this.multi }); this.xp(25 * Math.min(6, this.multi), MULTI[Math.min(5, this.multi)]); this.stats.multi = Math.max(this.stats.multi, this.multi); }
       this.streak++; this.stats.best = Math.max(this.stats.best, this.streak);
       if ([3, 5, 8, 12, 16, 20].includes(this.streak)) this.events.push({ type: 'streak', data: this.streak });
     } else if (victim.team !== 0 && this.time - victim.playerHitT < 6 && this.player.alive) { this.stats.assists++; this.xp(50, 'ASSIST'); }
@@ -617,6 +629,12 @@ export class Game {
     return { unit: best, t: bestT, head };
   }
 
+  /** a bullet stops in the world: mark, chips, and the sound that surface makes (near the player only) */
+  private strikeT = 0;
+  strike(p: THREE.Vector3, metal = false) {
+    const m = this.fx.impact(p, metal ? 'metal' : 'ground'); if (!m) return;
+    const d = this.camera.position.distanceTo(p); if (d > 42 || this.time - this.strikeT < 0.035) return; this.strikeT = this.time; sfx.impact(m, d, p);
+  }
   private viewLeft: { o: THREE.Object3D; p: THREE.Vector3; r: THREE.Euler; m: THREE.Vector3 } | null = null;
   setViewGun(id: string) {
     const have = gunReady(id.split('|')[0]); if (this.viewGunId === id && this.viewReady === have) return; this.viewReady = have;
@@ -702,7 +720,7 @@ export class Game {
       if (prop && prop.item && prop.t < hit.t) { // breakable crate / barrel / fence / glass in the way
         end = o.clone().addScaledVector(d, prop.t);
         const b = world.breakItem(prop.item, this.fx); if (b) this.queueBoom(b, u);
-        this.fx.impact(end, 'metal');
+        if (prop.item.type === 'barrel') this.strike(end, true);
       } else if (hit.kami && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t); this.fpv.hitKami(hit.kami, w.dmg); this.fx.impact(end, 'metal'); anyHit = true;
       } else if (hit.drone && hit.t < wt) {
@@ -720,7 +738,7 @@ export class Game {
         anyHit = true; head = head || hit.head;
       } else {
         end = o.clone().addScaledVector(d, Math.min(wt, w.range));
-        if (wt < w.range) this.fx.impact(end, 'ground');
+        if (wt < w.range) this.strike(end);
       }
       if (k < 4 || w.pellets === 1) this.fx.tracer(from, end, 0, fxKind(w));
     }
@@ -740,7 +758,7 @@ export class Game {
     // camera kick that recovers (crosshair climbs a little while firing, then settles)
     const kk = w.kick * (this.aimZoom > 0.5 ? 0.7 : 1) * (w.brace ? (this.braced ? 0.4 : 1.7) : 1 - 0.2 * u.crouch);
     // recoil pattern: steady vertical climb + a lateral drift that sways left/right over the spray, plus a little noise
-    this.shotN++;
+    this.shotN++; this.kickSide = Math.random() < 0.6 ? 0.5 + Math.random() * 0.5 : -Math.random() * 0.7;
     this.kickP += kk; this.kickY += (Math.sin(this.shotN * 0.55) * 0.45 + (Math.random() - 0.5) * 0.6) * kk; this.viewKick = 1;
     this.heat = Math.min(1, this.heat + 0.09 + w.recoil * 0.1);
     this.ejectShell(u);
@@ -822,7 +840,7 @@ export class Game {
       const dir = end.clone().sub(from); const len = dir.length(); dir.normalize();
       const wt = rayHitWorld(from, dir, len);
       end = from.clone().addScaledVector(dir, wt);
-      if (wt < len) this.fx.impact(end, 'ground');
+      if (wt < len) this.strike(end);
       // near miss on the player: bullet whizz past the head
       if (t.isPlayer && !this.autopilot) {
         const hx = t.pos.x - from.x, hy = t.pos.y + 1.7 - from.y, hz = t.pos.z - from.z; const along = hx * dir.x + hy * dir.y + hz * dir.z;
@@ -1030,7 +1048,11 @@ export class Game {
       u.thinkT = 0.35 + Math.random() * 0.2;
       if (u.target && (!u.target.alive || u.target.pos.distanceTo(u.pos) > 110 || !lineOfSight(v.pos.x, v.pos.y + 2.5, v.pos.z, u.target.pos.x, u.target.pos.y + 1.4, u.target.pos.z))) u.target = null;
       const nt = this.findTarget(u, 110);
-      if (nt && nt !== u.target) { u.target = nt; u.aimErr = 1; }
+      if (nt && nt !== u.target) {
+        if (!u.target && !nt.isPlayer) { const dir = WINDS[Math.round(((Math.atan2(nt.pos.x - u.pos.x, -(nt.pos.z - u.pos.z)) / Math.PI) * 4 + 8) % 8) % 8], up = nt.pos.y - u.pos.y > 3; this.say(u, 'contact', nt.vehicle ? [`${cap1(nt.vehicle.spec.name)}, ${dir}!`] : up ? [`Contact ${dir}, up high!`, `Shooter above us, ${dir}!`] : [`Contact, ${dir}!`, `Enemy to the ${dir}!`, `I see them, ${dir}.`], 14); }
+        u.target = nt; u.aimErr = 1;
+      }
+      if (u.cover && u.target) u.blind = !lineOfSight(u.pos.x, u.pos.y + EYE, u.pos.z, u.target.pos.x, u.target.pos.y + 1.4, u.target.pos.z); else u.blind = false;
       if (u.goalPoint !== this.wantPoint(u)) this.pickGoal(u);
     }
     if (u.goalPoint < 0) this.pickGoal(u);
@@ -1148,23 +1170,27 @@ export class Game {
           const from = this.gunPos(u, new THREE.Vector3()); const g = NADE;
           const ang = 0.5 * Math.asin(Math.min(1, (g.grav * d) / (g.speed * g.speed))) + (Math.random() - 0.5) * 0.08;
           const dir = new THREE.Vector3(Math.sin(want) * Math.cos(ang), Math.sin(ang), Math.cos(want) * Math.cos(ang));
-          this.launchRocket(u, from, dir, g); u.nades--; u.nadeCd = 10;
+          this.launchRocket(u, from, dir, g); u.nades--; u.nadeCd = 10; this.say(u, 'nade', ['Grenade out!', 'Throwing a grenade!'], 20);
+          if (u.team === 1 && this.player.alive && Math.hypot(t.pos.x - this.player.pos.x, t.pos.z - this.player.pos.z) < 9) { const m = this.units.find((q) => q.alive && q.team === 0 && !q.isPlayer && q.pos.distanceToSquared(this.player.pos) < 400); if (m) this.say(m, 'getback', ['Grenade! Get back!', 'Grenade, move!'], 12); }
           if (this.player.pos.distanceTo(u.pos) < 60) sfx.click();
         } else u.nadeCd = 1.5;
       }
       // cover: find a wall/rock between us and the target, hide behind it and lean out to shoot
       u.coverCheck -= dt; u.coverT -= dt;
       if (u.cover && (u.coverT <= 0 || d < 8)) u.cover = null;
-      if (!u.cover && u.coverCheck <= 0 && !u.squad) { u.coverCheck = 1.5 + Math.random(); if (d > 14 && Math.random() < 0.6) { u.cover = this.findCover(u, t); if (u.cover) { u.coverT = 6 + Math.random() * 6; u.peek = false; u.peekT = 0.6; } } }
+      if (u.cover && !u.peek && (u.peeks >= u.peekMax || (u.lastHurt > u.coverAt && this.time - u.lastHurt < 0.6))) { // found out: do not lean out of the same corner again, move
+        const old = u.cover; u.cover = null; const nc = this.findCover(u, t, old); if (nc) { u.cover = nc; u.coverT = 6 + Math.random() * 6; this.say(u, 'move', ['Moving, cover me!', 'Changing position!'], 26); } else u.coverCheck = 1; u.coverAt = this.time; u.peeks = 0; u.peek = false; u.peekT = 0.5; }
+      if (!u.cover && u.coverCheck <= 0 && !u.squad) { u.coverCheck = 1.5 + Math.random(); if (d > 14 && Math.random() < 0.6) { u.cover = this.findCover(u, t); if (u.cover) { u.coverT = 8 + Math.random() * 8; u.peek = false; u.peekT = 0.6; u.peeks = 0; u.peekMax = 2 + Math.floor(Math.random() * 3); u.coverAt = this.time; } } }
       let canShoot = true;
       if (u.cover) {
         const c = u.cover; u.peekT -= dt;
-        if (u.peekT <= 0) { u.peek = !u.peek; u.peekT = u.peek ? 1.4 + Math.random() * 1.3 : 0.7 + Math.random() * 0.8; }
+        if (u.peekT <= 0) { u.peek = !u.peek; if (u.peek) u.peeks++; u.peekT = u.peek ? 1.4 + Math.random() * 1.3 : 0.7 + Math.random() * 0.8; }
         const tx = u.peek ? c.px : c.x, tz = u.peek ? c.pz : c.z, ddx = tx - u.pos.x, ddz = tz - u.pos.z, dd = Math.hypot(ddx, ddz);
         if (dd > 0.2) [wishX, wishZ] = dd > 2 ? this.steerTo(u, tx, tz) : [ddx / dd, ddz / dd];
         crouch = c.low && !u.peek && dd < 1.5;
         speed = dd > 2 ? 6.4 : 3.2;
-        if (!u.peek && Math.hypot(c.x - u.pos.x, c.z - u.pos.z) < 1.2) { canShoot = false; if (u.mag < u.prim.mag * 0.6 && u.reloadT <= 0) u.reloadT = u.prim.reload; }
+        if (!u.peek && Math.hypot(c.x - u.pos.x, c.z - u.pos.z) < 1.2) { canShoot = false; if (u.mag < u.prim.mag * 0.6 && u.reloadT <= 0) { u.reloadT = u.prim.reload; this.say(u, 'reload', ['Reloading!', 'Changing mags!'], 30); } }
+        if (u.blind) canShoot = false; // smoke or leaves in between: hold fire like a person would
       } else {
         // strafe sideways while fighting, sometimes push forward
         u.strafeT -= dt; if (u.strafeT <= 0) { u.strafeT = 0.6 + Math.random() * 1.2; u.strafe = Math.random() < 0.5 ? -1 : 1; if (Math.random() < 0.25) u.strafe = 0; }
@@ -1246,7 +1272,7 @@ export class Game {
   }
 
   /** A spot behind cover (relative to the target) within 10 m, plus a lean-out spot beside it with line of sight. */
-  findCover(u: Unit, t: Unit) {
+  findCover(u: Unit, t: Unit, not: Unit['cover'] = null) {
     let best: Unit['cover'] = null, bd = 10; const y0 = u.pos.y, tried = new Set<number>();
     for (let gx = -8; gx <= 8; gx += 4) for (let gz = -8; gz <= 8; gz += 4) for (const o of near(u.pos.x + gx, u.pos.z + gz)) {
       if (tried.has(o.id)) continue; tried.add(o.id);
@@ -1256,8 +1282,8 @@ export class Game {
       const e = ext(ax, az) + 0.6, x = o.x + ax * e, z = o.z + az * e, du = Math.hypot(x - u.pos.x, z - u.pos.z); if (du > bd) continue;
       const f = floorAt(x, z, y0 + 0.5); if (Math.abs(f - y0) > 1.6 || height(x, z) < WATER + 0.6 || !fits(x, z, f)) continue;
       const low = top < 1.55, ty = t.pos.y + 1.4;
-      if (low) { if (lineOfSight(x, f + EYE, z, t.pos.x, ty, t.pos.z) && !lineOfSight(x, f + 0.8, z, t.pos.x, ty, t.pos.z)) { best = { x, z, px: x, pz: z, low }; bd = du; } continue; }
-      if (lineOfSight(x, f + 1.2, z, t.pos.x, ty, t.pos.z)) continue;
+      if (low) { if (lineOfSight(x, f + EYE, z, t.pos.x, ty, t.pos.z) && !lineOfSight(x, f + 0.8, z, t.pos.x, ty, t.pos.z)) { if (!not || Math.hypot(x - not.x, z - not.z) > 2.5) { best = { x, z, px: x, pz: z, low }; bd = du; } } continue; }
+      if ((not && Math.hypot(x - not.x, z - not.z) < 2.5) || lineOfSight(x, f + 1.2, z, t.pos.x, ty, t.pos.z)) continue;
       for (const sd of [1, -1]) { const w = ext(az * sd, -ax * sd) + 0.7, px = x + az * sd * w, pz = z - ax * sd * w; if (fits(px, pz, f) && lineOfSight(px, f + EYE, pz, t.pos.x, ty, t.pos.z)) { best = { x, z, px, pz, low }; bd = du; break; } }
     }
     return best;
@@ -1566,7 +1592,7 @@ export class Game {
       if (u.onGround && Math.floor(u.walk / Math.PI) !== step0 && u.moveAmt > 0.5) {
         const dc = u.pos.distanceToSquared(this.camera.position);
         if (dc < 30 * 30) {
-          sfx.step(u.isPlayer ? 0 : Math.sqrt(dc), u.pos, classHeavy(u) * (u.isPlayer ? 0.55 : 1));
+          sfx.step(u.isPlayer ? 0 : Math.sqrt(dc), u.pos, classHeavy(u) * (u.isPlayer ? 0.6 : 1), floorMat(u.pos.x, u.pos.y, u.pos.z));
           if (u.pos.y > WATER + 1 && (!u.isPlayer || !this.firstPerson || this.sprinting)) this.fx.dust(tmpV.set(u.pos.x, u.pos.y + 0.1, u.pos.z), (Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6, 0.5);
         }
       }
@@ -1673,7 +1699,7 @@ export class Game {
         if (soft) { this.gear.land(r, p, hit ? hu.veh ?? null : null); this.endRocket(i, true); continue; }
         if (g.bolt) {
           if (hit && hu.unit) { const v = hu.unit, me = r.owner.isPlayer && !this.autopilot; this.damage(v, g.dmg * (hu.head ? 2 : 1), r.owner, false, dir.clone().multiplyScalar(4), g.id); this.fx.impact(p, 'robot', this.teamCol[v.team]); if (me) { this.stats.hits++; this.hitMarker = hu.head ? 2 : 1; if (hu.head) { sfx.headshot(); if (!v.alive) { this.stats.heads++; this.xp(50, 'HEADSHOT'); } } else sfx.hit(); } }
-          else if (r.t > 0) { this.fx.impact(p, hit ? 'metal' : 'ground'); sfx.stick(this.player.pos.distanceTo(p), p); const it = world ? world.inRadius(p, 0.6)[0] : null; if (it) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, r.owner); } }
+          else if (r.t > 0) { this.strike(p, !!hit); sfx.stick(this.player.pos.distanceTo(p), p); const it = world ? world.inRadius(p, 0.6)[0] : null; if (it) { const b = world.breakItem(it, this.fx); if (b) this.queueBoom(b, r.owner); } }
           this.endRocket(i); continue;
         }
         this.explode(p, r.owner, g); this.endRocket(i); continue;
@@ -1782,7 +1808,7 @@ export class Game {
       const d2 = dx * dx + dy * dy + dz * dz;
       setRobotFade(o.model, d2 > 16 ? 1 : d2 < 2.25 ? 0 : (Math.sqrt(d2) - 1.5) / 2.5); // dither out, fully hidden under 1.5 m
     }
-    const fov = 70 - z * (70 - (u.vehicle ? 40 : u.weapon === 0 ? u.prim.zoomFov : 50));
+    const fov = 70 - z * (70 - (u.vehicle ? 40 : u.weapon === 0 ? u.prim.zoomFov : 50)) + (u.vehicle || this.reduceShake() ? 0 : this.viewKick * Math.min(1.6, u.prim.kick * 34) * (1.1 - 0.7 * z));
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     // hide own robot when the camera is inside it
     u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
@@ -1801,7 +1827,7 @@ export class Game {
         this.sprintA += ((this.sprinting && z < 0.3 ? 1 : 0) - this.sprintA) * Math.min(1, dt * 8);
     this.swayX *= Math.max(0, 1 - dt * 9); this.swayY *= Math.max(0, 1 - dt * 9);
     if (this.viewGun.visible) {
-      const k = this.viewKick * (0.05 + (gad ? 0.06 : w.kick * 1.4)), rl = reloadK >= 0 ? Math.sin(reloadK * Math.PI) : 0;
+      const hv = gad ? 1 : Math.min(1.6, w.kick * 34), k = this.viewKick * (0.05 + (gad ? 0.06 : w.kick * 1.4)) * (1.35 - 0.55 * z), rl = reloadK >= 0 ? Math.sin(reloadK * Math.PI) : 0;
       const sp = this.sprintA, mv = u.onGround ? u.moveAmt : 0.15;
       const bobF = sp > 0.5 ? 0.75 : 0.5, bobA = (0.012 + sp * 0.018) * mv;
       const bobY = Math.abs(Math.sin(u.walk * bobF)) * bobA * -1.2, bobX = Math.sin(u.walk * bobF) * bobA;
@@ -1815,9 +1841,9 @@ export class Game {
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
       // pitch: recoil + reload tilt + sprint lowered; yaw/roll: sway and sprint cant
       this.viewGun.rotation.set(
-        (this.viewKick * (gad ? 0.05 : w.kick * 6)) * (1 - a * 0.7) + rl * 0.34 - sp * 0.35 + this.swayY * 1.2 * (1 - a),
-        this.swayX * 1.4 * (1 - a) + sp * 0.5,
-        rl * -0.42 + (1 - a) * 0.02 + bobX * 2 + sp * 0.35);
+        (this.viewKick * (gad ? 0.05 : w.kick * 7.5)) * (1 - a * 0.75) + rl * 0.34 - sp * 0.35 + this.swayY * 1.2 * (1 - a),
+        this.swayX * 1.4 * (1 - a) + sp * 0.5 - this.viewKick * this.kickSide * 0.035 * hv * (1 - a * 0.85),
+        rl * -0.42 + (1 - a) * 0.02 + bobX * 2 + sp * 0.35 + this.viewKick * this.kickSide * 0.07 * hv * (1 - a * 0.8));
       this.viewGun.visible = !(scoped && z > 0.8); // the scope overlay takes over
     }
   }

@@ -305,3 +305,7 @@ body.has-streak .tb.streak{display:flex;background:var(--amber);color:var(--ink)
 /* Arms Race: no flags, no special equipment, no second gun */
 .arms .cpt,.arms .hud .act .abil,.arms .ammo .rk,.arms .touch .abilb{display:none!important}
 .sright>span{font-size:.95em;opacity:.85;text-align:right}.sright>span b{display:block;font-size:1.35em;opacity:1}
+/* several kills in quick succession: under the crosshair, there and gone */
+.multi{position:absolute;left:50%;top:33%;transform:translateX(-50%);white-space:nowrap;font-size:1.9em;font-weight:800;letter-spacing:.01em;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55);animation:multi 1.7s cubic-bezier(.2,.9,.3,1) both;pointer-events:none}
+.multi i{font-style:normal;font-size:.6em;color:var(--amber2);margin-left:.45em}.multi.big{font-size:2.4em;color:var(--amber2)}.multi.big i{color:#fff}
+@keyframes multi{0%{opacity:0;transform:translateX(-50%) scale(1.7)}10%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0}}

@@ -3,7 +3,7 @@
 // with the visible model (tools/blender/kit.py), so what you see is what stops you.
 import * as THREE from 'three';
 
-export interface Solid { x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; ramp: boolean; r: number; id: number }
+export interface Solid { x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; ramp: boolean; r: number; id: number; /** material (surface.ts), and that of the top when it differs */ mat?: string; floor?: string }
 /** kit.json entry: kind (b box, r ramp rising along local +z), centre, half size, yaw; or g (light of a lamp): centre, direction it shines away from, radius */
 export type SolidDef = [string, number, number, number, number, number, number, number];
 
@@ -16,8 +16,8 @@ const cell = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / 
 const NONE: Solid[] = [];
 
 export function clearSolids() { solids.length = 0; for (const c of grid) c.length = 0; }
-export function addSolid(x: number, y: number, z: number, hx: number, hy: number, hz: number, ry: number, ramp = false) {
-  const s: Solid = { x, y, z, hx, hy, hz, c: Math.cos(ry), s: Math.sin(ry), ramp, r: Math.hypot(hx, hz), id: solids.length };
+export function addSolid(x: number, y: number, z: number, hx: number, hy: number, hz: number, ry: number, ramp = false, mat?: string, floor?: string) {
+  const s: Solid = { x, y, z, hx, hy, hz, c: Math.cos(ry), s: Math.sin(ry), ramp, r: Math.hypot(hx, hz), id: solids.length, mat, floor };
   solids.push(s); if (s.id >= seen.length) { const n = new Int32Array(seen.length * 2); n.set(seen); seen = n; }
   const ex = Math.abs(s.c) * hx + Math.abs(s.s) * hz + 0.5, ez = Math.abs(s.s) * hx + Math.abs(s.c) * hz + 0.5;
   for (let j = cell(z - ez); j <= cell(z + ez); j++) for (let i = cell(x - ex); i <= cell(x + ex); i++) grid[j * N + i].push(s);
@@ -28,9 +28,9 @@ export function toggleSolid(s: Solid, on: boolean) {
   const e = s.r + 0.6; for (let j = cell(s.z - e); j <= cell(s.z + e); j++) for (let i = cell(s.x - e); i <= cell(s.x + e); i++) { const c = grid[j * N + i], k = c.indexOf(s); if (on && k < 0) c.push(s); else if (!on && k >= 0) c.splice(k, 1); }
 }
 /** place a kit module's collision shapes at (x, y, z) turned by ry */
-export function addModule(defs: SolidDef[], x: number, y: number, z: number, ry: number) {
+export function addModule(defs: SolidDef[], x: number, y: number, z: number, ry: number, mat?: string, floor?: string) {
   const c = Math.cos(ry), s = Math.sin(ry);
-  for (const [k, px, py, pz, hx, hy, hz, r] of defs) if (k !== 'g') addSolid(x + px * c + pz * s, y + py, z - px * s + pz * c, hx, hy, hz, ry + r, k === 'r');
+  for (const [k, px, py, pz, hx, hy, hz, r] of defs) if (k !== 'g') addSolid(x + px * c + pz * s, y + py, z - px * s + pz * c, hx, hy, hz, ry + r, k === 'r', mat, floor);
 }
 export const near = (x: number, z: number) => (Math.abs(x) < HALF && Math.abs(z) < HALF ? grid[cell(z) * N + cell(x)] : NONE);
 /** height of the walkable top at local z */

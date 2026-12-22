@@ -1,3 +1,4 @@
+import { sfx } from './audio';
 import * as THREE from 'three';
 import { inLava, groundShade, height, normalAt, POINTS, MAP, roadAt } from './terrain';
 import { modules, surfaceMaterial } from './kit';
@@ -36,7 +37,7 @@ export class World {
     const free = (x: number, z: number) => height(x, z) > 1.5 && !inLava(x, z, height(x, z)) && fits(x, z, height(x, z) - 0.4, 0.9);
     const add = (t: DType, x: number, z: number, ry: number) => {
       const im = ims[t], i = im.count; if (i >= 64 || !free(x, z)) return; im.count++; const d = defs.find((q) => q.t === t)!, y = height(x, z);
-      const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry) };
+      const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry, false, t === 'barrel' ? 'metal' : 'wood') };
       this.items.push(it); this.setItem(it, true); if (t !== 'fence') groundShade(x, z, d.r * 2);
     };
     POINTS.forEach((pt, pi) => {
@@ -65,8 +66,8 @@ export class World {
     if (!it.alive) return null;
     it.alive = false; it.t = 45; this.setItem(it, false);
     const c = it.p.clone().setY(it.p.y + 0.6);
-    fx.spark(c, 10, new THREE.Color(it.type === 'barrel' ? '#ffb040' : '#c8a070'), 4);
-    for (let i = 0; i < 6; i++) fx.smoke(c, it.type === 'barrel' ? 0.8 : 0.4);
+    if (it.type === 'barrel') { fx.spark(c, 10, new THREE.Color('#ffb040'), 4); for (let i = 0; i < 6; i++) fx.smoke(c, 0.8); }
+    else { fx.shatter(c, 'wood'); sfx.crack(Math.hypot(fx.eye.x - c.x, fx.eye.z - c.z), c); }
     return it.type === 'barrel' ? c : null;
   }
   /** Everything breakable inside an explosion radius. */

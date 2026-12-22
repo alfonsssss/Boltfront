@@ -19,7 +19,7 @@ import { Tutorial } from './tutorial';
 import { applyVariant, pickVariant, updateVariant, refreshPostLook, setLastStand, currentVariant, VariantId } from './variants';
 import { HUD, RANKS, rankOf, rankXp } from './ui';
 import { initInput, buildTouchControls, input, requestLock } from './input';
-import { initAudio, setMuted, sfx, setListener, updateAmbience, setMusicState, setMusic, setVolumes } from './audio';
+import { initAudio, setMuted, sfx, setListener, updateAmbience, setRoom, setMusicState, setMusic, setVolumes } from './audio';
 import { TEAM_COLORS, setPlayerSkin } from './robot';
 import { applyAtt, allowed } from './attach';
 import { loadGunModels, loadGun, loadAllGuns } from './guns';
@@ -127,7 +127,7 @@ async function boot() {
     }
     orbit = false; hud.reset(); tut.stop(); document.body.classList.remove('ending', 'battle-over', 'is-dead');
     applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
-    game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
+    game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts, ...(save.battles === 0 && !(window as any).__hold ? { difficulty: 0 } : {}) }); // the very first battle is a gentle one
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;
     applyMotion();
     nvOn = false; applyLoadout(); game.equipPlayer(true); // start every battle with the last used class, guns and attachments
@@ -414,7 +414,7 @@ async function boot() {
   Platform.onAdPause((p) => { if (p) Platform.gameplayStop(); });
 
   // ---------- loop ----------
-  let last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0, frameNo = 0;
+  let roomT = 0, last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0, frameNo = 0;
   const noAuto = location.search.includes('noauto');
   const tmpCam = new THREE.Vector3();
   let dailyT = 0;
@@ -459,6 +459,7 @@ async function boot() {
     shared.uTime.value += dt; style3d.STYLE_TIME.value = shared.uTime.value;
     world.update(dt, game.fx, camera.position, shared.uTime.value);
     updateVariant(dt);
+    if ((roomT -= dt) <= 0) { roomT = 0.35; let n = 0; const c = camera.position; for (const [ox, oz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (solidsMod.ceilingAt(c.x + ox, c.z + oz, c.y - 1.2) < c.y + 8) n++; setRoom(state === 'start' ? 0 : n >= 4 ? 1 : n >= 3 ? 0.6 : n >= 2 ? 0.3 : 0); }
     setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);
     { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog'); }
     setMusicState(game.over ? 0.15 : game.lastStand[0] || game.lastStand[1] ? 1 : Math.min(0.8, 0.15 + game.combat), state === 'start');

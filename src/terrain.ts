@@ -4,6 +4,7 @@ import { breathe, progress } from './breathe';
 import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
 import { buildDecor, decorBatch } from './decor';
 import { World } from './world';
+import { matOf } from './surface';
 import { CUR, MapDef, Pad, Place } from './maps';
 import { Batch, KIT, Placed, layerOf, modules, surfaces, surfaceMaterial } from './kit';
 import { addModule, clearSolids, fits, groundAt, raySolids, solids } from './solids';
@@ -409,7 +410,7 @@ export async function planTerrain() {
   grid = g; plan = []; progress('ground', 0.4, 2);
 
   // hand-placed pieces, then cover in the gaps, then what is painted on the ground (needs their shapes)
-  const put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; plan.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry); };
+  const put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; plan.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry, matOf(id), id === 'h_north' || id === 'h_side' ? 'wood' : undefined); };
   for (const p of places) {
     let y = p.y; if (y === null) { const [hx, hz, ox, oz] = footprint(p.id), c = Math.cos(p.ry), n = Math.sin(p.ry); y = 1e9; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const lx = ox + hx * a * 0.9, lz = oz + hz * b * 0.9; y = Math.min(y, height(p.x + lx * c + lz * n, p.z - lx * n + lz * c)); } y += p.up; }
     put(p.id, p.x, y, p.z, p.ry, p.tint);

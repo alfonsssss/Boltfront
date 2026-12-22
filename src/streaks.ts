@@ -269,7 +269,7 @@ export class Streaks {
         for (const v of g.vehicles) if (v.alive && v.team !== l.team && Math.hypot(v.pos.x - l.x, v.pos.z - l.z) < LASER_R + v.spec.half[2]) g.damageVehicle(v, LASER_DPS * 3 * dt, l.owner, true);
         if (world) for (const it of world.inRadius(tv.set(l.x, y, l.z), LASER_R * 0.6)) world.breakItem(it, g.fx);
         l.fxT -= dt;
-        if (l.fxT <= 0) { l.fxT = 0.06; g.fx.fire(tv.set(l.x + (Math.random() - 0.5) * 3, y + 0.3, l.z + (Math.random() - 0.5) * 3), 1.2); g.fx.spark(tv.set(l.x, y + 0.4, l.z), 6, new THREE.Color('#fff2c0'), 9); if (Math.random() < 0.3) g.fx.decal(tv.set(l.x, y, l.z)); }
+        if (l.fxT <= 0) { l.fxT = 0.06; g.fx.fire(tv.set(l.x + (Math.random() - 0.5) * 3, y + 0.3, l.z + (Math.random() - 0.5) * 3), 1.2); g.fx.spark(tv.set(l.x, y + 0.4, l.z), 6, new THREE.Color('#fff2c0'), 9); if (Math.random() < 0.3) g.fx.impact(tv.set(l.x, y, l.z), 'ground'); }
         g.combat = Math.min(1, g.combat + dt);
         if (Math.floor(k * 3) !== Math.floor((k - dt) * 3)) sfx.laser(g.player.pos.distanceTo(tv.set(l.x, y, l.z)), tv);
       }
