@@ -98,6 +98,5 @@ write(outdoors(mix(1, (natural(shot('Mossberg/N_30P.wav', 4.96), .6), 1, 0), (bo
 write(outdoors(natural(shot('Mosin Nagant/M_21P.wav', 9.16), .8), 1.7, .15), GAME, 'sniper1')
 
 grit = mix(.2, *[(noise(.03, .006, 'bandpass', [900, 3800]), .5 * rng.uniform(.5, 1), .012 + i * .013) for i in range(6)])
-write(mix(.2, (fx('click-clip-firm'), .5, 0), (fx('impact-light-hard'), 1, 0), (sine(160, 80, .1, .025), .5, 0)), GAME, 'kill1', .14)
 write(mix(.12, (noise(.05, .007, 'bandpass', [1500, 4200]), 1, 0), (fx('click-clip-medium'), .5, 0)), GAME, 'hit1', .1)
 write(mix(.3, (fx('click-snap-firm'), .8, 0), (fx('impact-medium-hard'), 1, 0), (grit, .5, 0)), GAME, 'head1', .15)

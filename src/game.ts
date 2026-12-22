@@ -640,7 +640,7 @@ export class Game {
     this.feed.unshift({ killer: attacker.name, kTeam: attacker.team, victim: victim.name, vTeam: victim.team, rocket, t: 6, w, me: attacker.isPlayer || victim.isPlayer });
     if (this.feed.length > 5) this.feed.pop();
     if (attacker.isPlayer && attacker !== victim) {
-      this.stats.kills++; this.stats.killsBy[id] = (this.stats.killsBy[id] ?? 0) + 1; this.multi = this.time - this.multiT < 4.5 ? this.multi + 1 : 1; this.multiT = this.time; sfx.kill(this.multi); this.killMark = 1;
+      this.stats.kills++; this.stats.killsBy[id] = (this.stats.killsBy[id] ?? 0) + 1; this.multi = this.time - this.multiT < 4.5 ? this.multi + 1 : 1; this.multiT = this.time; if (rocket || attacker.vehicle || (cause && cause !== 'spade')) sfx.hit(); /* a bullet has its own hit sound; there is no separate kill sound (Alfons, 2026-12-22) */ this.killMark = 1;
       this.events.push({ type: 'kill', data: victim.name }); this.xp(100, 'KILL');
       if (this.multi > 1) { this.events.push({ type: 'multi', data: this.multi }); this.xp(25 * Math.min(6, this.multi), MULTI[Math.min(5, this.multi)]); this.stats.multi = Math.max(this.stats.multi, this.multi); }
       this.streak++; this.stats.best = Math.max(this.stats.best, this.streak);

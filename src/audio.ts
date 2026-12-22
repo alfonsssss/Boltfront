@@ -1,4 +1,4 @@
-// Sound engine: guns, hits and kills are short recordings (public/audio, made by tools/audio/build.py), everything else is made here.
+// Sound engine: guns and hits are short recordings (public/audio, made by tools/audio/build.py), everything else is made here.
 // The made sounds are built from noise bursts and oscillators, layered, panned from the listener, muffled and delayed with
 // distance (speed of sound), and sent to a shared generated-impulse reverb so far fights echo across the island.
 type P = { x: number; y?: number; z: number } | undefined;
@@ -100,7 +100,7 @@ function toneTo(c: Ch, f0: number, f1: number, dur: number, vol: number, type: O
   o.connect(g); g.connect(c.inp); o.start(t); o.stop(t + dur + 0.05);
 }
 // ---------- recordings ----------
-const TAKES: Record<string, number> = { rifle: 2, ak: 2, smg: 3, lmg: 4, pistol: 1, shotgun: 1, sniper: 1, kill: 1, hit: 1, head: 1 };
+const TAKES: Record<string, number> = { rifle: 2, ak: 2, smg: 3, lmg: 4, pistol: 1, shotgun: 1, sniper: 1, hit: 1, head: 1 };
 const takes: Record<string, AudioBuffer[]> = {}, lastTake: Record<string, number> = {};
 export let samplesReady: Promise<unknown> = Promise.resolve();
 /** a file that does not arrive leaves the made sound in its place */
@@ -113,7 +113,7 @@ function sampleTo(c: Ch, name: string, vol: number, rate = 1): boolean {
   let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === lastTake[name]) i = (i + 1) % l.length; lastTake[name] = i;
   const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = l[i]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(c.inp); s.start(c.t); return true;
 }
-/** a hit, headshot or kill: centred and nearly dry */
+/** a hit or headshot: centred and nearly dry */
 const mark = (name: string, vol: number) => { if (!takes[name]?.length) return false; const c = ui(); return !!c && sampleTo(c, name, vol); };
 /** UI / own-body sounds: centred, no distance */
 const ui = () => chain(0, 0, 0.04);
@@ -176,6 +176,7 @@ const REC_VOL = 1.6; // brings the recordings to the loudness the made guns had 
 /** recordings with their own echo: turned down, and hardly any of the game's echo on top */
 const REC_ECHO: Record<string, number> = { pistol: 0.68, shotgun: 0.55, sniper: 0.62 };
 
+let lastHit = -1;
 export const sfx = {
   shoot(dist = 0, id = 'rifle', p?: P) {
     const a = att(dist, 170); if (a < 0.015) return;
@@ -262,10 +263,9 @@ export const sfx = {
     duck(0.6 * a);
   },
   rocket(p?: P, dist = 0) { const c = chain(dist, panOf(p), 0.2); if (!c) return; noiseTo(c, 0.5, 900, 0.8, 0.4 * att(dist), 'bandpass', 0, 300, 0.01); toneTo(c, 320, 90, 0.35, 0.12 * att(dist), 'sawtooth'); },
-  hit() { if (mark('hit', 0.75)) return; tone(1400, 1100, 0.05, 0.12, 'square'); noise(0.045, 420, 0.9, 0.3, 'lowpass'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
+  /** also ends a kill that no bullet made (grenade, vehicle): never twice in the same moment */
+  hit() { const now = ctx?.currentTime ?? 0; if (now - lastHit < 0.04 && now >= lastHit) return; lastHit = now; if (mark('hit', 0.75)) return; tone(1400, 1100, 0.05, 0.12, 'square'); noise(0.045, 420, 0.9, 0.3, 'lowpass'); noise(0.03, 5200, 2, 0.05, 'highpass'); },
   headshot() { if (mark('head', 1)) return; noise(0.05, 520, 0.9, 0.34, 'lowpass'); tone(2100, 2600, 0.06, 0.14, 'triangle'); tone(1050, 1400, 0.09, 0.1, 'square', 0.015); noise(0.05, 7000, 3, 0.08, 'highpass'); },
-  /** n = how many in quick succession: a little louder, never higher (rising notes sound like unlocking something) */
-  kill(n = 1) { if (mark('kill', 1 + Math.min(4, n - 1) * 0.08)) return; const r = Math.pow(2, Math.min(6, n - 1) * 2 / 12); noise(0.07, 240, 0.8, 0.4, 'lowpass'); tone(150, 60, 0.1, 0.3, 'sine'); tone(700 * r, 1400 * r, 0.09, 0.14, 'square'); tone(1050 * r, 2100 * r, 0.12, 0.1, 'square', 0.07); if (n > 1) { tone(1400 * r, 1400 * r, 0.22, 0.09, 'triangle', 0.15); tone(2100 * r, 2100 * r, 0.26, 0.06, 'triangle', 0.2); } },
   hurt() { noise(0.14, 500, 1.5, 0.35); tone(300, 140, 0.12, 0.08, 'sawtooth'); },
   /** a soldier goes down: cloth and gear on the ground */
   fall(dist = 0, p?: P) { const a = att(dist, 60); if (a < 0.03) return; const c = chain(dist, panOf(p), 0.08); if (!c) return; noiseTo(c, 0.12, 300, 0.8, 0.4 * a, 'lowpass', 0.3); noiseTo(c, 0.1, 1100, 0.9, 0.08 * a, 'bandpass', 0.33); noiseTo(c, 0.1, 220, 0.8, 0.22 * a, 'lowpass', 0.46); },
