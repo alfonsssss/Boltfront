@@ -1,0 +1,5 @@
+// Serves a built folder the way a game host does: text files compressed, everything else as it is.   node tools/serve.mjs [folder=dist] [port=5232]
+import { createServer } from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { gzipSync } from 'node:zlib'; import { extname, join, normalize } from 'node:path';
+const [root = 'dist', port = 5232] = process.argv.slice(2), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+createServer((q, r) => { let f = join(root, normalize(decodeURIComponent(q.url.split('?')[0]))); if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html'); if (!existsSync(f)) return r.writeHead(404).end();
+  const e = extname(f), z = ['.html', '.js', '.css'].includes(e), b = z ? gzipSync(readFileSync(f)) : readFileSync(f); r.writeHead(200, { 'content-type': T[e] ?? 'application/octet-stream', 'content-length': b.length, ...(z ? { 'content-encoding': 'gzip' } : {}) }).end(b); }).listen(+port, () => console.log('http://localhost:' + port));

@@ -108,3 +108,24 @@ Each has its own buildings, floor plan, light and one thing no other map has.
 - Marked enemies glow red only where something hides them; a teammate's shield and flying debris no longer fill the view.
 - Last beginner run (24 battles on Normal): 17 won, 31 s per life, first enemy after 1 to 4.5 s, first kill within 30 s in 20 of 24.
   Goal was about half won: the player's side wins more often than that.
+
+# Development round (after the overhaul)
+Spec: weapons, a reason to play again, a fast start, feel. Measured with `tools/serve.mjs` (compresses text like a real host), 20 Mbit/s, no graphics card.
+
+## 1. Clean rematches
+- The VICTORY banner had a class that never went away and that the result screen also used. `HUD.reset()` and `newGame()` now clear everything a battle can
+  leave behind; `tools/rematch.cjs` plays win, loss, win in all three modes, through NEXT BATTLE and through the menu.
+
+## 2. Fast start
+- The page itself is the start menu: plain HTML and a picture from the game (`index.html`, `public/maps/home_*.jpg` from `tools/homeshot.cjs`). PLAY can be
+  pressed at once; pressed early it shows a real percentage (`src/breathe.ts`) and the battle starts as soon as it can.
+- Downloads, the CrazyGames SDK and the ground of the map run side by side. `tools/split.mjs` cuts the models: the pieces of this map and the weapons
+  that are carried first, the rest in the background. Map building pauses every 14 ms, so the page never freezes.
+- While the result is read, the next map is built behind a still of the last battle.
+
+| | before | after |
+|---|---|---|
+| PLAY can be pressed | 8.3 s | 0.1 s |
+| battle runs | 11.6 s | 6.7 to 7.0 s |
+| download before the battle | 4.4 MB | 3.3 MB |
+| next battle after reading the result | not measured | 0.4 s (1.4 s when pressed at once) |

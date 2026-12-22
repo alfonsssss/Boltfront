@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 480, height: 270 } }), map = process.argv[2] || 'island'; p.on('pageerror', (e) => console.log('PAGEERROR', e.stack.slice(0, 400)));
-  await p.goto(`http://localhost:${process.argv[4] || 5230}/?noauto&mapid=${map}&map=sunset`); await p.waitForFunction(() => document.querySelector('.hplay'), null, { timeout: 60000 });
+  await p.goto(`http://localhost:${process.argv[4] || 5230}/?noauto&mapid=${map}&map=sunset`); await p.waitForFunction(() => !document.getElementById('pre') && document.querySelector('.hplay'), null, { timeout: 60000 });
   const r = await p.evaluate((n) => {
     window.__hold = true; document.querySelector('.hplay').click(); const g = window.__game(), R = window.__renderer; g.autopilot = true; const o = []; let t = performance.now(), js = 0, k = 0;
     for (let i = 0; i < n; i++) {

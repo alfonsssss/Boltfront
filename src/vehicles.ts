@@ -42,7 +42,7 @@ export interface Vehicle {
 
 // ---------- models (tools/blender/vehicles.py -> public/models/vehicles.glb), painted per team, one shared surface material ----------
 const nodes: Record<string, THREE.Object3D> = {}, geos = new Map<string, THREE.BufferGeometry>();
-export async function loadVehicles(url = './models/vehicles.glb') { for (const o of (await loadGlb(url)).scene.children) nodes[o.name] = o; }
+export async function loadVehicles(url = './models/vehicles.glb') { for (const o of (await loadGlb(url, true)).scene.children) nodes[o.name] = o; }
 const PAINT = ['#5f86a0', '#a2573a'], BAND = ['#2ad4ea', '#ff8a1e'];
 function geo(name: string, team: number) {
   const k = name + team; let g = geos.get(k); if (!g) geos.set(k, g = compact(nodes[name], { paint: ['metal', new THREE.Color(PAINT[team])], band: ['metal', new THREE.Color(BAND[team]).multiplyScalar(1.3)] })); return g;

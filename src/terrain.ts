@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { breathe, progress } from './breathe';
 import { shared, SUN_LIGHT_DIR, HAZE } from './gfx';
 import { buildDecor, decorBatch } from './decor';
 import { World } from './world';
@@ -255,7 +256,7 @@ const sp = (v: number) => Math.max(0, Math.min(SP - 1, Math.round((v / SIZE + 0.
 export const roadAt = (x: number, z: number) => { const k = (sp(z) * SP + sp(x)) * 4; return Math.max(splat[k], splat[k + 1], splat[k + 2]) / 255; };
 export const grassAt = (x: number, z: number) => splat[(sp(z) * SP + sp(x)) * 4 + 3] / 255;
 const st = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-function paintGround() {
+async function paintGround(full: boolean) {
   splat.fill(0); const ao = new Uint8Array(SP * SP).fill(255), px = SIZE / SP, at = (i: number) => (i + 0.5) * px - SIZE / 2, L = CUR.layout;
   const area = (x0: number, x1: number, z0: number, z1: number, f: (x: number, z: number, k: number) => void) => { for (let j = sp(z0); j <= sp(z1); j++) for (let i = sp(x0); i <= sp(x1); i++) f(at(i), at(j), j * SP + i); };
   const CH = { dirt: 0, stone: 1, concrete: 2 };
@@ -265,13 +266,15 @@ function paintGround() {
   }
   for (const p of L.pads) { if (!p.pave) continue; const c = CH[p.pave], cs = Math.cos((p.ry ?? 0) * Math.PI / 180), sn = Math.sin((p.ry ?? 0) * Math.PI / 180), R = p.hx + p.hz + 3;
     for (const m of p.one ? [1] : [1, -1]) area(p.x * m - R, p.x * m + R, p.z * m - R, p.z * m + R, (x, z, k) => { const dx = x - p.x * m, dz = z - p.z * m, e = Math.max(Math.abs(dx * cs - dz * sn) - p.hx, Math.abs(dx * sn + dz * cs) - p.hz) + (fbm(x * 0.5, z * 0.5) - 0.5) * (p.pave === 'concrete' ? 1 : 4), v = 255 * (1 - st(-0.8, 0.8, e)); if (v > splat[k * 4 + c]) splat[k * 4 + c] = v; }); }
+  if (!full) return; // the first pass only has to know where the roads are
+  await breathe();
   for (const s of solids) { // soft shade where things meet the ground, no grass inside
     const g = height(s.x, s.z); if (s.y - s.hy > g + 0.7 || s.y + s.hy < g + 0.25) continue; const W = 1.7, ex = Math.abs(s.c) * s.hx + Math.abs(s.s) * s.hz + W, ez = Math.abs(s.s) * s.hx + Math.abs(s.c) * s.hz + W, hh = Math.min(1, (s.y + s.hy - g) / 1.6);
     area(s.x - ex, s.x + ex, s.z - ez, s.z + ez, (x, z, k) => { const dx = x - s.x, dz = z - s.z, qx = Math.abs(dx * s.c - dz * s.s) - s.hx, qz = Math.abs(dx * s.s + dz * s.c) - s.hz, d = Math.hypot(Math.max(0, qx), Math.max(0, qz)), v = 255 * (1 - (1 - st(-0.2, W, d)) * 0.55 * hh); if (v < ao[k]) ao[k] = v; if (d < 0.15) splat[k * 4 + 3] = 1; });
   }
   const G = CUR.ground.grass;
-  for (let j = 0; j < SP; j++) for (let i = 0; i < SP; i++) { const k = (j * SP + i) * 4, x = at(i), z = at(j); if (splat[k + 3] === 1) { splat[k + 3] = 0; continue; } const rd = Math.max(splat[k], splat[k + 1], splat[k + 2]) / 255, h = height(x, z); if (!G || h < 2.5 || rd > 0.6) { splat[k + 3] = 0; continue; }
-    const sl = Math.abs(height(x + 1, z) - height(x - 1, z)) + Math.abs(height(x, z + 1) - height(x, z - 1)), n = fbm(x * 0.05 + 3, z * 0.05 - 8); splat[k + 3] = 255 * G * (1 - rd / 0.6) * (1 - st(0.7, 1.4, sl)) * (0.18 + 0.82 * st(0.36, 0.6, n)) * st(2.5, 3.6, h); }
+  for (let j = 0; j < SP; j++) { if (j % 24 === 0) await breathe(); for (let i = 0; i < SP; i++) { const k = (j * SP + i) * 4, x = at(i), z = at(j); if (splat[k + 3] === 1) { splat[k + 3] = 0; continue; } const rd = Math.max(splat[k], splat[k + 1], splat[k + 2]) / 255, h = height(x, z); if (!G || h < 2.5 || rd > 0.6) { splat[k + 3] = 0; continue; }
+    const sl = Math.abs(height(x + 1, z) - height(x - 1, z)) + Math.abs(height(x, z + 1) - height(x, z - 1)), n = fbm(x * 0.05 + 3, z * 0.05 - 8); splat[k + 3] = 255 * G * (1 - rd / 0.6) * (1 - st(0.7, 1.4, sl)) * (0.18 + 0.82 * st(0.36, 0.6, n)) * st(2.5, 3.6, h); } }
   const tex = (d: Uint8Array | Float32Array, n: number, f: THREE.PixelFormat, t: THREE.TextureDataType, lin: boolean) => { const q = new THREE.DataTexture(d as any, n, n, f, t); q.magFilter = q.minFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; q.needsUpdate = true; return q; };
   for (const q of [groundTex.h, groundTex.splat, groundTex.ao]) q.value?.dispose();
   groundTex.splat.value = tex(splat, SP, THREE.RGBAFormat, THREE.UnsignedByteType, true); groundTex.ao.value = tex(ao, SP, THREE.RedFormat, THREE.UnsignedByteType, true); groundTex.h.value = tex(grid!, ROW, THREE.RedFormat, THREE.FloatType, false);
@@ -392,23 +395,30 @@ const disposeTree = (o: THREE.Object3D) => o.traverse((c: any) => {
 });
 /** Builds (or rebuilds, after applyMap) everything that belongs to the map: ground, sea, rocks, cover, decor, landmarks.
  *  It all lives under one group, so switching maps in the menu swaps it in place without a page reload. */
-export function buildTerrain(scene: THREE.Scene) {
-  if (mapRoot) { scene.remove(mapRoot); kitBatch?.dispose(); terrainMesh?.dispose(); disposeTree(mapRoot); waterMat?.uniforms.uH.value?.dispose(); }
+let plan: Placed[] = [];
+/** first half of building a map: heights, hand-placed pieces, cover, roads. Only numbers, so it can run while the models are still on their way. */
+export async function planTerrain() {
   obstacles.length = 0; foliage.length = 0; for (const c of fgrid) c.length = 0; clearSolids();
-  mapRoot = new THREE.Group(); mapRoot.name = 'map'; scene.add(mapRoot);
-  const root = mapRoot as unknown as THREE.Scene; // the builders below only call .add()
-  if (!grid) buildGrid();
+  pads = null; const g = new Float32Array(ROW * ROW);
+  for (let j = 0; j <= SEG; j++) { if (j % 12 === 0) await breathe(); for (let i = 0; i <= SEG; i++) g[j * ROW + i] = smoothHeight(-SIZE / 2 + i * STEP, -SIZE / 2 + j * STEP); }
+  grid = g; plan = []; progress('ground', 0.4, 2);
 
   // hand-placed pieces, then cover in the gaps, then what is painted on the ground (needs their shapes)
-  const list: Placed[] = [], put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; list.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry); };
+  const put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; plan.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry); };
   for (const p of places) {
     let y = p.y; if (y === null) { const [hx, hz, ox, oz] = footprint(p.id), c = Math.cos(p.ry), n = Math.sin(p.ry); y = 1e9; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const lx = ox + hx * a * 0.9, lz = oz + hz * b * 0.9; y = Math.min(y, height(p.x + lx * c + lz * n, p.z - lx * n + lz * c)); } y += p.up; }
     put(p.id, p.x, y, p.z, p.ry, p.tint);
   }
-  paintGround(); // roads must exist before cover is spread
-  fillCover(put); paintGround();
-  kitBatch = new Batch(list.filter((p) => modules[p.id]), modules, surfaceMaterial({}, CUR.cap ? capPatch : undefined, CUR.cap ? 'cap' : '')); kitBatch.addTo(root); if (CUR.lava) root.add(lavaMesh(CUR.lava));
-  terrainMesh = groundMesh(); root.add(terrainMesh);
+  await breathe(); await paintGround(false); // roads must exist before cover is spread
+  fillCover(put); await breathe(); await paintGround(true); progress('ground', 1);
+}
+/** Second half: everything that is drawn. It all lives under one group, so switching maps swaps it in place without a page reload. Needs planTerrain() and the map's models. */
+export async function buildTerrain(scene: THREE.Scene) {
+  if (mapRoot) { scene.remove(mapRoot); kitBatch?.dispose(); terrainMesh?.dispose(); disposeTree(mapRoot); waterMat?.uniforms.uH.value?.dispose(); }
+  mapRoot = new THREE.Group(); mapRoot.name = 'map'; const root = mapRoot as unknown as THREE.Scene; // the builders below only call .add()
+  await breathe();
+  kitBatch = new Batch(plan.filter((p) => modules[p.id]), modules, surfaceMaterial({}, CUR.cap ? capPatch : undefined, CUR.cap ? 'cap' : '')); kitBatch.addTo(root); if (CUR.lava) root.add(lavaMesh(CUR.lava));
+  await breathe(); terrainMesh = await groundMesh(); root.add(terrainMesh);
 
   // sea: a grid near the island for waves, a coarse ring beyond
   waterMat = waterMaterial();
@@ -421,8 +431,8 @@ export function buildTerrain(scene: THREE.Scene) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = WATER - 0.05;
   root.add(ring);
 
-  buildDecor(root);
-  world = new World(root);
+  await breathe(); buildDecor(root); await breathe();
+  world = new World(root); scene.add(mapRoot); progress('build', 0.5, 2);
 }
 
 let kitBatch: Batch | null = null, terrainMesh: THREE.BatchedMesh | null = null;
@@ -433,12 +443,12 @@ export function updateMapLod(cam: THREE.Vector3, zoom = 1) {
   chunks.forEach((c, i) => { const d = Math.max(0, Math.hypot(c.x - cam.x, c.z - cam.z) / zoom - 30), l = d < 26 ? 0 : d < 80 ? 1 : 2; if (l !== c.cur) { c.cur = l; terrainMesh!.setGeometryIdAt(i, c.g[l]); } });
 }
 /** the ground in 100 tiles with three levels of detail, drawn in one call */
-function groundMesh() {
+async function groundMesh() {
   const T = 10, n = SEG / T, lv = [1, 2, 6], vc = lv.map((s) => (n / s + 1) ** 2 + 4 * (n / s + 1)), ic = lv.map((s) => ((n / s) ** 2 + 4 * (n / s)) * 6);
   const B = new THREE.BatchedMesh(T * T, vc.reduce((a, b) => a + b) * T * T, ic.reduce((a, b) => a + b) * T * T, terrainMaterial()); B.sortObjects = false; B.receiveShadow = true; B.frustumCulled = false; B.name = 'terrain'; chunks = [];
   const H = (i: number, j: number) => grid![Math.max(0, Math.min(SEG, j)) * ROW + Math.max(0, Math.min(SEG, i))], I = new THREE.Matrix4();
   for (let cj = 0; cj < T; cj++) for (let ci = 0; ci < T; ci++) {
-    const ids = lv.map((s) => {
+    await breathe(); const ids = lv.map((s) => {
       const m = n / s, w = m + 1, P: number[] = [], N: number[] = [], X: number[] = [];
       const vert = (i: number, j: number, dy = 0) => { const gi = ci * n + i * s, gj = cj * n + j * s; P.push(-SIZE / 2 + gi * STEP, H(gi, gj) - dy, -SIZE / 2 + gj * STEP); const nx = H(gi - 1, gj) - H(gi + 1, gj), nz = H(gi, gj - 1) - H(gi, gj + 1), l = Math.hypot(nx, 2 * STEP, nz); N.push(nx / l * 127, 2 * STEP / l * 127, nz / l * 127, 0); };
       for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) vert(i, j);

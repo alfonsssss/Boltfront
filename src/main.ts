@@ -9,7 +9,7 @@ import '@fontsource/barlow-condensed/latin-900.css';
 import { Platform } from './platform';
 import { buildEnv, buildSky, buildLights, setShadowQuality, followSun, buildPost, shared, HAZE, Quality, Post } from './gfx';
 import { loadKit, hookShadowPass } from './kit';
-import { buildTerrain, updateMapLod, applyMap, pointY, floorAt, coverDist, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
+import { planTerrain, buildTerrain, updateMapLod, applyMap, pointY, floorAt, coverDist, POINTS, BASES, height, world, MAP, obstacles, lineOfSight, rayHitWorld, foliage } from './terrain';
 import { Game, PRIMARIES, SECONDARIES, GADGETS, DEFAULT_OPTS, BattleOpts, Weapon, GameMode } from './game';
 import { GunPreview, RobotPreview } from './preview';
 import { buildNav, walkableTo, setFlagY, navStats, flowDir, findPath, routeCost } from './nav';
@@ -29,6 +29,7 @@ import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from
 import { isUnlocked, nextUnlock, unlocksAt } from './progress';
 import { loadSave, SAVE_KEY, type Save } from './save';
 import { createMenu, type MenuCtx } from './menu';
+import { breathe, onProgress, progress } from './breathe';
 
 let save: Save;
 const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
@@ -36,9 +37,13 @@ const persist = () => Platform.setItem(SAVE_KEY, JSON.stringify(save));
 const bootT: [string, number][] = ((window as any).__bootT = []); const mark = (n: string) => bootT.push([n, Math.round(performance.now())]);
 async function boot() {
   mark('boot');
-  const kit = Promise.all([loadKit(), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles()]); const models = new URLSearchParams(location.search).has('codeguns') ? null : loadGunModels(); // Blender guns load while the SDK starts
-  await Platform.init(); Platform.loadingStart(); // the SDK only exists after init: Loading Start must come after it
-  await Promise.all([models, kit]); mark('sdk'); // Blender gun models (public/models/guns.glb) load alongside the SDK
+  // The page already shows the menu (index.html, #pre). Everything below happens behind it, side by side: downloads, the SDK and the ground of the map.
+  const pre = (window as any).__pre as { go: boolean; progress(p: number): void }; onProgress((p) => pre.progress(p));
+  progress('ground', 0, 2); progress('build', 0, 2); progress('draw', 0, 2);
+  const guess = pickMap(mapFromUrl() ?? loadSave().map); applyMap(guess); setFlagY((p) => pointY(POINTS.indexOf(p as any)));
+  let kit = Promise.all([loadKit(guess.id, true), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles(), loadGunModels('guns_a', true)]) as Promise<unknown>;
+  const sdk = Platform.init().then(() => Platform.loadingStart()); // the SDK only exists after init: Loading Start must come after it
+  await breathe(); await planTerrain(); mark('ground'); await sdk; mark('sdk');
   // ?fresh = start over as a brand-new player (test aid): wipes the save once, then drops the flag from the URL
   if (new URLSearchParams(location.search).has('fresh')) { Platform.setItem(SAVE_KEY, ''); try { localStorage.removeItem(SAVE_KEY); } catch {} const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.toString()); }
   save = loadSave();
@@ -71,12 +76,10 @@ async function boot() {
   scene.add(sky);
   const { sun, hemi, fill } = buildLights(scene, quality);
 
-  applyMap(pickMap(mapFromUrl() ?? save.map));
-  setFlagY((p) => pointY(POINTS.indexOf(p as any)));
+  if (!mapFromUrl() && save.map && save.map !== guess.id && MAPS.some((m) => m.id === save.map)) { applyMap(pickMap(save.map)); kit = Promise.all([kit, loadKit(CUR.id, true)]); await planTerrain(); } // the CrazyGames account remembers another map than this browser
   hookShadowPass(scene, sun);
-  soldierMod.attachSoldiers(scene);
-  mark('renderer'); buildTerrain(scene); mark('terrain');
-  buildNav(); mark('nav');
+  mark('renderer'); await kit; mark('models'); soldierMod.attachSoldiers(scene); await buildTerrain(scene); mark('terrain');
+  await buildNav(); mark('nav');
   const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1200);
 
   const uiRoot = document.getElementById('ui')!;
@@ -200,6 +203,11 @@ async function boot() {
   const mapImg = (id: string) => `./maps/${id}.jpg`;
   const mapUrl = () => (mapCache ||= ((hud as any).terrainImg ?? hud.renderTerrain(300)).toDataURL());
   // ---------- menu (src/menu): home, play flow, loadout, skins, workshop, challenges, settings, pause ----------
+  let held = false; let snap: ((c: HTMLCanvasElement) => void) | null = null, stillEl: HTMLCanvasElement | null = null;
+  /** freeze the picture: a copy of the next frame lies over the 3D view */
+  const still = () => new Promise<void>((ok) => { snap = (c) => { const q = stillEl = document.createElement('canvas'); q.className = 'still'; q.width = Math.min(1280, c.width); q.height = Math.round(q.width * c.height / c.width); q.getContext('2d')!.drawImage(c, 0, 0, q.width, q.height); uiRoot.before(q); ok(); }; });
+  const dropStill = () => { const q = stillEl; stillEl = null; if (!q) return; q.classList.add('gone'); setTimeout(() => q.remove(), 300); };
+  let building = 0; // a map is being swapped: the loop stands still until the new one is there
   const menuCtx: MenuCtx = {
     get save() { return save; }, persist, overlay, touch, unl, pick,
     game: () => game, newGame, startPlay, applySound, vol, applyMotion,
@@ -207,14 +215,14 @@ async function boot() {
     mapImg, daily, rewardText, dirty: false,
     switchMap: async (id) => {
       if (id === CUR.id) return;
-      save.map = id; persist();
-      applyMap(pickMap(id)); buildTerrain(scene); buildNav();
+      save.map = id; persist(); building++;
+      const models = loadKit(id); applyMap(pickMap(id)); await planTerrain(); await models; await buildTerrain(scene); await buildNav();
       hud.terrainImg = null; mapCache = '';
-      newGame();
+      newGame(); await breathe();
       // compile the new map's shaders now, behind the menu, so the first frames of the battle don't stall
       renderer.setRenderTarget(post!.composer.readBuffer);
       try { await renderer.compileAsync(scene, camera); } catch {}
-      renderer.setRenderTarget(null);
+      renderer.setRenderTarget(null); building--;
       const u = new URL(location.href); if (u.searchParams.has('mapid')) { u.searchParams.delete('mapid'); history.replaceState(null, '', u.toString()); }
     },
   };
@@ -301,12 +309,17 @@ async function boot() {
     </div>`);
     countUp(overlay); hud.clearVerdict(); document.body.classList.remove('ending'); document.body.classList.add('battle-over');
     setTimeout(() => { const f = overlay.querySelector<HTMLElement>('.xpfill'); if (f) f.style.width = endPct + '%'; }, 700);
-    let busy = false;
+    let busy = false, ready: Promise<void> | null = null;
+    // while the result is read, a still of this battle stays behind it and the next map is built out of sight
+    const prepare = () => ready ??= (async () => {
+      if (next.id === CUR.id) return; await still(); held = true; await menuCtx.switchMap(next.id); document.body.classList.add('battle-over');
+    })();
+    setTimeout(() => { if (!busy && state === 'over') void prepare(); }, 2600);
     const leave = async (toMenu: boolean) => {
       if (busy) return; busy = true; const b = overlay.querySelector('.enext span'); if (b) b.textContent = 'LOADING';
       await Platform.midgame(); await new Promise((ok) => setTimeout(ok, 40));
-      if (next.id !== CUR.id && !toMenu) await menuCtx.switchMap(next.id); else newGame();
-      hide(); if (toMenu) showStart(); else startPlay();
+      if (next.id !== CUR.id || ready) await prepare(); else newGame();
+      held = false; last = performance.now(); hide(); if (toMenu) showStart(); else startPlay(); dropStill();
     };
     overlay.querySelector('.enext')!.addEventListener('click', () => leave(false));
     overlay.querySelector('.emenu')!.addEventListener('click', () => leave(true));
@@ -390,7 +403,7 @@ async function boot() {
   let dailyT = 0;
   const loop = (now: number) => {
     if (!(window as any).__hold) requestAnimationFrame(loop); // tests stop the clock with __hold and draw single frames with __frame
-    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    let dt = Math.min(0.05, (now - last) / 1000); last = now; if (building || held) return;
     const running = state === 'play' || state === 'dead' || state === 'over' || state === 'start';
     if (running && !Platform.adPlaying) {
       // in the start screen the player robot just stands at base
@@ -446,22 +459,23 @@ async function boot() {
     style3d.nightVisionU.value = nvOn && state === 'play' && game.player.alive && !game.over && style3d.thermalU.value < 0.5 ? 1 : 0;
     if (style3d.nightVisionU.value > 0.5) for (const u of game.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1; // goggles pick out enemy soldiers (green silhouette, see gfx.ts)
     post!.composer.render(dt);
-    if (drawn < 3 && ++drawn === 1) { mark('first-frame'); hideBoot(); }
+    if (snap) { snap(renderer.domElement); snap = null; }
+    if (drawn < 3 && ++drawn === 1) { mark('first-frame'); progress('draw', 1); hideBoot(); }
   };
   let drawn = 0; (window as any).__frame = loop; (window as any).__state = () => state; (window as any).__cam = camera; (window as any).__scene = scene;
   // the loading screen stays until the first frames (with shadows) are on screen, so the menu never appears frozen
-  const hideBoot = () => { const bootEl = document.getElementById('boot'); if (bootEl) { bootEl.style.opacity = '0'; setTimeout(() => bootEl.remove(), 450); } Platform.loadingStop(); };
+  const hideBoot = () => { const el = document.getElementById('pre'); el?.classList.add('gone'); setTimeout(() => el?.remove(), 350); Platform.loadingStop(); void loadGunModels('guns_b'); };
   // compile every shader while the loading screen is still up (parallel compile where the GPU driver supports it),
   // so the first frames don't freeze; then draw one frame behind the loading screen
   // the menu (and the battle behind it, with its soldiers, guns and vehicles) is built first so every one of its shaders is in the scene
-  showStart(); mark('menu');
-  mark('pre-compile');
+  if (!pre.go) showStart(); mark('menu'); await breathe();
   // compile for the composer's offscreen target (linear colour space): that is where the scene is really drawn,
   // compiling for the canvas would build a second, unused set of every program
   renderer.setRenderTarget(post!.composer.readBuffer);
   try { await renderer.compileAsync(scene, camera); } catch {}
   renderer.setRenderTarget(null);
-  mark('compiled');
+  mark('compiled'); progress('draw', 0.6); await breathe();
+  if (pre.go) { menu.close(); startPlay(); } // PLAY was pressed while the battle was still loading
   requestAnimationFrame(loop);
 }
 boot();

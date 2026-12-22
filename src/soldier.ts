@@ -69,7 +69,7 @@ const NB = BONES.length, HIPS = 0, SPINE = 1, CHEST = 2, NECK = 3, HEAD = 4;
 const REST: THREE.Vector3[] = [];
 const parts: Record<string, THREE.BufferGeometry> = {};
 export async function loadSoldiers(url = './models/soldier.bin') {
-  const buf = await loadPacked(url), dv = new DataView(buf), hl = dv.getUint32(0, true);
+  const buf = await loadPacked(url, true), dv = new DataView(buf), hl = dv.getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as { joints: Record<string, number[]>; parts: Record<string, [number, number, number]> }, o0 = 4 + hl;
   BONES.forEach((b, i) => { REST[i] = new THREE.Vector3(...(head.joints[b] as [number, number, number])); });
   for (const [name, [off, nv, ni]] of Object.entries(head.parts)) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadGlb } from './packed';
+import { breathe } from './breathe';
 import { shared } from './gfx';
 import { rimMaterial, addOutline } from './style3d';
 
@@ -89,12 +90,13 @@ export const defaultOptic = (id: string): OpticId => def(id).mount?.optic ?? 'ir
 // parts, ejection ports, serrations, rails, real grips and trigger guards. Material names are palette keys, so the
 // colours, team accent, rim light and outline stay the game's own. Glow parts, sights and attachments stay below;
 // mount points, muzzle and sight line are unchanged. Without the file (or before it loads) the code models are used.
-const MODELS = new Map<string, Part[]>();
-export async function loadGunModels(url = './models/guns.glb') {
+const MODELS = new Map<string, Part[]>(), fresh = new Set<string>();
+export const gunReady = (id: string) => fresh.has(id);
+export async function loadGunModels(file: 'guns_a' | 'guns_b', track = false) {
   try {
-    const gl = await loadGlb(url);
+    const gl = await loadGlb(`./models/${file}.glb`, track);
     for (const node of gl.scene.children) {
-      const list: Part[] = [];
+      await breathe(6);       const list: Part[] = [];
       node.updateMatrixWorld(true);
       node.traverse((o) => {
         const m = o as THREE.Mesh; if (!m.isMesh) return;
@@ -108,9 +110,9 @@ export async function loadGunModels(url = './models/guns.glb') {
         const mat = (Array.isArray(m.material) ? m.material[0] : m.material).name as Mat;
         (g as Part).mat = mat in MAT ? mat : 'gm'; list.push(g as Part);
       });
-      if (list.length) MODELS.set(node.name, list);
+      if (list.length) { MODELS.set(node.name, list); fresh.add(node.name.split('_')[0]); }
     }
-    cache.clear();
+    for (const k of [...cache.keys()]) if (fresh.has(k.split('|')[0])) cache.delete(k); // built from the plain shapes before the model was there
   } catch (e) { console.warn('gun models not loaded, using the built-in ones', e); }
 }
 const model = (name: string) => MODELS.get(name + (LOWG ? '_lo' : '')) ?? MODELS.get(name);

@@ -2,7 +2,8 @@
 // placed building, wall and prop with one BatchedMesh (one draw call, culled and LOD-switched per piece). A second batch of
 // the simplified models is only used for shadows.
 import * as THREE from 'three';
-import { loadGlb } from './packed';
+import { fetchBytes, loadGlb } from './packed';
+import { breathe } from './breathe';
 import kitData from './kit.json';
 import type { SolidDef } from './solids';
 
@@ -15,7 +16,7 @@ const WOOD = layerOf('planks');
 /** all surface textures as one array texture (shared by buildings, ground, soldiers and vehicles) */
 export const surfaces: { value: THREE.DataArrayTexture | null } = { value: null };
 async function loadSurfaces(url: string) {
-  const blob = await (await fetch(url)).blob();
+  const blob = new Blob([await fetchBytes(url, true)]);
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none' });
   const S = bmp.width, n = LAYERS.length, data = new Uint8Array(S * S * 4 * n);
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d', { willReadFrequently: true })!;
@@ -53,12 +54,14 @@ export function compact(root: THREE.Object3D, paint?: Record<string, [string, TH
 
 export interface Module { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry; r: number }
 export const modules: Record<string, Module> = {};
-export async function loadKit() {
-  const [gl, tex] = await Promise.all([loadGlb('./models/kit.glb'), loadSurfaces('./textures/surfaces.webp')]);
-  surfaces.value = tex;
+const packs: Record<string, Promise<void>> = {};
+/** the pieces of one map: what most maps use, plus its own buildings (tools/split.mjs). Each file is fetched once. */
+export const loadKit = (map: string, track = false) => Promise.all([packs.tex ??= loadSurfaces('./textures/surfaces.webp').then((t) => { surfaces.value = t; }), packs.base ??= loadPack('kit_base', track), packs[map] ??= loadPack('kit_' + map, track)]);
+async function loadPack(file: string, track: boolean) {
+  const gl = await loadGlb(`./models/${file}.glb`, track);
   const byName: Record<string, THREE.Object3D> = {}; for (const o of gl.scene.children) byName[o.name] = o;
   for (const id of Object.keys(KIT)) {
-    if (!byName[id]) continue; const hi = compact(byName[id]), l = byName[id + '_lo']; let lo = hi; if (l) { const q = compact(l); if (q.index!.count > 30) lo = q; }
+    if (!byName[id]) continue; await breathe(); const hi = compact(byName[id]), l = byName[id + '_lo']; let lo = hi; if (l) { const q = compact(l); if (q.index!.count > 30) lo = q; }
     modules[id] = { hi, lo, r: hi.boundingSphere!.radius };
   }
 }

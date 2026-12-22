@@ -2,6 +2,7 @@
 // and a coarser one for vehicles. One flow field per capture point (and per route, so a team spreads over several streets),
 // plus a short local path search for cover spots, way points and squad positions.
 import { height, inLava, MAP, WATER, obstacles, POINTS, BASES } from './terrain';
+import { breathe, progress } from './breathe';
 import { near, solids, topAt, fits, STEP_UP } from './solids';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -15,7 +16,7 @@ class Graph {
   cx(i: number) { return -MAP + (i + 0.5) * this.cell; }
   of(v: number) { return Math.max(0, Math.min(this.N - 1, Math.floor((v + MAP) / this.cell))); }
 
-  build() {
+  async build() {
     const { N, cell, R, H, veh } = this, lim = MAP * 0.945, maxT = veh ? 0.55 : 0.62, maxS = veh ? 0.5 : 0.9;
     const flag = new Uint8Array(N * N); // cells with something built close by need the exact checks
     for (const s of solids) { const e = s.r + R + cell; for (let j = this.of(s.z - e); j <= this.of(s.z + e); j++) for (let i = this.of(s.x - e); i <= this.of(s.x + e); i++) flag[j * N + i] = 1; }
@@ -23,6 +24,7 @@ class Graph {
     const G = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) G[j * N + i] = height(this.cx(i), this.cx(j));
     const okH = (y: number, x: number, z: number) => fits(x, z, y, R, H);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (i === 0 && j % 8 === 0) await breathe();
       const c = j * N + i; this.first[c] = X.length; const x = this.cx(i), z = this.cx(j); if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
       const g = G[c], add = (y: number) => { X.push(i); Z.push(j); Y.push(y); T.push(flag[c]); };
       if (g > WATER + 0.8 && !inLava(x, z, g)) {
@@ -42,6 +44,7 @@ class Graph {
     this.x = Int16Array.from(X); this.z = Int16Array.from(Z); this.y = Float32Array.from(Y); this.tight = Uint8Array.from(T);
     const A: number[] = [], C: number[] = []; this.start = new Int32Array(n + 1); const deg = new Int32Array(n + 1);
     for (let a = 0; a < n; a++) {
+      if (a % 2048 === 0) await breathe();
       this.start[a] = A.length; const i = this.x[a], j = this.z[a], ya = this.y[a], ca = j * N + i;
       for (const [dx, dz] of DIRS) {
         const ni = i + dx, nj = j + dz; if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue; const cb = nj * N + ni, len = dx && dz ? cell * Math.SQRT2 : cell;
@@ -99,14 +102,15 @@ class Graph {
 const foot = new Graph(1, 0.3, 1.65, false), veh = new Graph(2, 1.5, 2.6, true);
 const fields: Int32Array[][] = [], vfields: Int32Array[] = [];
 
-export function buildNav() {
+export async function buildNav() {
   fields.length = 0; vfields.length = 0; // rebuilt after a map change
-  foot.build(); veh.build();
+  await foot.build(); await veh.build();
   const seeds = (g: Graph, p: { x: number; z: number; r: number }, r: number) => {
     // the floor of the flag zone that connects to the bases
     const out: number[] = []; for (let k = 0; k < g.n; k++) if (Math.hypot(g.cx(g.x[k]) - p.x, g.cx(g.z[k]) - p.z) < r) out.push(k); return out;
   };
   for (const p of POINTS) {
+    await breathe(); progress('build', 0.5 + fields.length * 0.1);
     const s = [foot.node(p.x, p.z, flagY(p))].filter((k) => k >= 0); fields.push(Array.from({ length: LANES }, (_, l) => foot.field(s.length ? s : seeds(foot, p, 3), l)));
     // vehicles stop at the nearest place they can reach when the flag itself stands on a bridge, a deck or among wrecks
     let vf = veh.field(seeds(veh, p, 3), 0); const b0 = BASES.map((b) => veh.node(b.x, b.z + Math.sign(-b.z) * 8)); for (let r = 7; r < 60 && b0.some((k) => k < 0 || vf[k] >= 1e9); r += 5) vf = veh.field(seeds(veh, p, r), 0); vfields.push(vf);
