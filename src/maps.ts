@@ -51,11 +51,12 @@ const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min
 const bump = (x: number, z: number, cx: number, cz: number, r: number, h: number) => h * (1 - ss(r * 0.35, r, Math.hypot(x - cx, z - cz)));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** both headquarters look alike: hangar, tents, watch tower, vehicle park (kept clear for tanks and aircraft) */
+/** both headquarters look alike: vehicle shelters left and right of the way out, gate, command post, helicopter pad, hangar, tents, watch tower.
+ * The vehicles stand where game.ts puts them (`layout` in the constructor). Signs: A to the right, B to the left, C through the gate, on every map. */
 const HQ: Place[] = [
-  ['hangar', -29, -137, 0], ['tower', 31, -121, 0], ['tent', -30, -120, 90], ['tent', -38, -120, 90], ['gen', -20, -121, 20], ['truck', -14, -141, 80],
-  ['tank', 30, -138, 90], ['crates', -19, -130, 30], ['hesco', -12, -110, 0], ['hesco', 13, -110, 0], ['sandring', -22, -108, 0], ['sandring', 24, -109, 0], ['barrier', 5, -107, 90], ['barrier', -5, -107, 90],
-  ['lamp', -17, -114, 180], ['lamp', 20, -115, 180], ['pallets', -22, -127, 0], ['mast', -42, -134, 0],
+  ['carport', -14, -119.5, 0], ['carport', 13, -119.5, 0], ['truck', -17.6, -119.4, 0], ['gate', 0, -108, 0], ['helipad', -3, -137, 0], ['command', 9.4, -131.5, -60], ['sign_a', -9, -109.6, 8], ['sign_b', 9, -109.6, -8],
+  ['hangar', -29, -137, 0], ['tower', 31, -121, 0], ['tent', -30, -120, 90], ['tent', -38, -120, 90], ['gen', -24.5, -124, 90], ['tank', 30, -138, 90], ['crates', -20, -129.5, 30], ['pallets', -22, -126.5, 0], ['mast', -42, -134, 0],
+  ['hesco', -21, -109, 0], ['hesco', 21, -109, 0], ['sandring', -27, -108, 0], ['sandring', 28, -109, 0], ['lamp', -23.4, -113, 180], ['lamp', 22, -113.5, 180],
 ];
 const C1 = '#b5523a', C2 = '#3f7f86', C3 = '#d9a441', C4 = '#5d6f7a', C5 = '#7f8a56';
 

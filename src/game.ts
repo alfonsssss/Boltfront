@@ -189,7 +189,7 @@ export class Game {
         if (isPlayer) this.player = u;
       }
     }
-    const layout: [VKind, number, number][] = [['tank', -11, 8], ['buggy', 10, 6], ['buggy', 16, 11], ['heli', -3, -9]];
+    const layout: [VKind, number, number][] = [['tank', -11, 8.3], ['buggy', 10, 8.3], ['buggy', 15.6, 8.3], ['heli', -3, -9]];
     let vid = 0;
     if (opts.vehicles) for (let team = 0; team < 2; team++) for (const [kind, dx, dz] of layout) {
       const s = team === 0 ? 1 : -1;

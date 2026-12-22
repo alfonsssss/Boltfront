@@ -7,8 +7,8 @@ import { height, normalAt, roadAt } from './terrain';
 export type Mat = 'stone' | 'wood' | 'metal' | 'cloth' | 'sand' | 'grass' | 'snow' | 'rock' | 'leaf';
 const OF: Partial<Record<Mat, string>> = {
   wood: 'crates crate pallets pier cabin saloon shack watertower wagon logs deck ropebridge headframe stall scaffold pole d_crate d_fence h_bar h_billiard h_shelf h_table h_over h_desk h_piano h_wardrobe h_bed',
-  metal: 'cont cont_open cont2 crane car truck bridge shipshed hull hangar tower mast d_barrel lamp gen tank gondola pylon plant pipes catwalk warehouse h_kitchen h_luggage howitzer station',
-  cloth: 'sandbags sandring hesco tent h_sofa snowbank',
+  metal: 'cont cont_open cont2 crane car truck bridge shipshed hull hangar tower mast d_barrel lamp gen tank gondola pylon plant pipes catwalk warehouse h_kitchen h_luggage howitzer station carport',
+  cloth: 'gate command sandbags sandring hesco tent h_sofa snowbank',
   rock: 'rock_a cliff',
 };
 const BY = new Map<string, Mat>(); for (const m of Object.keys(OF) as Mat[]) for (const id of OF[m]!.split(' ')) BY.set(id, m);

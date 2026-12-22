@@ -311,6 +311,60 @@ def gen(m): m.box('metal', '#c79a35', (2.4, 1.3, 1.2), (0, .85, 0), bevel=.06, s
 @mod
 def tank(m): # fuel tank on legs
     m.loft('metal', '#d6d2c4', [(0, -2.6, 0, .5, .5), (0, -2.3, 0, 1.2, 1.2), (0, 2.3, 0, 1.2, 1.2), (0, 2.6, 0, .5, .5)], 14, (0, 1.9, 0), (0, 0, 90)); m.box('metal', '#b4452f', (.5, .02, .02), (0, 2, 1.2)); m.loft('metal', '#b4452f', [(0, -.2, 0, 1.215, 1.215), (0, .2, 0, 1.215, 1.215)], 14, (0, 1.9, 0), (0, 0, 90), cap=False); [m.box('concrete', CONC, (.5, 1.4, 2), (x, .5, 0), solid=True) for x in (-1.6, 1.6)]; m.solid((0, 1.9, 0), (4.8, 2.2, 2.1))
+# ---- headquarters (HQ in maps.ts): shelters for the vehicles, gate, command post, helicopter pad, signs to the flags
+@mod
+def carport(m): # vehicle shelter, 13 m wide, 9 m deep, open at the front (+z): a tank drives in and out
+    P = '#5f6a5a'
+    for x in (-6.3, -2.1, 2.1, 6.3): m.box('metal', P, (.22, 4.1, .22), (x, 2.05, -4.2), solid=True)
+    for x in (-6.3, 6.3): m.box('metal', P, (.24, 4.5, .24), (x, 2.25, 3.9), solid=True); m.box('metal', P, (.14, .22, 8.4), (x, 4.15, -.1), (-2.6, 0, 0)); m.tube('metal', P, (x, 3.2, 3.9), (x * .86, 4.25, 3.9), .06)
+    for z, y in ((-4.2, 4.05), (-.2, 4.25), (3.9, 4.45)): m.box('metal', P, (13, .24, .16), (0, y, z))
+    m.box('corrugated', '#8a9484', (13.6, .1, 9.4), (0, 4.42, -.1), (-2.6, 0, 0), 0); m.solid((0, 4.42, -.1), (13.6, .3, 9.4))
+    m.box('corrugated', '#77826f', (8.4, 2.2, .08), (0, 1.5, -4.32), bevel=0); m.solid((0, 1.5, -4.32), (8.4, 2.6, .2))
+    m.box('concrete', CONC, (13, .06, 8.8), (0, .03, 0), bevel=0)
+    for x in (-3.2, 3.2): m.box('metal', '#3a4144', (1.9, .16, .4), (x, 4.0, .2)); m.box('metal', '#fff0c8', (1.7, .05, .3), (x, 3.9, .2), bevel=0); m.solids.append(['g', x, 3.85, .2, 0, -1, 0, 3.4])
+    m.box('planks', '#8a6f4d', (3.2, .1, .8), (-4.1, .95, -3.7), solid=True); [m.box('metal', '#3a4144', (.08, .9, .08), (x, .45, z)) for x in (-5.6, -2.6) for z in (-4, -3.4)]
+    m.box('metal', '#b4452f', (.7, .34, .36), (-4.8, 1.17, -3.7), bevel=.03); m.box('metal', STEEL, (.5, .2, .3), (-3.6, 1.1, -3.7), bevel=.03); m.cyl('metal', '#2f4f73', .3, .9, (5.4, .5, -3.7), seg=12); m.cyl('metal', '#2f4f73', .3, .9, (4.7, .5, -3.8), seg=12); m.solid((5.05, .5, -3.75), (1.3, .95, .65))
+    for i in range(3): m.cyl('metal', '#1b1c1e', .46, .28, (2.9, .2 + i * .29, -3.6), seg=14)
+    m.solid((2.9, .5, -3.6), (.9, .9, .9))
+@mod
+def gate(m): # way out of the base: two sandbag-filled towers, beam with lamps between them, 9 m clear
+    for s_ in (-1, 1):
+        for y, w in ((.75, 2.6), (2.2, 2.2)): m.box('canvas', '#a8946a', (w, 1.4, w), (s_ * 6, y, 0), bevel=.14, seg=2, solid=True); [m.box('metal', '#6d6a5c', (.05, 1.42, w + .06), (s_ * 6 + x, y, 0), bevel=0) for x in (-w / 2 + .1, 0, w / 2 - .1)]
+        m.box('metal', '#5f6a5a', (.26, 3.4, .26), (s_ * 5.2, 4.4, 0)); m.box('metal', '#3a4144', (.7, .45, .3), (s_ * 3.6, 5.45, -.3), (20, 0, 0), .04); m.box('metal', '#fff0c8', (.56, .34, .05), (s_ * 3.6, 5.4, -.47), (20, 0, 0), 0)
+        m.box('concrete', '#d9b23c', (.5, .9, .5), (s_ * 4.3, .42, -1.6), bevel=.05); [m.box('metal', '#1f2326', (.52, .16, .52), (s_ * 4.3, y, -1.6), bevel=0) for y in (.3, .62)]; m.solid((s_ * 4.3, .5, -1.6), (.5, 1, .5))
+    m.box('metal', '#5f6a5a', (11, .3, .3), (0, 6.0, 0)); m.box('metal', '#5f6a5a', (11, .16, .16), (0, 5.2, 0)); [m.tube('metal', '#5f6a5a', (x, 5.2, 0), (x + 1.1, 6, 0), .05) for x in (-5, -2.8, 1.7, 3.9)]
+    signboard(m, 'C', 'u', 5.6, -.25, 1.7); m.solid((0, 5.6, 0), (11, .9, .4))
+@mod
+def helipad(m): # concrete disc with a white ring and an H
+    m.cyl('concrete', '#8d8c86', 6.4, .1, (0, .02, 0), seg=28); R = 5.5; N = 28
+    for i in range(N): a = (i + .5) * 2 * math.pi / N; m.box('concrete', '#f2efe4', (2 * R * math.sin(math.pi / N) + .02, .02, .34), (R * math.cos(a), .082, R * math.sin(a)), (0, 90 - math.degrees(a), 0), 0)
+    for x in (-1.35, 1.35): m.box('concrete', '#f2efe4', (.62, .02, 4.4), (x, .084, 0), bevel=0)
+    m.box('concrete', '#f2efe4', (2.2, .02, .62), (0, .083, 0), bevel=0); [m.cyl('metal', '#ffc466', .12, .16, (6.1 * math.cos(a), .12, 6.1 * math.sin(a)), seg=8) for a in (0, 1.57, 3.14, 4.71)]
+@mod
+def command(m): # open command post: canvas roof on poles, map table, radio, screens
+    for x in (-2.9, 2.9):
+        for z in (-2.1, 2.1): m.tube('metal', '#4b5148', (x, 0, z), (x, 2.6, z), .06); m.tube('canvas', '#c9c2a4', (x, 2.6, z), (x * 1.35, 0, z * 1.5), .015, 4); m.solid((x, 1.2, z), (.2, 2.4, .2))
+    m.prism('canvas', '#8d8f68', [(-2.6, 2.45), (-2.6, 2.55), (0, 3.5), (2.6, 2.55), (2.6, 2.45), (0, 3.4)], 6.6, bevel=0); m.box('canvas', '#7c7f59', (6.4, 2.4, .06), (0, 1.3, -2.15), bevel=0); m.solid((0, 1.3, -2.15), (6.2, 2.6, .15)); m.solid((0, 2.9, 0), (6.4, .5, 3.4))
+    m.box('planks', '#8a6f4d', (2.6, .1, 1.4), (.3, .92, .1), solid=True); m.solid((.3, .5, .1), (2.4, .9, 1.2)); [m.box('planks', DARKW, (.1, .9, .1), (.3 + x, .45, .1 + z)) for x in (-1.1, 1.1) for z in (-.55, .55)]
+    m.box('canvas', '#e6dcb8', (2.0, .02, 1.1), (.3, .98, .1), (0, 3, 0), 0); m.box('canvas', '#8fa873', (.9, .02, .6), (.1, .992, .2), (0, 20, 0), 0); m.box('canvas', '#6f9fb0', (.5, .02, .9), (.95, .991, .05), (0, 3, 0), 0); [m.cyl('metal', c, .05, .1, (x, 1.04, z), seg=6, rad2=.01) for x, z, c in ((-.3, .1, '#38c9c0'), (.1, .4, '#38c9c0'), (.7, -.1, '#ef6b3a'), (.4, .3, '#ef6b3a'))]
+    for i, x in enumerate((-2.0, -1.2)): m.box('metal', '#3d4438', (.7, .6, .5), (x, 1.1, -1.8), bevel=.03); m.box('metal', ('#9fe6d0', '#ffd890')[i], (.5, .34, .02), (x, 1.16, -1.54), bevel=0)
+    m.box('planks', '#7d8a5c', (2.0, .8, .7), (-1.6, .4, -1.8), solid=True); m.tube('metal', '#22262a', (-2.2, 1.4, -1.8), (-2.2, 5.2, -1.8), .025, 5)
+    m.box('planks', '#6f5a40', (2.2, 1.4, .06), (1.7, 1.75, -2.06), bevel=0); m.box('canvas', '#e6dcb8', (1.9, 1.1, .02), (1.7, 1.75, -2.02), bevel=0); m.box('canvas', '#8fa873', (1.0, .7, .02), (1.6, 1.7, -2.0), (0, 0, 14), 0)
+    m.solids.append(['g', 0, 2.5, 0, 0, -1, 0, 3.0]); m.box('metal', '#fff0c8', (.24, .12, .24), (0, 2.75, 0), bevel=.03)
+def signboard(m, letter, way, y, z, k=1): # read from the base (looking along +z): dark letter and an arrow on a pale board
+    m.box('metal', '#f3ead0', (1.7 * k, 1.0 * k, .07), (0, y, z), bevel=.03); m.box('metal', '#2a3b40', (1.82 * k, 1.12 * k, .05), (0, y, z + .02), bevel=.03); W = '#1d2b30'
+    def bar(u, v, w, h, r=0): m.box('metal', W, (w * k, h * k, .02), (-u * k, y + v * k, z - .045), (0, 0, -r), 0)
+    o = {'l': .38, 'r': -.38, 'u': -.38}[way]; t = .1; q = -o
+    if letter == 'A': bar(o - .14, 0, t, .68, -17); bar(o + .14, 0, t, .68, 17); bar(o, -.1, .3, t)
+    if letter == 'B': bar(o - .2, 0, t, .66); [bar(o - .02, v, .34, t) for v in (-.28, 0, .28)]; bar(o + .17, .14, t, .2); bar(o + .19, -.14, t, .2)
+    if letter == 'C': bar(o - .2, 0, t, .5); [bar(o + .02, v, .36, t) for v in (-.28, .28)]
+    if way == 'u': bar(q, -.06, .12, .5); bar(q - .13, .16, .36, .12, 45); bar(q + .13, .16, .36, .12, -45)
+    else: d = -1 if way == 'l' else 1; bar(q - d * .04, 0, .52, .12); bar(q + d * .16, .11, .36, .12, -45 * d); bar(q + d * .16, -.11, .36, .12, 45 * d)
+def signpost(m, letter, way): m.box('planks', DARKW, (.16, 2.5, .16), (0, 1.1, .06)); m.solid((0, 1.2, 0), (.2, 2.6, .2)); signboard(m, letter, way, 2.15, -.06, 1.25)
+@mod
+def sign_a(m): signpost(m, 'A', 'r')
+@mod
+def sign_b(m): signpost(m, 'B', 'l')
 # ---- events in the middle of a battle (src/moments.ts)
 @mod
 def howitzer(m): # field gun on a split trail inside a ring of sandbags; barrel along +z
