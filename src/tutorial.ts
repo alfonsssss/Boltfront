@@ -33,6 +33,8 @@ export class Tutorial {
     else if (firstThisSession && !this.touch) this.chipT = 7;
   }
   skip() { if (this.i < 0) return; this.i = -1; this.el.classList.remove('show'); this.onDone?.(); }
+  /** the battle is over: hide the tips without counting them as read */
+  stop() { this.i = -1; this.chipT = 0; this.el.classList.remove('show'); this.chip.classList.remove('show'); }
   private enter(g: Game) {
     const st = STEPS[this.i]; this.s.t = 0; this.s.moved = 0; this.s.shots0 = g.stats.shots; this.s.caps0 = g.stats.caps; this.s.abil = false;
     this.last = { x: g.player.pos.x, z: g.player.pos.z };

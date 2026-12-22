@@ -116,7 +116,7 @@ async function boot() {
       camera.remove(game.viewGun);
       game.dispose();
     }
-    orbit = false;
+    orbit = false; hud.reset(); tut.stop(); document.body.classList.remove('ending', 'battle-over', 'is-dead');
     applyVariant(pickVariant(save.weather), { renderer, scene, sky, sun, hemi, fill, post: () => post });
     game = new Game(scene, camera, { ...DEFAULT_OPTS, ...save.opts });
     game.sensitivity = save.sens; game.dmgNumbers = save.dn !== false;

@@ -261,6 +261,13 @@ export class HUD {
     b.style.setProperty('--bc', color); b.classList.remove('show', 'verdict'); void (b as HTMLElement).offsetWidth; b.classList.add(end ? 'verdict' : 'show');
   }
   clearVerdict() { $('.big-banner', this.root).classList.remove('verdict'); }
+  /** a new battle: nothing from the last one may stay on screen */
+  reset() {
+    const r = this.root; $('.big-banner', r).classList.remove('show', 'verdict'); $('.toast', r).classList.remove('show');
+    for (const o of this.radioLog) o.el.remove(); this.radioLog = []; for (const o of this.pops) o.el.remove(); this.pops = []; $('.xpf', r).innerHTML = ''; $('.feed', r).innerHTML = '';
+    this.ord = ''; this.ordT = 0; this.hintT = 0; $('.capring', r).classList.remove('show');
+    for (const q of ['.hurt', '.hdir', '.hitm']) $<HTMLElement>(q, r).style.opacity = '0';
+  }
   radioLog: { el: HTMLElement; t: number }[] = [];
   radioMsg(name: string, text: string) {
     const el = document.createElement('div'); el.innerHTML = `<b>${name}</b> ${text}`; $('.radio', this.root).appendChild(el);
