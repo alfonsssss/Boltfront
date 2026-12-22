@@ -195,7 +195,7 @@ export const MAPS: MapDef[] = [
     ground: { base: ['dirt', [1.42, 0.92, 0.68]], alt: ['sand', [1.0, 0.72, 0.52]], rock: ['rock', [1.75, 0.98, 0.68]], beach: ['sand', [1, 0.8, 0.62]], road: ['dirt', [1.55, 1.14, 0.9]], patch: 0.5, grass: 0.28, grassCol: ['#8a7a3a', '#cdb468'] },
     cap: null, stone: '#d8ab8e', waves: 0,
     layout: {
-      cover: ['rock_a', 'claim', 'rock_a', 'wall_low', 'nest', 'rock_a'], trees: { dead: 1, cypress: 0.2 }, treeCount: 70, bush: 260, palms: 0,
+      cover: ['rock_a', 'claim', 'rock_a', 'wall_low', 'nest', 'rock_a'], trees: { dead: 1 }, treeCount: 70, bush: 260, palms: 0,
       pads: [
         { x: 0, z: -128, hx: 36, hz: 20, h: 8, fall: 16, pave: 'dirt' },
         { x: -58, z: -50, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true }, { x: 62, z: -46, hx: 20, hz: 20, h: 20, fall: 14, pave: 'dirt', one: true },

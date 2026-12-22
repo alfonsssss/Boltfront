@@ -315,7 +315,12 @@ function terrainMaterial() {
         vec3 col = mix(gb, ga, pm);
         // stony slopes: rock projected from the side it faces
         float rk = 1.0 - smoothstep(0.74, 0.86, ny + (n2 - 0.5) * 0.12);
-        if (rk > 0.01) { vec3 a = abs(N0); vec2 su = a.x > a.z ? vec2(xz.y, h) : vec2(xz.x, h); vec3 r1 = lay(gRock, su * 0.17), r2 = lay(gRock, su * 0.055 + 0.4); col = mix(col, r1 * (0.55 + r2 * 1.0) * (0.86 + 0.14 * sin(h * 2.1 + n2 * 5.0)), rk); }
+        if (rk > 0.01) { vec3 a = abs(N0); vec2 su = a.x > a.z ? vec2(xz.y, h) : vec2(xz.x, h), sr = mat2(0.8, -0.6, 0.6, 0.8) * su; float far = smoothstep(25.0, 90.0, distance(cameraPosition, vWP)), v = tfbm(su * vec2(0.07, 0.11) + 11.0);
+          // the fine grain fades out with distance (it would show its tiles), broad turned layers, ledges and gullies take over
+          vec3 r1 = mix(lay(gRock, su * 0.17), lay(gRock, sr * 0.071 + 0.2), max(0.75 * far, smoothstep(0.42, 0.58, v))), r2 = lay(gRock, sr * 0.023 + 0.4);
+          float ledge = tfbm(vec2((su.x + h * 0.4) * 0.035, h * 0.42 + v * 2.0)), gully = tfbm(vec2(su.x * 0.3 + v * 2.0, h * 0.045));
+          vec3 rc = r1 * (0.5 + r2 * 1.1) * (0.62 + 0.5 * ledge + 0.35 * gully); if (gBase.w == gAlt.w) rc = mix(rc, ga * 0.92, smoothstep(0.56, 0.66, ledge) * 0.85); // snow lies on the ledges
+          col = mix(col, rc, rk); }
         col = mix(col, mix(lay(gBeach, xz * 0.16), lay(gBeach, xz * 0.05), 0.4), (1.0 - smoothstep(1.7, 2.7, h + (n2 - 0.5) * 1.2)) * (1.0 - S.b));
         if (uIce > 0.5) { float rr = length(xz) + (n2 - 0.5) * 7.0, ice = 1.0 - smoothstep(uIce - 3.0, uIce, rr); // frozen lake: dark ice, white cracks, blown snow
           float cr = min(abs(tfbm(xz * 0.09 + 3.0) - 0.5), abs(tfbm(xz * 0.21 + 9.0) - 0.5) * 1.8); vec3 ic = mix(vec3(0.17, 0.33, 0.42), vec3(0.3, 0.48, 0.56), n2); ic = mix(ic, vec3(0.78, 0.88, 0.94), (1.0 - smoothstep(0.004, 0.02, cr)) * 0.8); ic = mix(ic, col, smoothstep(0.5, 0.66, n * 0.6 + n2 * 0.4) * 0.85); col = mix(col, ic, ice); }
@@ -333,7 +338,7 @@ function terrainMaterial() {
         vec4 diffuseColor = vec4(col, opacity);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += lavaE;');
   };
-  m.customProgramCacheKey = () => 'ground2'; return m;
+  m.customProgramCacheKey = () => 'ground3'; return m;
 }
 
 function waterMaterial() {
