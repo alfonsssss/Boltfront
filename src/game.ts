@@ -899,11 +899,13 @@ export class Game {
 
   // ---------- movement ----------
   moveUnit(u: Unit, wishX: number, wishZ: number, speed: number, dt: number, jump: boolean, accOverride = 0) {
-    const n = normalAt(u.pos.x, u.pos.z, tmpN);
-    // uphill on steep ground is slow, cliffs block
+    // uphill on steep ground is slow, cliffs block. Only the ground itself counts: on a bridge the slope far below must not hold anyone back
+    const h0 = height(u.pos.x, u.pos.z), under = u.pos.y - h0 > 0.35 ? floorAt(u.pos.x, u.pos.z, u.pos.y) : h0;
+    const n = under - h0 < 0.35 ? normalAt(u.pos.x, u.pos.z, tmpN) : tmpN.set(0, 1, 0);
     if (u.kit === 'heavy') speed *= 0.9; if (u.spd) speed *= u.spd;
     let sx = wishX * speed, sz = wishZ * speed;
-    const up = -(n.x * wishX + n.z * wishZ); // >0 means going uphill
+    let up = -(n.x * wishX + n.z * wishZ); // >0 means going uphill
+    if (up > 0.25) { const r = height(u.pos.x + wishX * 1.2, u.pos.z + wishZ * 1.2) - under; up = Math.min(up, r / Math.hypot(r, 1.2)); } // a low lip (the end of a bridge) is a step, not a cliff
     if (up > 0) { const k = Math.max(0, 1 - Math.max(0, up - 0.25) * 2.2); sx *= k; sz *= k; }
     const acc = accOverride || (u.onGround ? (onIce(u.pos.x, u.pos.z, u.pos.y) ? (u.isPlayer ? 2.6 : 6) : 14) : u.jetLand ? 0.6 : 3); // jetpack keeps its forward momentum
     u.vel.x += (sx - u.vel.x) * Math.min(1, acc * dt);
@@ -1211,7 +1213,7 @@ export class Game {
           const dir = new THREE.Vector3(Math.sin(want) * Math.cos(ang), Math.sin(ang), Math.cos(want) * Math.cos(ang));
           this.launchRocket(u, from, dir, g); u.nades--; u.nadeCd = 10; this.say(u, 'nade', ['Grenade out!', 'Throwing a grenade!'], 20);
           if (u.team === 1 && this.player.alive && Math.hypot(t.pos.x - this.player.pos.x, t.pos.z - this.player.pos.z) < 9) { const m = this.units.find((q) => q.alive && q.team === 0 && !q.isPlayer && q.pos.distanceToSquared(this.player.pos) < 400); if (m) this.say(m, 'getback', ['Grenade! Get back!', 'Grenade, move!'], 12); }
-          if (this.player.pos.distanceTo(u.pos) < 60) sfx.click();
+          sfx.deploy(this.player.pos.distanceTo(u.pos), u.pos);
         } else u.nadeCd = 1.5;
       }
       // cover: find a wall/rock between us and the target, hide behind it and lean out to shoot

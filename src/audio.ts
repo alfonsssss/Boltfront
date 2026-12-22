@@ -272,6 +272,8 @@ export const sfx = {
   clang(dist = 0, p?: P) { const a = att(dist); if (a < 0.02) return; const c = chain(dist, panOf(p), 0.2); if (!c) return; toneTo(c, 520, 260, 0.3, 0.12 * a, 'triangle'); toneTo(c, 1460, 1300, 0.25, 0.05 * a, 'sine'); noiseTo(c, 0.3, 3000, 2, 0.15 * a); },
   reload() { tone(400, 300, 0.05, 0.1, 'square'); noise(0.04, 3000, 3, 0.08, 'bandpass', 0.1); tone(600, 700, 0.05, 0.1, 'square', 0.25); },
   capture(good: boolean) { if (good) { tone(520, 520, 0.1, 0.12, 'triangle'); tone(780, 780, 0.18, 0.12, 'triangle', 0.1); tone(1040, 1040, 0.25, 0.08, 'triangle', 0.22); } else { tone(400, 400, 0.1, 0.12, 'triangle'); tone(300, 300, 0.2, 0.12, 'triangle', 0.1); } },
+  /** someone sets down a piece of kit (beacon, shield, mine): cloth and a dull clack where they stand. Never a tune: the squad does this all the time */
+  deploy(dist = 0, p?: P) { const a = att(dist, 40); if (a < 0.05) return; const c = chain(dist, dist < 1 ? 0 : panOf(p), 0.06); if (!c) return; noiseTo(c, 0.14, 800, 0.8, 0.13 * a, 'bandpass', 0, 400, 0.03); noiseTo(c, 0.05, 1500, 1.4, 0.24 * a, 'bandpass', 0.13); toneTo(c, 170, 90, 0.07, 0.2 * a, 'triangle', 0.13); },
   click() { tone(800, 600, 0.04, 0.08, 'square'); },
   /** the drone pilot takes the tablet out of the vest; it wakes up and finds the drone */
   tablet() { noise(0.16, 700, 0.8, 0.16, 'bandpass'); noise(0.05, 2400, 2, 0.1, 'bandpass', 0.2); tone(620, 620, 0.05, 0.05, 'sine', 0.42); tone(930, 930, 0.08, 0.06, 'sine', 0.52); noise(0.3, 3600, 0.7, 0.05, 'highpass', 0.72); },
@@ -312,8 +314,8 @@ function startAmbience() {
   const s = loopNoise(600, 'lowpass'); if (s) amb.sea = s.g;
   const r = loopNoise(5200, 'highpass'); if (r) amb.rain = r.g;
 }
-/** per frame: coast = 0..1 closeness to the shore, storm = rain on, dt for random events */
-export function updateAmbience(dt: number, coast: number, storm: boolean, fog: boolean) {
+/** per frame: coast = 0..1 closeness to the shore, storm = rain on, dt for random events, birds = there is something for them to live in */
+export function updateAmbience(dt: number, coast: number, storm: boolean, fog: boolean, birds = true) {
   if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime, tm = performance.now() / 1000;
   if (amb.wind && amb.windF) { amb.wind.gain.setTargetAtTime(0.05 + 0.04 * Math.sin(tm * 0.21) + (storm ? 0.06 : 0), t, 0.5); amb.windF.frequency.setTargetAtTime(380 + 160 * Math.sin(tm * 0.13), t, 0.8); }
@@ -326,8 +328,8 @@ export function updateAmbience(dt: number, coast: number, storm: boolean, fog: b
     const c = chain(110 + Math.random() * 60, (Math.random() - 0.5) * 1.6, 0.7, 0.5);
     if (c) { if (Math.random() < 0.4) { noiseTo(c, 1.2, 160, 0.7, 0.25, 'lowpass'); toneTo(c, 60, 30, 0.9, 0.12, 'sine'); } else for (let i = 0; i < 4 + Math.random() * 6; i++) noiseTo(c, 0.08, 700, 0.7, 0.12, 'lowpass', i * 0.09); }
   }
-  // birds on calm maps
-  if (!storm) { amb.birdT -= dt; if (amb.birdT <= 0) { amb.birdT = 5 + Math.random() * 9; const c = chain(25 + Math.random() * 30, (Math.random() - 0.5) * 1.6, 0.3, fog ? 0.5 : 0.8); if (c) for (let i = 0; i < 3; i++) { const f = 2600 + Math.random() * 1200; toneTo(c, f, f * 1.25, 0.07, 0.035, 'sine', i * 0.13); } } }
+  // now and then a bird, far off
+  if (birds && !storm && inside < 0.5) { amb.birdT -= dt; if (amb.birdT <= 0) { amb.birdT = 16 + Math.random() * 24; const c = chain(25 + Math.random() * 30, (Math.random() - 0.5) * 1.6, 0.3, fog ? 0.5 : 0.8); if (c) for (let i = 0; i < 3; i++) { const f = 2600 + Math.random() * 1200; toneTo(c, f, f * 1.25, 0.07, 0.016, 'sine', i * 0.13); } } }
 }
 
 // ---------- dynamic music: procedural loop whose layers follow the fight ----------

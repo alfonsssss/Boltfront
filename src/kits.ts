@@ -93,20 +93,20 @@ export class Kits {
       if (own.length >= 3) this.removeMine(own[0]);
       const x = u.pos.x + Math.sin(u.yaw) * 1.2, z = u.pos.z + Math.cos(u.yaw) * 1.2;
       if (height(x, z) < WATER + 0.5) return false;
-      this.placeMine(u, x, z); if (near) sfx.click();
+      this.placeMine(u, x, z); if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
     } else if (u.kit === 'recon') {
       let tgt = aim;
       if (!tgt) { const pi = g.fronts[u.team][0]; tgt = tv2.set(POINTS[pi].x, 0, POINTS[pi].z); if (u.target) tgt.copy(u.target.pos); }
       this.launchDrone(u, tgt);
       if (u.isPlayer) g.events.push({ type: 'order', data: 'SPOTTER DRONE LAUNCHED' });
     } else if (u.kit === 'medic') {
-      this.placeBeacon(u); if (near) sfx.capture(true);
+      this.placeBeacon(u); if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
     } else if (u.kit === 'pilot') {
       if (u.isPlayer && !g.autopilot) { if (!g.fpv.takeUp(u)) return false; }
       else { if (!u.target || !u.target.alive) return false; g.fpv.launchBot(u, u.target); }
     } else {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;
-      if (near) sfx.capture(true);
+      if (near) sfx.deploy(u.isPlayer ? 0 : g.player.pos.distanceTo(u.pos), u.pos);
     }
     u.abilCd = u.kit === 'assault' ? 0.6 : k.cd * (u.cdMul ?? 1); if (u.isPlayer) g.stats.abil++;
     return true;

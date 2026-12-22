@@ -467,7 +467,7 @@ async function boot() {
     updateVariant(dt);
     if ((roomT -= dt) <= 0) { roomT = 0.35; let n = 0; const c = camera.position; for (const [ox, oz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (solidsMod.ceilingAt(c.x + ox, c.z + oz, c.y - 1.2) < c.y + 8) n++; setRoom(state === 'start' ? 0 : n >= 4 ? 1 : n >= 3 ? 0.6 : n >= 2 ? 0.3 : 0); }
     setListener(camera.position.x, camera.position.y, camera.position.z, game.camYaw);
-    { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog'); }
+    { const ch = height(camera.position.x, camera.position.z); updateAmbience(dt, Math.max(0, 1 - Math.max(0, ch - 1) / 10), currentVariant() === 'storm', currentVariant() === 'fog', CUR.id === 'island' || CUR.id === 'canyon'); }
     setMusicState(game.over ? 0.15 : game.lastStand[0] || game.lastStand[1] ? 1 : Math.min(0.8, 0.15 + game.combat), state === 'start');
     followSun(sun, game.player.alive && !game.fpv.drone.on ? game.player.pos : camera.position);
     // the shadow box only covers ~40 m around the player; refresh it every second frame (1-frame lag is invisible)
