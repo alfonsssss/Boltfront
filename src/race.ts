@@ -50,7 +50,7 @@ export class ArmsRace {
 
   /** a random standing place in the fighting area, any floor */
   private spot(): [number, number, number] {
-    if (CUR.indoor) { const x = (Math.random() - 0.5) * 48, z = (Math.random() - 0.5) * 68, y = pointY(2) + (Math.random() < 0.42 ? 4.1 : 0); return standNear(x, z, y); }
+    if (CUR.indoor) { const [w, l, up] = CUR.rooms ?? [48, 68, 4.1], x = (Math.random() - 0.5) * w, z = (Math.random() - 0.5) * l, y = pointY(2) + (Math.random() < 0.42 ? up : 0); return standNear(x, z, y); }
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 46, x = POINTS[2].x + Math.cos(a) * r, z = POINTS[2].z + Math.sin(a) * r; return standNear(x, z);
   }
   /** where to come back in: far from everybody and out of sight, if there is such a place */

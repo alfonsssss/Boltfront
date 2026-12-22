@@ -226,3 +226,18 @@ Measured on the finished build, same machine, straight after each other (`tools/
 - **Invisible stops on foot.** The rule "steep uphill is slow, cliffs block" read the slope of the ground straight below, also when standing on a bridge or walkway high above it. It stopped players on Volcano Isle's walkways to the middle, on the rope bridges and slowed them on the island bridge. Now only ground under the boots counts, and a low lip (bridge end) is a step, not a cliff. Tests: `tools/walkto.cjs` (every bridge both ways), `tools/walk.cjs` (thousands of short walks per map; what is left is railings, low walls and pipes that can be seen).
 - **The constant pling.** The "point captured" tune played every time a bot nearby set down a beacon or raised a shield, about 19 times a minute, and bots' grenades played a menu click. They now make a dull clack where they stand; the tune is for points and battle events only. Birds are rarer, softer, and only on the island and in the canyon, never indoors. Test: `tools/soundcount.cjs`.
 - **Enemies vanished up close.** The rule that fades a teammate who stands right in front of the lens also faded enemies: from 4 m, gone under 1.5 m. Enemies are now always drawn in full; teammates turn see-through only under 2.2 m and never vanish. Soldiers could also walk through each other, which put the eye inside an enemy's head; an enemy and the player now keep 0.95 m apart (`keepApart`). Test: `tools/close.cjs`.
+
+# A second indoor map, shots through walls, a slow drone (22 December 2026, asked for by Alfons)
+
+- **Aurora Ferry** (`ferry` in `src/maps.ts`, modules in `tools/blender/ferry.py`): a car ferry at sea, two decks. Below: car deck in sections, crew corridor, mess,
+  engine room. Above (3.5 m): cabins, cafe, saloons round an open well, promenade. 10 a side. Median kill distance in bot battles 11.0 m (hotel 14.9 m), 73 kills a minute.
+  Simulated beginner: 6 of 10 (`foe` 0.96). Bots went up to 2.6 % stuck at first because of furniture by the car deck; moved, now under 0.3 % in most battles.
+  Worst in a fight: 123 draw calls, 380 000 triangles.
+- **Hotel Miramar is the start map** at every visit, for old saves too, until the player picks a map by hand (`start` in the save).
+- **Shots go through walls** up to 0.55 m thick (`goThrough` in `src/terrain.ts`, `PIERCE` in `src/game.ts`), at most two, for the player and for bots. Damage kept behind a hotel
+  wall / ferry wall: rifles about 57 / 67 %, SMGs and pistols 44 / 51 %, shotguns 30 / 36 %, snipers 65 / 79 %. Bots shoot only at what they see. `tools/walls.cjs`.
+  The hotel got harder with it, so its `foe` went from 1.03 to 0.96: 6 of 10.
+- **Drone**: hold S to creep at 3 m/s (normal indoors 11, full 17). Touching a wall while creeping stops it instead of blowing it up.
+- **Waves indoors** never worked: the enemies came in at sea, 125 m out, and stayed there. They now come from the two ends of the building; the boss is an armoured soldier,
+  because a walker or tank has no room. The core is only hurt by enemies on its own floor within 6 m.
+- Folder 8.9 MB.

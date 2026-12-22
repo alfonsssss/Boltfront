@@ -8,6 +8,7 @@ import type { Game, Gadget, Unit } from './game';
 import { height, WATER, MAP, rayHitWorld, world } from './terrain';
 import { thermalU } from './robot';
 import { input } from './input';
+import { CUR } from './maps';
 import { hideLetters } from './points3d';
 import { Tablet } from './tablet';
 import { sfx, droneBuzz, panDist, type Buzz } from './audio';
@@ -44,9 +45,9 @@ export class Fpv {
   launch(u: Unit) {
     const g = this.g, d = this.drone;
     if (d.on || !u.alive || u.vehicle) return false;
-    d.on = true; d.ammo = DRONE_AMMO; d.t = DRONE_TIME; d.speed = 16; d.fireT = 0; d.hits = 0; d.yaw0 = g.camYaw; d.pitch0 = g.camPitch;
-    d.pos.set(u.pos.x + Math.sin(g.camYaw) * 0.8, u.pos.y + 2.6, u.pos.z + Math.cos(g.camYaw) * 0.8);
-    g.camPitch = Math.max(0.05, g.camPitch);
+    d.on = true; d.ammo = DRONE_AMMO; d.t = DRONE_TIME; d.speed = CUR.indoor ? 8 : 16; d.fireT = 0; d.hits = 0; d.yaw0 = g.camYaw; d.pitch0 = g.camPitch;
+    d.pos.set(u.pos.x + Math.sin(g.camYaw) * 0.8, u.pos.y + (CUR.indoor ? 1.9 : 2.6), u.pos.z + Math.cos(g.camYaw) * 0.8);
+    g.camPitch = CUR.indoor ? 0 : Math.max(0.05, g.camPitch);
     // the camera sits inside the drone: its own body would cover the view, so it is not drawn while you fly it
     document.body.classList.add('thermal'); this.thermal(true);
     g.events.push({ type: 'order', data: 'FPV DRONE ONLINE' }); sfx.dash();
@@ -96,15 +97,17 @@ export class Fpv {
     const sens = 0.0022 * g.sensitivity;
     g.camYaw -= input.lookX * sens; g.camPitch -= input.lookY * sens; input.lookX = 0; input.lookY = 0;
     g.camPitch = Math.max(-1.35, Math.min(1.1, g.camPitch));
-    let want = 22; if (k.has('KeyW') || k.has('ArrowUp') || input.moveY > 0.3) want = 34; if (k.has('KeyS') || k.has('ArrowDown') || input.moveY < -0.3) want = 9;
-    d.speed += (want - d.speed) * Math.min(1, dt * 2);
+    // S creeps: slow enough for corridors, doorways and stairs. Indoors everything goes at half speed
+    const slow = k.has('KeyS') || k.has('ArrowDown') || input.moveY < -0.3, in2 = CUR.indoor ? 0.5 : 1; let want = 22 * in2; if (k.has('KeyW') || k.has('ArrowUp') || input.moveY > 0.3) want = 34 * in2; if (slow) want = 3;
+    d.speed += (want - d.speed) * Math.min(1, dt * (slow ? 5 : 2));
     const cp = Math.cos(g.camPitch); td.set(Math.sin(g.camYaw) * cp, Math.sin(g.camPitch), Math.cos(g.camYaw) * cp);
     // move with collision: anything solid in the way = impact
     const step = d.speed * dt;
     const hitW = rayHitWorld(d.pos, td, step + 0.6);
     const lim = MAP * 0.98;
     d.pos.addScaledVector(td, Math.min(step, Math.max(0, hitW - 0.3)));
-    let boom = hitW < step + 0.6 || d.pos.y < Math.max(height(d.pos.x, d.pos.z), WATER) + 0.4 || Math.abs(d.pos.x) > lim || Math.abs(d.pos.z) > lim;
+    const touch = slow && d.speed < 6 && hitW < step + 0.6; // creeping into a wall only stops it: turn and fly on
+    let boom = (hitW < step + 0.6 && !touch) || d.pos.y < Math.max(height(d.pos.x, d.pos.z), WATER) + 0.4 || Math.abs(d.pos.x) > lim || Math.abs(d.pos.z) > lim;
     if (!boom) for (const u of g.units) if (u.alive && !u.isPlayer && !u.vehicle && u.team !== 0 && Math.abs(u.pos.x - d.pos.x) < 1.3 && Math.abs(u.pos.z - d.pos.z) < 1.3 && d.pos.y > u.pos.y - 0.2 && d.pos.y < u.pos.y + 2.4) { boom = true; break; }
     if (!boom) for (const v of g.vehicles) if (v.alive && v.team !== 0 && Math.hypot(v.pos.x - d.pos.x, v.pos.z - d.pos.z) < v.spec.half[2] + 0.6 && d.pos.y < v.pos.y + v.spec.half[1] * 2 + 1) { boom = true; break; }
     if (boom || (input.usePressed && (input.usePressed = false, true))) { this.endDrone(true); return; }

@@ -28,7 +28,7 @@ export function battleScreen(n: Nav): Screen {
         sfx.click(); if (b.dataset.mapid === CUR.id || el.classList.contains('busy')) return;
         el.classList.add('busy'); mark(b); b.classList.add('loading');
         await new Promise((ok) => setTimeout(ok, 40)); // let the picture dim before the rebuild
-        await ctx.switchMap(b.dataset.mapid!); ctx.dirty = false; r.refresh();
+        ctx.save.start = b.dataset.mapid; await ctx.switchMap(b.dataset.mapid!); ctx.persist(); ctx.dirty = false; r.refresh();
       });
       on('[data-m]', (b) => { sfx.click(); const m = b.dataset.m as GameMode; if ((ctx.save.opts.mode ?? 'conquest') !== m) { ctx.save.opts.mode = m; ctx.persist(); ctx.dirty = true; r.refresh(); } });
       on('[data-wx]', (b) => { sfx.click(); ctx.save.weather = b.dataset.wx; ctx.persist(); ctx.previewWeather(ctx.save.weather!); mark(b); });

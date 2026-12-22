@@ -14,7 +14,7 @@ def srgb(h):
 
 class Model:
     """collects bevelled parts; join() merges them into one mesh with box-projected UVs, vertex colours and baked AO"""
-    def __init__(s, name): s.name = name; s.parts = []; s.solids = []; s.M = Matrix()
+    def __init__(s, name): s.name = name; s.parts = []; s.solids = []; s.M = Matrix(); s.trim = None  # trim: (texture, colour) of door and window frames instead of wood and stone
     def _add(s, bm, tex, col, bevel, m, seg=1, smooth=None, bone=None):
         me = bpy.data.meshes.new('p'); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free()
         ob = bpy.data.objects.new('p', me); bpy.context.scene.collection.objects.link(ob)
@@ -75,9 +75,10 @@ class Model:
             seg(u, c - w / 2, 0, h); seg(c - w / 2, c + w / 2, 0, y0); seg(c - w / 2, c + w / 2, y1, h); u = c + w / 2
             pos = lambda du, yy, dn=0: (ax + ux * (c + du) - uz * dn, y + yy, az + uz * (c + du) + ux * dn)
             f = .1
-            for du in (-w / 2 - .02, w / 2 + .02): s.box('planks', frame, (f, y1 - y0 + .1, t + .08), pos(du, (y0 + y1) / 2), (0, ry, 0), .015)
-            s.box('stone', '#e9dfca', (w + .5, .22, t + .1), pos(0, y1 + .1), (0, ry, 0), .02)
-            if y0 > .1 and sill: s.box('stone', '#e9dfca', (w + .3, .1, t + .26), pos(0, y0 - .04), (0, ry, 0), .02)
+            for du in (-w / 2 - .02, w / 2 + .02): s.box(s.trim[0] if s.trim else 'planks', s.trim[1] if s.trim else frame, (f, y1 - y0 + .1, t + .08), pos(du, (y0 + y1) / 2), (0, ry, 0), .015)
+            if s.trim: s.box(*s.trim, (w + .24, .1, t + .08), pos(0, y1 + .05), (0, ry, 0), .015)
+            else: s.box('stone', '#e9dfca', (w + .5, .22, t + .1), pos(0, y1 + .1), (0, ry, 0), .02)
+            if y0 > .1 and sill: s.box(*(s.trim or ('stone', '#e9dfca')), (w + .3, .1, t + (.12 if s.trim else .26)), pos(0, y0 - .04), (0, ry, 0), .02)
             if shut and y0 > .1:
                 for sg in (-1, 1):
                     for dn in (shut[1],): s.box('louver', shut[0], (w / 2, y1 - y0, .06), pos(sg * (w * .75 + .06), (y0 + y1) / 2, dn * (t / 2 + .05)), (0, ry, 0), .01)

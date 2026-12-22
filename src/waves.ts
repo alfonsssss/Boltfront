@@ -7,7 +7,7 @@ import type { Game, Unit, Weapon } from './game';
 import type { Vehicle } from './vehicles';
 import { fits } from './solids';
 import { floorAt, height, lineOfSight, obstacles, pointY, POINTS, WATER, MAP } from './terrain';
-import { waveFlag } from './maps';
+import { CUR, waveFlag } from './maps';
 import { modules, surfaceMaterial } from './kit';
 import { standNear, walkableTo } from './nav';
 import { TEAM_COLORS } from './robot';
@@ -122,6 +122,8 @@ export class Waves {
     if (this.wave >= 10) this.spawnVehicle('tank');
   }
   private zone() {
+    // a building: they come in where the two teams have their bases, from both ends
+    if (CUR.indoor) { const [x, , z] = standNear((Math.random() - 0.5) * 14, (Math.random() < 0.5 ? -1 : 1) * (CUR.base! - Math.random() * 7), pointY(waveFlag())); return { x, z }; }
     for (let k = 0; k < 20; k++) {
       const a = Math.random() * Math.PI * 2, r = 105 + Math.random() * 25;
       const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
@@ -136,11 +138,12 @@ export class Waves {
     return u;
   }
   private place(u: Unit) {
-    const p = this.zone(); { const [x, y, z] = standNear(p.x, p.z); u.pos.set(x, y, z); } u.yaw = Math.atan2(C.x - p.x, C.z - p.z); u.protectT = 1;
+    const p = this.zone(); { const [x, y, z] = standNear(p.x, p.z, CUR.indoor ? pointY(waveFlag()) : undefined); u.pos.set(x, y, z); } u.yaw = Math.atan2(C.x - p.x, C.z - p.z); u.protectT = 1;
     u.model.root.position.copy(u.pos);
   }
+  private last: Unit | null = null;
   private spawnOne(kind: 'n' | 'scrap' | 'shield') {
-    const g = this.g, u = this.enemy();
+    const g = this.g, u = this.last = this.enemy();
     u.etype = kind; g.spawn(u); this.place(u);
     u.model.root.scale.setScalar(kind === 'scrap' ? 0.78 : kind === 'shield' ? 1.12 : 1);
     u.spd = kind === 'scrap' ? 1.55 : kind === 'shield' ? 0.85 : 1;
@@ -151,12 +154,17 @@ export class Waves {
     u.mag = u.prim.mag; u.goalPoint = -1; this.prog.set(u, { d: 1e9, t: 0 });
   }
   private spawnBoss() {
+    if (CUR.indoor) { // no room for a walker: a heavy with a shield and a lot of armour
+      this.spawnOne('shield'); const u = this.last!; u.hpMax = u.hp = 700 + 90 * this.wave; u.shieldHp = 700; u.model.root.scale.setScalar(1.2);
+      this.g.events.push({ type: 'enemyStreak', data: 'BOSS' }); return;
+    }
     const g = this.g, u = this.enemy(); u.etype = 'n'; g.spawn(u); this.place(u); u.hpMax = 100; u.spd = 1; u.model.root.scale.setScalar(1);
     this.prog.set(u, { d: 1e9, t: 0 }); g.streaks.dropMech(u); const m = g.streaks.mechs[g.streaks.mechs.length - 1];
     m.t = 1e9; m.v.hp = 1500 + 150 * this.wave; m.v.spec = { ...m.v.spec, hp: m.v.hp, name: 'BOSS MECH' };
     g.events.push({ type: 'enemyStreak', data: 'BOSS MECH' });
   }
   private spawnVehicle(kind: 'buggy' | 'tank') {
+    if (CUR.indoor) { this.spawnOne('shield'); return; }
     const g = this.g, u = this.enemy(); u.etype = 'n'; g.spawn(u); this.place(u); u.hpMax = 100; u.spd = 1; u.model.root.scale.setScalar(1);
     const v = g.makeVehicle(2000 + this.wave * 10 + (kind === 'tank' ? 1 : 0), kind, 1, u.pos.x, u.pos.z, u.yaw);
     this.prog.set(u, { d: 1e9, t: 0 }); g.vehicles.push(v); g.enterVehicle(u, v); this.vehicles.push({ v, t: 0 });
@@ -175,7 +183,8 @@ export class Waves {
     for (const u of g.units) {
       if (!u.alive || u.team !== 1) continue;
       const d = Math.hypot(u.pos.x - this.core.position.x, u.pos.z - this.core.position.z);
-      if (d < (u.vehicle ? 22 : 10)) dps += u.vehicle ? (u.vehicle.spec.kind === 'mech' ? 60 : 30) : u.etype === 'scrap' ? 20 : 12;
+      if (CUR.indoor && Math.abs(u.pos.y - this.core.position.y) > 2.5) continue; // another floor
+      if (d < (u.vehicle ? 22 : CUR.indoor ? 6 : 10)) dps += u.vehicle ? (u.vehicle.spec.kind === 'mech' ? 60 : 30) : u.etype === 'scrap' ? 20 : 12;
     }
     if (dps > 0) {
       this.coreHp -= dps * dt; this.hitT -= dt;
@@ -188,7 +197,7 @@ export class Waves {
     for (const [u, pr] of this.prog) {
       if (!u.alive) continue;
       const d = Math.hypot(u.pos.x - C.x, u.pos.z - C.z); pr.t += dt;
-      if (d < pr.d - 5 || d < 30) { pr.d = d; pr.t = 0; }
+      if (d < pr.d - 5 || d < (CUR.indoor ? 14 : 30)) { pr.d = d; pr.t = 0; }
       else if (pr.t > 30) {
         if (u.vehicle) { const v = u.vehicle, z = this.zone(); v.pos.set(z.x, height(z.x, z.z), z.z); v.yaw = Math.atan2(C.x - z.x, C.z - z.z); v.speed = 0; u.pos.copy(v.pos); }
         else this.place(u);

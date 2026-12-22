@@ -135,7 +135,7 @@ export class HUD {
     const dr = g.fpv.drone;
     const dEmpty = dr.on && dr.ammo <= 0;
     const T = input.touch, det = T ? 'tap the vehicle button' : 'press F', nv = g.nearVehicle;
-    const useTxt = dEmpty ? `Out of ammo: ${det} to detonate (${Math.ceil(dr.t)} s)` : dr.on ? `Drone battery ${Math.ceil(dr.t)} s. ${T ? 'Tap the vehicle button' : 'Press F'} to detonate`
+    const useTxt = dEmpty ? `Out of ammo: ${det} to detonate (${Math.ceil(dr.t)} s)` : dr.on ? `Drone battery ${Math.ceil(dr.t)} s. ${T ? 'Tap the vehicle button' : 'Press F'} to detonate${T ? '' : ', hold S to slow down'}`
       : veh ? (T ? '' : veh.air ? '' : 'F  Get out') : nv ? `${T ? 'Vehicle button:' : 'F '} ${nv.driver ? 'take over' : 'drive'} ${cap(nv.spec.name)}` : '';
     up.textContent = useTxt; up.classList.toggle('show', !!useTxt && p.alive); up.classList.toggle('warn', dEmpty);
     document.body.classList.toggle('can-use', p.alive && (!!veh || !!g.nearVehicle || !!g.repairV || dr.on));

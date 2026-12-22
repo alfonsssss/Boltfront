@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY, lavaTide, lavaLevel, setLava, onIce } from './terrain';
+import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, MAP, WATER, world, floorAt, pointY, lavaTide, lavaLevel, setLava, onIce, goThrough } from './terrain';
 import { CUR, waveFlag } from './maps';
 import { floorMat } from './surface';
 import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
@@ -92,6 +92,8 @@ const BOT_NAMES = ['Viking', 'Hawk', 'Ghost', 'Raven', 'Maverick', 'Atlas', 'Fal
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpN = new THREE.Vector3();
 
+/** what a bullet of each kind keeps of its damage behind a wall (on top of what the wall itself takes) */
+const PIERCE: Partial<Record<Weapon['kind'], number>> = { rail: 1, dmr: 0.95, lmg: 0.9, rifle: 0.85, carbine: 0.8, smg: 0.65, pistol: 0.65, scatter: 0.45 };
 export class Game {
   static PRIMS = PRIMARIES; static GADS = GADGETS;
   scene: THREE.Scene;
@@ -751,27 +753,28 @@ export class Game {
     const dmgTo = new Map<Unit, number>();
     for (let k = 0; k < w.pellets; k++) {
       const d = camDir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
-      const wt = rayHitWorld(o, d, w.range);
+      const w0 = rayHitWorld(o, d, w.range);
       const hit = this.rayTargets(o, d, w.range, 0);
-      const prop = world ? world.rayHit(o, d, Math.min(wt, w.range)) : null;
+      const prop = world ? world.rayHit(o, d, Math.min(w0, w.range)) : null;
+      const { wt, keep } = prop?.item && prop.t < hit.t ? { wt: w0, keep: 1 } : this.pierce(o, d, w0, w.range, hit.unit || hit.veh || hit.kami || hit.drone ? hit.t : Infinity, w);
       let end: THREE.Vector3;
       if (prop && prop.item && prop.t < hit.t) { // breakable crate / barrel / fence / glass in the way
         end = o.clone().addScaledVector(d, prop.t);
         const b = world.breakItem(prop.item, this.fx); if (b) this.queueBoom(b, u);
         if (prop.item.type === 'barrel') this.strike(end, true);
       } else if (hit.kami && hit.t < wt) {
-        end = o.clone().addScaledVector(d, hit.t); this.fpv.hitKami(hit.kami, w.dmg); this.fx.impact(end, 'metal'); anyHit = true;
+        end = o.clone().addScaledVector(d, hit.t); this.fpv.hitKami(hit.kami, w.dmg * keep); this.fx.impact(end, 'metal'); anyHit = true;
       } else if (hit.drone && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
-        this.streaks.hitDrone(hit.drone, w.dmg, u); this.fx.impact(end, 'metal');
+        this.streaks.hitDrone(hit.drone, w.dmg * keep, u); this.fx.impact(end, 'metal');
       } else if (hit.veh && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
-        this.damageVehicle(hit.veh, w.dmg, u, false, w.veh);
+        this.damageVehicle(hit.veh, w.dmg * keep, u, false, w.veh);
         this.fx.impact(end, 'metal'); sfx.clang(0);
       } else if (hit.unit && hit.t < wt) {
         end = o.clone().addScaledVector(d, hit.t);
         const fall = hit.t > w.falloff ? Math.max(0.3, 1 - (hit.t - w.falloff) / (w.falloff * 1.5)) : 1;
-        dmgTo.set(hit.unit, (dmgTo.get(hit.unit) || 0) + w.dmg * (hit.head ? w.head : 1) * fall);
+        dmgTo.set(hit.unit, (dmgTo.get(hit.unit) || 0) + w.dmg * (hit.head ? w.head : 1) * fall * keep);
         this.fx.impact(end, 'robot', this.teamCol[hit.unit.team]);
         anyHit = true; head = head || hit.head;
       } else {
@@ -788,6 +791,16 @@ export class Game {
     }
     if (anyHit) { this.hitMarker = head ? 2 : 1; this.stats.hits++; if (head) sfx.headshot(); else sfx.hit(); }
     this.afterShot(u, w, from, camDir);
+  }
+  /** Follows a bullet that met something at wt through up to two thin walls, until it reaches `until`. keep = the part of the damage that is left. */
+  private pierce(o: THREE.Vector3, d: THREE.Vector3, wt: number, max: number, until: number, w: Weapon) {
+    let keep = 1; const pow = PIERCE[w.kind] ?? 0.6;
+    for (let n = 0; n < 2 && wt < Math.min(until, max); n++) {
+      const g = goThrough(o, d, wt); if (!g || g.t >= max || keep * g.keep * pow < 0.1) break; keep *= g.keep * pow;
+      this.strike(o.clone().addScaledVector(d, wt)); this.strike(o.clone().addScaledVector(d, g.t - 0.01)); // dust on both sides
+      const from = o.clone().addScaledVector(d, g.t); wt = g.t + rayHitWorld(from, d, max - g.t); if (until > max) break;
+    }
+    return { wt, keep };
   }
   /** flash, kick, casing and sound of the player's own shot */
   private afterShot(u: Unit, w: Weapon, from: THREE.Vector3, camDir: THREE.Vector3) {
@@ -864,10 +877,10 @@ export class Game {
     if (t.isPlayer && this.hero) chance *= DIFF[this.opts.difficulty].chance; // the player is the hero: bots are a bit worse at hitting them
     else if (u.team === 1 && this.hero && !this.race) chance *= DIFF[this.opts.difficulty].team * (CUR.foe ?? 1);
     chance = Math.max(0.04, chance);
-    let hit = Math.random() < chance;
+    let hit = Math.random() < chance, keep = 1;
     if (hit) { // the bullet still has to get there: rocks, walls, trees and terrain in between stop it
       const dir = tmpV2.copy(tp).sub(from); const len = dir.length(); dir.normalize();
-      if (rayHitWorld(from, dir, len) < len - 0.6) hit = false;
+      const wt = rayHitWorld(from, dir, len); if (wt < len - 0.6) { const q = this.pierce(from.clone(), dir.clone(), wt, len, len - 0.6, w); keep = q.keep; hit = q.wt >= len - 0.6; } // a thin wall takes part of the damage
     }
     let end: THREE.Vector3;
     if (hit) end = tp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.5));
@@ -893,7 +906,7 @@ export class Game {
     const pd = this.player.alive ? this.player.pos.distanceTo(u.pos) : 60;
     if (pd < 150 && Math.random() < 0.6) sfx.shoot(pd, w.id, from);
     if (pd < 40) this.combat = Math.min(1, this.combat + 0.04);
-    if (hit) { this.damage(t, w.botDmg * (u.dmgMul ?? 1) * (t.isPlayer && this.hero ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot', this.teamCol[t.team]); }
+    if (hit) { this.damage(t, w.botDmg * keep * (u.dmgMul ?? 1) * (t.isPlayer && this.hero ? DIFF[this.opts.difficulty].dmg : 1), u); if (t.alive) this.fx.impact(end, 'robot', this.teamCol[t.team]); }
     u.mag--; if (u.mag <= 0) { u.reloadT = w.reload + 0.4; }
   }
 

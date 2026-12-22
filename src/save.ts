@@ -5,7 +5,8 @@ import type { DailySave } from './daily';
 
 /** The saved profile. New fields are always optional, so old saves load unchanged. */
 export interface Save {
-  tut?: boolean; map?: string; weather?: string; startIn?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean;
+  /** start = the map picked by hand; without one every visit begins on the first map (Hotel Miramar). map = the one played last */
+  tut?: boolean; map?: string; start?: string; weather?: string; startIn?: string; music?: boolean; xp10?: boolean; gfx?: number; rm?: boolean; dn?: boolean;
   xp: number; battles: number; wins: number; kills: number; sens: number; sound: boolean;
   prim: string; sec?: string; att?: Record<string, Att>; gad: string; kit: string; skin: string; owned: string[];
   waveBest?: number; arms2?: boolean; wk?: Record<string, number>; // arms2: unlocks moved to the new arsenal; wk: kills with each weapon

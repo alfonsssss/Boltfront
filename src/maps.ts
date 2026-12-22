@@ -4,7 +4,7 @@
 //  - `half` is placed twice (turned 180 degrees around the middle), `one` once: every flag has its own place, at mirrored
 //    distances, and tools/sim.cjs checks that neither team gains from the difference
 // Layout units are metres, angles degrees; module names come from tools/blender/kit.py.
-export type MapId = 'island' | 'snow' | 'canyon' | 'volcano' | 'hotel';
+export type MapId = 'island' | 'snow' | 'canyon' | 'volcano' | 'hotel' | 'ferry';
 
 type RGB = [number, number, number];
 /** module, x, z, turn, [height above the ground (or absolute with '=')], [tint] */
@@ -38,6 +38,8 @@ export interface MapDef {
   stone?: string;
   /** indoor map: no vehicles, nothing from the sky; smaller teams (soldiers per side at most) */
   indoor?: number;
+  /** width and length of the building and the height of its upper floor (default: the hotel's) */
+  rooms?: [number, number, number];
   /** where the two teams start (distance from the middle), radius of the flags, half size of the small map: only for small maps */
   base?: number; flagR?: number; view?: number;
   /** the flag that is defended in WAVES (one with houses and cover around it); default the middle one */
@@ -62,6 +64,9 @@ const HQ: Place[] = [
 ];
 const C1 = '#b5523a', C2 = '#3f7f86', C3 = '#d9a441', C4 = '#5d6f7a', C5 = '#7f8a56';
 
+/** heights counted from the lower deck of a ship instead of from the ground under each piece */
+const afloat = (y0: number, l: Place[]): Place[] => l.map(([id, x, z, ry, y = 0, tint]): Place => [id, x, z, ry, `=${y0 + +y}`, tint]);
+
 /** the grounds of the hotel: a terrace for each team behind its own garden walls */
 const YARD: Place[] = [
   ...[-24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24].map((x): Place => ['wall_high', x, -60, 0]),
@@ -71,6 +76,94 @@ const YARD: Place[] = [
 ];
 
 export const MAPS: MapDef[] = [
+  {
+    id: 'hotel', foe: 0.96, name: 'Hotel Miramar', desc: 'Close quarters: two floors, a ballroom, a bar and a hall under a glass roof.',
+    A: { x: -16, z: -24.3 }, B: { x: 19, z: 0 }, indoor: 10, base: 46, flagR: 5, view: 74,
+    shape: () => 1.5, post: (x, z) => mix(4.5, -6, ss(0, 14, Math.max(Math.abs(x) - 30, Math.abs(z) - 64))),
+    ground: { base: ['sand', [1.0, 0.95, 0.86]], alt: ['grass', [1.1, 0.95, 0.8]], rock: ['rock', [1.1, 1.02, 0.92]], beach: ['sand', [1, 0.97, 0.92]], road: ['paving', [1, 0.95, 0.88]], patch: 0.35, grass: 0, grassCol: ['#6f7238', '#b3a862'] },
+    waves: 2,
+    layout: {
+      cover: [], trees: {}, treeCount: 0, bush: 0, palms: 26,
+      pads: [{ x: 0, z: 0, hx: 27, hz: 60, h: 4.5, fall: 3, pave: 'stone' }], roads: [],
+      half: [
+        ...YARD, ['h_north', 0, -24.5, 0], ['h_side', 19, 0, 0],
+        // lobby
+        ['h_plant', -6.2, -34.8, 0, 0.1], ['h_plant', 6.2, -34.8, 90, 0.1], ['h_plant', -4.6, -13.9, 0, 0.1], ['h_plant', 4.6, -13.9, 40, 0.1],
+        // atrium
+        ['h_sofa', 4.4, -5.4, 215, 0.1], ['h_over', -3.6, -7.6, 20, 0.1], ['h_plant', 10.9, -11.9, 0, 0.1], ['h_plant', 10.9, 3, 0, 0.1], ['crates', 9.6, -4.6, 80, 0.1], ['h_table', -9.6, -7.2, 30, 0.1],
+        // galleries and corridors upstairs
+        ['h_plant', 11.2, -12.2, 0, 4.2], ['h_sofa', 11.3, 0.3, -90, 4.2], ['h_sofa', -11.3, 9.6, 90, 4.2], ['crate', 10.6, -8.4, 10, 4.2],
+        ['h_sofa', -5.6, -24, 90, 4.2], ['h_sofa', 5.6, -26, -90, 4.2], ['h_table', 0, -22, 0, 4.2], ['h_over', -3, -31, 60, 4.2], ['h_plant', 6.2, -35, 0, 4.2], ['h_shelf', 2.4, -28.6, 90, 4.2],
+        ['h_bed', 10, -34, 0, 4.2], ['h_wardrobe', 8, -27, 90, 4.2], ['h_over', 13, -25, 100, 4.2], ['h_bed', 19, -34, 0, 4.2], ['h_wardrobe', 17, -26, 90, 4.2], ['h_sofa', 22, -22, 180, 4.2], ['crates', 9, -20.4, 0, 4.2],
+        ['h_bed', 24, -11.2, 0, 4.2], ['h_wardrobe', 15.4, -12.3, 0, 4.2], ['h_sofa', 21, -4, 20, 4.2], ['h_bed', 24, 11.2, 180, 4.2], ['h_wardrobe', 18, 12.3, 180, 4.2], ['h_over', 17, 6, 70, 4.2],
+        ['sandbags', -22.4, -17, 0, 4.2], ['h_sofa', -24.6, -24, 90, 4.2], ['h_plant', -25, -35, 0, 4.2], ['h_table', -14, -33, 0, 4.2], ['h_shelf', -9.2, -23, 90, 4.2], ['crates', -9.5, -15.4, 0, 4.2], ['h_over', -18, -16.6, 0, 4.2],
+      ],
+      one: [
+        ['h_atrium', 0, 0, 0],
+        ['h_desk', -4.2, -23, 90, 0.1], ['h_luggage', 4.4, -30, 80, 0.1], ['h_sofa', 5.6, -21.8, -90, 0.1], ['h_over', 3.2, -17.4, 100, 0.1],
+        ['h_desk', 4.2, 23, -90, 0.1], ['h_shelf', -3.6, 28.6, 0, 0.1], ['h_sofa', -5.6, 21.8, 90, 0.1], ['crates', -3.4, 17.2, 0, 0.1],
+        // A: the ballroom, dance floor with a grand piano
+        ['h_piano', -22.6, -33, 40, 0.1], ['h_table', -10, -33.6, 0, 0.1], ['h_table', -23.6, -26, 60, 0.1], ['h_over', -12.4, -25.2, 80, 0.1], ['h_table', -23.4, -16.6, 0, 0.1], ['h_over', -16.4, -16.6, 0, 0.1], ['h_over', -19.4, -28.6, 40, 0.1], ['h_sofa', -8.1, -25, 90, 0.1], ['h_chandelier', -16, -24.3, 0, 8.2], ['h_plant', -25.2, -35.2, 0, 0.1],
+        // E: the other ballroom has become a store and a field post
+        ['crates', 12.2, 28.4, 0, 0.1], ['crates', 20.4, 20, 60, 0.1], ['hesco', 16, 16.6, 0, 0.1], ['sandbags', 12.4, 23, 90, 0.1], ['sandbags', 20.6, 28.8, 40, 0.1], ['crate', 23.8, 25, 0, 0.1], ['pallets', 9, 33.6, 0, 0.1], ['crates', 23.6, 33.4, 90, 0.1], ['gen', 24, 15.4, 90, 0.1], ['h_chandelier', 16, 24.3, 0, 8.2],
+        // restaurants and kitchens
+        ['h_table', 10.4, -21.8, 0, 0.1], ['h_over', 14.6, -20, 70, 0.1], ['h_table', 19, -22, 40, 0.1], ['h_table', 23.6, -17.4, 90, 0.1], ['h_over', 11.6, -15.6, 10, 0.1], ['h_kitchen', 14, -30.4, 0, 0.1], ['h_shelf', 19.6, -33, 90, 0.1], ['h_wardrobe', 8, -34.8, 0, 0.1],
+        ['h_table', -10.4, 21.8, 0, 0.1], ['h_table', -15.4, 18.6, 70, 0.1], ['h_over', -20, 21, 40, 0.1], ['h_over', -23, 16.4, 100, 0.1], ['h_table', -11.6, 15.6, 10, 0.1], ['h_kitchen', -14, 30.4, 0, 0.1], ['crates', -19.6, 33, 90, 0.1], ['h_wardrobe', -8, 34.8, 180, 0.1],
+        // B: the bar with its billiard table
+        ['h_bar', 23, 0, -90, 0.1], ['h_billiard', 16.6, -8.8, 90, 0.1], ['h_table', 22.4, -9.6, 0, 0.1], ['h_table', 22.6, 9.8, 50, 0.1], ['h_over', 16.4, 4.4, 30, 0.1], ['h_sofa', 16, 11.8, 180, 0.1], ['h_plant', 25, -12, 0, 0.1],
+        // D: the library
+        ['h_shelf', -16.4, -3.4, 0, 0.1], ['h_shelf', -22, -3.4, 0, 0.1], ['h_shelf', -16.4, 3.4, 0, 0.1], ['h_shelf', -22, 3.4, 0, 0.1], ['h_shelf', -24.8, 9, 90, 0.1], ['h_shelf', -24.8, -9, 90, 0.1], ['h_table', -17, 9.4, 0, 0.1], ['h_sofa', -16, -11.8, 0, 0.1], ['h_over', -21.6, -8.4, 60, 0.1],
+      ],
+    },
+    mini: [[196, 178, 140], [196, 178, 140]],
+  },
+  {
+    id: 'ferry', foe: 0.96, name: 'Aurora Ferry', desc: 'Even closer: cabins, narrow corridors and a car deck on a ship at sea.',
+    A: { x: -11.4, z: -24 }, B: { x: 10.6, z: 0 }, indoor: 10, rooms: [28, 70, 3.5], base: 42, flagR: 3.6, view: 58,
+    // the land is only a core inside the hull: the decks carry themselves and the ship stands in open water
+    shape: () => 1.5, post: (x, z) => { const X = Math.abs(x), Z = Math.abs(z); return mix(4.5, -7, ss(0, 3.2, Math.max(X - Math.min(11.7, 11.7 - (Z - 40) * 0.6), Z - 46))); },
+    ground: { base: ['paving', [0.6, 0.66, 0.64]], alt: ['paving', [0.6, 0.66, 0.64]], rock: ['rock', [0.4, 0.42, 0.44]], beach: ['sand', [0.4, 0.42, 0.44]], road: ['paving', [0.6, 0.66, 0.64]], patch: 0, grass: 0, grassCol: ['#6f7238', '#b3a862'] },
+    waves: 2,
+    layout: {
+      cover: [], trees: {}, treeCount: 0, bush: 0, palms: 0, pads: [], roads: [],
+      half: afloat(4.5, [
+        ['f_end', 0, -24, 0], ['f_bow', 0, -43, 0],
+        // the bow
+        ['crates', -9.4, -41.6, 20, 0.1], ['crates', 9.2, -42.2, 70, 0.1], ['sandbags', -4.6, -39.4, 0, 0.1], ['pallets', 3.2, -46.4, 10, 0.1], ['cont', -11.4, -38.2, 0, 0.1, C2],
+        // car deck
+        ['car', -3.2, -31.4, 8, 0.1, '#d9b04a'], ['car', 2.8, -20, 176, 0.1, '#7fa3a8'], ['pallets', -4.4, -16, 0, 0.1], ['crates', 4.6, -33.6, 0, 0.1], ['car', 3.6, -28.2, 184, 0.1, '#a8b0a4'], ['barrier', 0.4, -14.6, 0, 0.1],
+        // stores, corridor, mess and crew room
+        ['f_locker', -10.2, -35.4, 0, 0.1], ['crate', -14, -31.4, 10, 0.1], ['f_locker', -14.6, -20.4, 90, 0.1], ['f_bunk', -14.3, -13.4, 0, 0.1], ['f_locker', -9.6, -17.4, 0, 0.1],
+        // engine room
+        ['f_engine', 11, -30, 90, 0.1], ['f_engine', 9.4, -19.4, 90, 0.1], ['f_locker', 14.6, -33.6, -90, 0.1], ['gen', 7.6, -34.4, 0, 0.1],
+        // cabins
+        ['f_bunk', 5.2, -34.6, 0, 3.5], ['f_bunk', 10.3, -34.6, 0, 3.5], ['f_bunk', 1.9, -25.2, 0, 3.5], ['f_locker', 8.8, -24.5, 180, 3.5], ['f_bunk', 5.2, -19.4, 0, 3.5], ['f_bunk', 10.3, -19.4, 0, 3.5], ['f_locker', 3.6, -12.5, 180, 3.5], ['f_bunk', 10.3, -13.6, 0, 3.5],
+        ['f_bunk', -10.3, -34.6, 0, 3.5], ['f_bunk', -1.9, -34.6, 0, 3.5], ['f_locker', -4.2, -24.5, 180, 3.5], ['f_bunk', -10.3, -25.4, 0, 3.5],
+        ['h_over', 3.2, -31.6, 100, 3.5], ['h_wardrobe', 7.4, -30.5, 180, 3.5], ['f_locker', 6.5, -28.6, 90, 3.5], ['h_table', 8.6, -26.6, 0, 3.5], ['h_sofa', 3.8, -29.4, 0, 3.5], ['f_locker', 1.8, -19.6, 90, 3.5], ['h_over', 8, -22, 30, 3.5], ['f_bunk', 6.6, -23, 0, 3.5], ['h_table', 3.6, -15.8, 0, 3.5], ['h_wardrobe', 8, -12.6, 180, 3.5],
+        ['h_over', -8.6, -31.4, 60, 3.5], ['f_locker', -6.5, -31, -90, 3.5], ['h_sofa', -3.4, -30.6, 180, 3.5], ['h_table', -8.4, -28.4, 0, 3.5], ['f_bunk', -5.4, -25.2, 0, 3.5],
+        // cafe and promenade
+        ['f_counter', -7.6, -22.4, 0, 3.5], ['f_mess', -8.4, -18, 90, 3.5], ['f_mess', -4, -14.6, 0, 3.5], ['h_over', -8.4, -14, 20, 3.5], ['crate', -13.2, -30, 10, 3.5], ['sandbags', -11.9, -21, 90, 3.5], ['crate', 12, -30.4, 0, 3.5], ['f_locker', 14.3, -13.6, -90, 3.5],
+        // lounge
+        ['h_sofa', 10.2, -2.8, -90, 3.5], ['h_table', 7.4, -8.4, 0, 3.5], ['h_over', 7, 1.8, 80, 3.5], ['h_sofa', 9.8, 8, -90, 3.5], ['h_plant', 10.3, 11.2, 0, 3.5], ['sandbags', 12, -5.4, 90, 3.5],
+        // around the flag
+        ['car', -3.4, -9.2, 96, 0.1, '#b5523a'], ['barrier', 1.6, -5, 12, 0.1],
+      ]),
+      one: afloat(4.5, [
+        ['f_mid', 0, 0, 0],
+        // A: the crew mess
+        ['f_mess', -12.6, -26.8, 0, 0.1], ['f_mess', -10.4, -21.4, 90, 0.1], ['h_shelf', -14.6, -24, 90, 0.1], ['h_over', -9.4, -27, 60, 0.1],
+        // E: the same room as a field post
+        ['crates', 12.6, 26.8, 0, 0.1], ['sandbags', 10.4, 21.4, 90, 0.1], ['f_locker', 14.6, 24, -90, 0.1], ['h_over', 9.4, 27, 240, 0.1],
+        // B: the workshop
+        ['f_mess', 12.6, -2.4, 90, 0.1], ['f_locker', 14.6, 2.2, -90, 0.1], ['crate', 8, 3.2, 0, 0.1], ['pallets', 8.2, -3.4, 0, 0.1],
+        // D: the luggage room
+        ['h_luggage', -12.6, 2.4, 90, 0.1], ['f_locker', -14.6, -2.2, 90, 0.1], ['h_luggage', -8.2, -3.2, 0, 0.1], ['pallets', -8.2, 3.4, 0, 0.1],
+        // side rooms: parts store and laundry
+        ['gen', 11, -9.4, 0, 0.1], ['h_shelf', 11, 8.6, 0, 0.1], ['f_locker', 8, 11.5, 180, 0.1], ['h_shelf', -11, -8.6, 0, 0.1], ['crates', -11, 9.4, 0, 0.1], ['f_locker', -8, -11.5, 0, 0.1],
+      ]),
+    },
+    mini: [[92, 122, 130], [160, 176, 172]],
+  },
   {
     id: 'island', foe: 1.27, name: 'Sunset Island', desc: 'Old town, harbour, shipyard and a bunker hill around the red bridge.',
     A: { x: -62, z: -44 }, B: { x: 104, z: -62 },
@@ -275,47 +368,6 @@ export const MAPS: MapDef[] = [
       ],
     },
     mini: [[90, 84, 84], [60, 54, 56]],
-  },
-  {
-    id: 'hotel', foe: 1.03, name: 'Hotel Miramar', desc: 'Close quarters: two floors, a ballroom, a bar and a hall under a glass roof.',
-    A: { x: -16, z: -24.3 }, B: { x: 19, z: 0 }, indoor: 10, base: 46, flagR: 5, view: 74,
-    shape: () => 1.5, post: (x, z) => mix(4.5, -6, ss(0, 14, Math.max(Math.abs(x) - 30, Math.abs(z) - 64))),
-    ground: { base: ['sand', [1.0, 0.95, 0.86]], alt: ['grass', [1.1, 0.95, 0.8]], rock: ['rock', [1.1, 1.02, 0.92]], beach: ['sand', [1, 0.97, 0.92]], road: ['paving', [1, 0.95, 0.88]], patch: 0.35, grass: 0, grassCol: ['#6f7238', '#b3a862'] },
-    waves: 2,
-    layout: {
-      cover: [], trees: {}, treeCount: 0, bush: 0, palms: 26,
-      pads: [{ x: 0, z: 0, hx: 27, hz: 60, h: 4.5, fall: 3, pave: 'stone' }], roads: [],
-      half: [
-        ...YARD, ['h_north', 0, -24.5, 0], ['h_side', 19, 0, 0],
-        // lobby
-        ['h_plant', -6.2, -34.8, 0, 0.1], ['h_plant', 6.2, -34.8, 90, 0.1], ['h_plant', -4.6, -13.9, 0, 0.1], ['h_plant', 4.6, -13.9, 40, 0.1],
-        // atrium
-        ['h_sofa', 4.4, -5.4, 215, 0.1], ['h_over', -3.6, -7.6, 20, 0.1], ['h_plant', 10.9, -11.9, 0, 0.1], ['h_plant', 10.9, 3, 0, 0.1], ['crates', 9.6, -4.6, 80, 0.1], ['h_table', -9.6, -7.2, 30, 0.1],
-        // galleries and corridors upstairs
-        ['h_plant', 11.2, -12.2, 0, 4.2], ['h_sofa', 11.3, 0.3, -90, 4.2], ['h_sofa', -11.3, 9.6, 90, 4.2], ['crate', 10.6, -8.4, 10, 4.2],
-        ['h_sofa', -5.6, -24, 90, 4.2], ['h_sofa', 5.6, -26, -90, 4.2], ['h_table', 0, -22, 0, 4.2], ['h_over', -3, -31, 60, 4.2], ['h_plant', 6.2, -35, 0, 4.2], ['h_shelf', 2.4, -28.6, 90, 4.2],
-        ['h_bed', 10, -34, 0, 4.2], ['h_wardrobe', 8, -27, 90, 4.2], ['h_over', 13, -25, 100, 4.2], ['h_bed', 19, -34, 0, 4.2], ['h_wardrobe', 17, -26, 90, 4.2], ['h_sofa', 22, -22, 180, 4.2], ['crates', 9, -20.4, 0, 4.2],
-        ['h_bed', 24, -11.2, 0, 4.2], ['h_wardrobe', 15.4, -12.3, 0, 4.2], ['h_sofa', 21, -4, 20, 4.2], ['h_bed', 24, 11.2, 180, 4.2], ['h_wardrobe', 18, 12.3, 180, 4.2], ['h_over', 17, 6, 70, 4.2],
-        ['sandbags', -22.4, -17, 0, 4.2], ['h_sofa', -24.6, -24, 90, 4.2], ['h_plant', -25, -35, 0, 4.2], ['h_table', -14, -33, 0, 4.2], ['h_shelf', -9.2, -23, 90, 4.2], ['crates', -9.5, -15.4, 0, 4.2], ['h_over', -18, -16.6, 0, 4.2],
-      ],
-      one: [
-        ['h_atrium', 0, 0, 0],
-        ['h_desk', -4.2, -23, 90, 0.1], ['h_luggage', 4.4, -30, 80, 0.1], ['h_sofa', 5.6, -21.8, -90, 0.1], ['h_over', 3.2, -17.4, 100, 0.1],
-        ['h_desk', 4.2, 23, -90, 0.1], ['h_shelf', -3.6, 28.6, 0, 0.1], ['h_sofa', -5.6, 21.8, 90, 0.1], ['crates', -3.4, 17.2, 0, 0.1],
-        // A: the ballroom, dance floor with a grand piano
-        ['h_piano', -22.6, -33, 40, 0.1], ['h_table', -10, -33.6, 0, 0.1], ['h_table', -23.6, -26, 60, 0.1], ['h_over', -12.4, -25.2, 80, 0.1], ['h_table', -23.4, -16.6, 0, 0.1], ['h_over', -16.4, -16.6, 0, 0.1], ['h_over', -19.4, -28.6, 40, 0.1], ['h_sofa', -8.1, -25, 90, 0.1], ['h_chandelier', -16, -24.3, 0, 8.2], ['h_plant', -25.2, -35.2, 0, 0.1],
-        // E: the other ballroom has become a store and a field post
-        ['crates', 12.2, 28.4, 0, 0.1], ['crates', 20.4, 20, 60, 0.1], ['hesco', 16, 16.6, 0, 0.1], ['sandbags', 12.4, 23, 90, 0.1], ['sandbags', 20.6, 28.8, 40, 0.1], ['crate', 23.8, 25, 0, 0.1], ['pallets', 9, 33.6, 0, 0.1], ['crates', 23.6, 33.4, 90, 0.1], ['gen', 24, 15.4, 90, 0.1], ['h_chandelier', 16, 24.3, 0, 8.2],
-        // restaurants and kitchens
-        ['h_table', 10.4, -21.8, 0, 0.1], ['h_over', 14.6, -20, 70, 0.1], ['h_table', 19, -22, 40, 0.1], ['h_table', 23.6, -17.4, 90, 0.1], ['h_over', 11.6, -15.6, 10, 0.1], ['h_kitchen', 14, -30.4, 0, 0.1], ['h_shelf', 19.6, -33, 90, 0.1], ['h_wardrobe', 8, -34.8, 0, 0.1],
-        ['h_table', -10.4, 21.8, 0, 0.1], ['h_table', -15.4, 18.6, 70, 0.1], ['h_over', -20, 21, 40, 0.1], ['h_over', -23, 16.4, 100, 0.1], ['h_table', -11.6, 15.6, 10, 0.1], ['h_kitchen', -14, 30.4, 0, 0.1], ['crates', -19.6, 33, 90, 0.1], ['h_wardrobe', -8, 34.8, 180, 0.1],
-        // B: the bar with its billiard table
-        ['h_bar', 23, 0, -90, 0.1], ['h_billiard', 16.6, -8.8, 90, 0.1], ['h_table', 22.4, -9.6, 0, 0.1], ['h_table', 22.6, 9.8, 50, 0.1], ['h_over', 16.4, 4.4, 30, 0.1], ['h_sofa', 16, 11.8, 180, 0.1], ['h_plant', 25, -12, 0, 0.1],
-        // D: the library
-        ['h_shelf', -16.4, -3.4, 0, 0.1], ['h_shelf', -22, -3.4, 0, 0.1], ['h_shelf', -16.4, 3.4, 0, 0.1], ['h_shelf', -22, 3.4, 0, 0.1], ['h_shelf', -24.8, 9, 90, 0.1], ['h_shelf', -24.8, -9, 90, 0.1], ['h_table', -17, 9.4, 0, 0.1], ['h_sofa', -16, -11.8, 0, 0.1], ['h_over', -21.6, -8.4, 60, 0.1],
-      ],
-    },
-    mini: [[196, 178, 140], [196, 178, 140]],
   },
 ];
 

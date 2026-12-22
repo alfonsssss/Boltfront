@@ -1,6 +1,6 @@
 // Pictures for the map picker (public/maps/<map>.jpg): the middle flag from above, half a minute into a battle.   node tools/mapcards.cjs [map ...]
 const { chromium } = require('playwright'); const { execFileSync } = require('child_process');
-const VIEW = { island: [[-38, 30, -46], [2, 6, 4]], snow: [[-34, 22, -44], [2, 4, 4]], canyon: [[-14, 34, -62], [2, 6, 0]], volcano: [[-44, 42, -52], [0, 16, 2]] };
+const VIEW = { island: [[-38, 30, -46], [2, 6, 4]], snow: [[-34, 22, -44], [2, 4, 4]], canyon: [[-14, 34, -62], [2, 6, 0]], volcano: [[-44, 42, -52], [0, 16, 2]], ferry: [[-33, 19, -56], [1, 6, -14]] };
 (async () => {
   const maps = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(VIEW), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   for (const m of maps) {

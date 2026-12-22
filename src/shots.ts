@@ -49,7 +49,7 @@ class Tris {
     if (found < 0) return -1; hitTri = found; return best;
   }
 }
-const stack = new Int32Array(256); let hitTri = 0;
+const stack = new Int32Array(256); let hitTri = 0, facing = 0, layer = 0;
 
 export interface Piece { /** broken props are switched off */ on: boolean; t: Tris; inv: Float32Array; m: THREE.Matrix4; id: number }
 const cache = new WeakMap<THREE.BufferGeometry, Tris>(), CELL = 8, HALF = 220, N = (HALF * 2) / CELL, grid: Piece[][] = Array.from({ length: N * N }, () => []);
@@ -89,10 +89,18 @@ export function rayShots(ox: number, oy: number, oz: number, dx: number, dy: num
     const next = Math.min(tx, tz); if (next > best) break;
     if (tx < tz) { ci += si; tx += tdx; if (ci < 0 && si < 0 || ci >= N && si > 0) break; } else { cj += sj; tz += tdz; if (cj < 0 && sj < 0 || cj >= N && sj > 0) break; }
   }
+  if (bp) layer = bp.t.lay[bt];
   if (mark && bp) {
     const q = marks[mk++ % marks.length], T = bp.t.tri, i = bt * 9; q.x = ox + dx * best; q.y = oy + dy * best; q.z = oz + dz * best; q.layer = bp.t.lay[bt];
-    q.n.set(T[i + 3] - T[i], T[i + 4] - T[i + 1], T[i + 5] - T[i + 2]); ev.set(T[i + 6] - T[i], T[i + 7] - T[i + 1], T[i + 8] - T[i + 2]); q.n.cross(ev).transformDirection(bp.m); if (q.n.x * dx + q.n.y * dy + q.n.z * dz > 0) q.n.negate();
+    q.n.set(T[i + 3] - T[i], T[i + 4] - T[i + 1], T[i + 5] - T[i + 2]); ev.set(T[i + 6] - T[i], T[i + 7] - T[i + 1], T[i + 8] - T[i + 2]); q.n.cross(ev).transformDirection(bp.m); facing = q.n.x * dx + q.n.y * dy + q.n.z * dz; if (q.n.x * dx + q.n.y * dy + q.n.z * dz > 0) q.n.negate();
   }
   return best;
 }
 const ev = new THREE.Vector3();
+/** A bullet has met a model at distance t: how thick is what stands there? Looks back from `max` metres behind the surface; the far side faces away from the shooter.
+ * Returns the thickness, or -1 when it is thicker than that (or a single sheet that never ends). The layer (material) is left in `lastLayer()`. */
+export function thickness(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t: number, max: number) {
+  const e = t + max, back = rayShots(ox + dx * e, oy + dy * e, oz + dz * e, -dx, -dy, -dz, max + 0.01, true); if (back > max || facing > 0) return -1;
+  return max - back;
+}
+export const lastLayer = () => layer;

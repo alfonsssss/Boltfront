@@ -6,6 +6,7 @@ import { addSolid, fits, near, Solid, toggleSolid } from './solids';
 import { addShot, rayPiece, type Piece } from './shots';
 import { shared } from './gfx';
 import type { FX } from './fx';
+import { CUR } from './maps';
 
 // Breakable props (crates, fuel drums, fences) and ambient life: birds, tyre tracks, distant smoke, rain.
 // Buildings and cover come from the map layout (maps.ts, terrain.ts).
@@ -48,7 +49,7 @@ export class World {
         const a = rr() * Math.PI * 2, d = pt.r * 0.4 + rr() * (pt.r + 10), x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d; if (!free(x, z) || !by(x, z) || roadAt(x, z) > 0.5) continue; n++;
         const t: DType = rr() < 0.55 ? 'crate' : 'barrel', b = rr() * 6; for (let q = 0; q < 3; q++) if (q < 2 || rr() < 0.5) add(q === 1 && rr() < 0.4 ? (t === 'crate' ? 'barrel' : 'crate') : t, x + Math.cos(b + q * 1.05) * (q ? 0.95 : 0), z + Math.sin(b + q * 1.05) * (q ? 0.95 : 0), b + q * 0.4);
       }
-      for (let k = 0, n = 0; k < 30 && n < 2; k++) { // a run of fence, three lengths in line
+      for (let k = 0, n = 0; k < 30 && n < 2 && CUR.id !== 'ferry'; k++) { // a run of fence, three lengths in line
         const a = rr() * Math.PI * 2, d = pt.r + 6 + rr() * 14, x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d, tx = Math.cos(a + Math.PI / 2), tz = Math.sin(a + Math.PI / 2);
         if ([-1, 0, 1].some((q) => { const fx = x + tx * q * 2.4, fz = z + tz * q * 2.4; return !free(fx, fz) || roadAt(fx, fz) > 0.2 || normalAt(fx, fz).y < 0.97; })) continue; n++;
         for (const q of [-1, 0, 1]) add('fence', x + tx * q * 2.4, z + tz * q * 2.4, -a - Math.PI / 2);

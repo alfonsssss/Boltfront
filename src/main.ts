@@ -43,7 +43,7 @@ async function boot() {
   // The page already shows the menu (index.html, #pre). Everything below happens behind it, side by side: downloads, the SDK and the ground of the map.
   const pre = (window as any).__pre as { go: boolean; progress(p: number): void }; onProgress((p) => pre.progress(p));
   progress('ground', 0, 2); progress('build', 0, 2); progress('draw', 0, 2);
-  const guess = pickMap(mapFromUrl() ?? loadSave().map); applyMap(guess); setFlagY((p) => pointY(POINTS.indexOf(p as any)));
+  const guess = pickMap(mapFromUrl() ?? loadSave().start); applyMap(guess); setFlagY((p) => pointY(POINTS.indexOf(p as any)));
   let kit = Promise.all([loadKit(guess.id, true), soldierMod.loadSoldiers(), vehiclesMod.loadVehicles(), loadGunModels('guns_a', true), ...[loadSave().prim, loadSave().sec ?? 'm1911', loadSave().gad].map((id) => loadGun(id, true))]) as Promise<unknown>;
   const sdk = Platform.init().then(() => Platform.loadingStart()); // the SDK only exists after init: Loading Start must come after it
   await breathe(); await planTerrain(); mark('ground'); await sdk; mark('sdk');
@@ -81,7 +81,7 @@ async function boot() {
   scene.add(sky);
   const { sun, hemi, fill } = buildLights(scene, quality);
 
-  if (!mapFromUrl() && save.map && save.map !== guess.id && MAPS.some((m) => m.id === save.map)) { applyMap(pickMap(save.map)); kit = Promise.all([kit, loadKit(CUR.id, true)]); await planTerrain(); } // the CrazyGames account remembers another map than this browser
+  if (!mapFromUrl() && save.start && save.start !== guess.id && MAPS.some((m) => m.id === save.start)) { applyMap(pickMap(save.start)); kit = Promise.all([kit, loadKit(CUR.id, true)]); await planTerrain(); } // the CrazyGames account remembers another map than this browser
   hookShadowPass(scene, sun);
   mark('renderer'); await kit; mark('models'); soldierMod.attachSoldiers(scene); await buildTerrain(scene); mark('terrain');
   await buildNav(); mark('nav');
