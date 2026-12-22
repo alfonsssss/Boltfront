@@ -7,6 +7,7 @@ import { clouds } from './smoke';
 import { buildGun, worldGun, worldGunMat, gunReady } from './guns';
 import { isAir, type Vehicle } from './vehicles';
 import { floorAt, lineOfSight, world, POINTS } from './terrain';
+import { ceilingAt } from './solids';
 import { buildViewArms } from './robot';
 import { sfx } from './audio';
 
@@ -36,7 +37,7 @@ export class Gear {
   /** something thrown came to rest against the world (or on a vehicle) */
   land(r: Rocket, p: THREE.Vector3, veh: Vehicle | null) {
     const g = this.g, f = floorAt(p.x, p.z, p.y + 0.4);
-    if (r.gad.id === 'smoke') { clouds.push({ x: p.x, y: Math.max(p.y, f) + 1.6, z: p.z, r: SMOKE.radius, t: 0, life: SMOKE_T }); sfx.hiss(g.player.pos.distanceTo(p), p); this.free(r.m as THREE.Mesh); return; }
+    if (r.gad.id === 'smoke') { clouds.push({ floor: f, ceil: Math.min(1e4, ceilingAt(p.x, p.z, f + 0.5)), x: p.x, y: Math.max(p.y, f) + 1.6, z: p.z, r: SMOKE.radius, t: 0, life: SMOKE_T }); sfx.hiss(g.player.pos.distanceTo(p), p); this.free(r.m as THREE.Mesh); return; }
     const m = r.m as THREE.Mesh;
     if (r.gad.id === 'ammobox') { m.position.set(p.x, f, p.z); m.rotation.set(0, Math.random() * 6, 0); this.boxes.push({ m, team: r.team, owner: r.owner, t: 40, tick: 0, got: new Set() }); return; }
     const c: Charge = { m, owner: r.owner, gad: r.gad, t: 0, on: veh, off: new THREE.Vector3(), auto: r.owner.isPlayer && !g.autopilot ? 90 : 1.6 };
@@ -102,7 +103,7 @@ export class Gear {
     const g = this.g, p = g.player;
     for (let i = clouds.length - 1; i >= 0; i--) {
       const c = clouds[i]; c.t += dt; if (c.t >= c.life) { clouds.splice(i, 1); continue; }
-      const left = c.life - c.t; g.fx.cloud(c.x, c.y, c.z, c.r, c.t < 1.4 ? 46 * dt : left > 4 ? 13 * dt : 0);
+      const left = c.life - c.t; g.fx.cloud(c.x, c.y, c.z, c.r, c.t < 1.4 ? 90 * dt : left > 4 ? 26 * dt : 0, c.floor, c.ceil);
     }
     for (const c of [...this.charges]) {
       c.t += dt; if (c.on) { if (!c.on.alive) c.auto = 0; c.m.position.copy(c.off).applyAxisAngle(tv.set(0, 1, 0), c.on.yaw).add(c.on.pos); }

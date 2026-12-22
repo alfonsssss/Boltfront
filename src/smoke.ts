@@ -1,5 +1,5 @@
 // Smoke clouds: a ball nobody sees through. terrain.lineOfSight asks here, so bots lose sight exactly like a person does.
-export interface Cloud { x: number; y: number; z: number; r: number; t: number; life: number }
+export interface Cloud { x: number; y: number; z: number; r: number; t: number; life: number; floor?: number; ceil?: number }
 export const clouds: Cloud[] = [];
 /** does the line from a to b pass through a cloud for more than a metre and a half? */
 export function smokeBetween(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {

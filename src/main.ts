@@ -187,7 +187,7 @@ async function boot() {
 
   const startPlay = () => {
     initAudio(); applySound();
-    if (state === 'start') { game.equipPlayer(); tut.begin(!save.tut && !game.autopilot, !helpChipShown, game); helpChipShown = true; } // first battle ever: short tutorial; first battle of a session: 'Press H for help' chip
+    if (state === 'start') { game.equipPlayer(); if (save.tut && save.startIn && !game.autopilot) game.startInVehicle(game.vehicles.find((v) => v.team === 0 && v.alive && v.spec.kind === save.startIn)); tut.begin(!save.tut && !game.autopilot, !helpChipShown, game); helpChipShown = true; } // first battle ever: short tutorial; first battle of a session: 'Press H for help' chip
     hide(); state = 'play'; input.lookX = input.lookY = 0; // mouse movement on the result screen must not turn the soldier
     requestLock();
     Platform.gameplayStart();
@@ -239,8 +239,13 @@ async function boot() {
   /** deploy points as a row of buttons: HQ, own flags, squad mates (the ones in a fight are greyed out) */
   const spotsHtml = () => {
     const opts = game.spawnOptions().filter((o) => o.ok || !o.squad);
-    if (game.playerSpawnPoint === -2 || !opts.some((o) => o.key === game.playerSpawnPoint && o.ok)) game.playerSpawnPoint = game.defaultSpawn();
+    if (game.playerSpawnPoint === -2 || ![...opts, ...game.vehicleSpawns()].some((o) => o.key === game.playerSpawnPoint && o.ok)) game.playerSpawnPoint = game.defaultSpawn();
     return '<span>Deploy at</span>' + opts.map((o) => `<button class="spot ${o.key === game.playerSpawnPoint ? 'sel' : ''} ${o.ok ? '' : 'off'}" data-pi="${o.key}"${o.ok ? '' : ` disabled title="${o.why.toLowerCase()}"`}>${o.key === -1 ? 'Base' : o.label}</button>`).join('');
+  };
+  /** second row: start in one of the team's vehicles; a destroyed one shows when it is back */
+  const ridesHtml = () => {
+    const v = game.vehicleSpawns(); if (!v.length) return '';
+    return '<span>or start in</span>' + v.map((o) => `<button class="spot ${o.key === game.playerSpawnPoint ? 'sel' : ''} ${o.ok ? '' : 'off'}" data-pi="${o.key}"${o.ok ? '' : ' disabled'}>${o.label}${o.ok ? '' : ` <small>${o.why}</small>`}</button>`).join('');
   };
   const pickSpot = (e: Event) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('.spot'); if (!b || b.classList.contains('off')) return;
@@ -254,10 +259,11 @@ async function boot() {
     show(`<div class="strip">
       <div class="sby">${killer ? `Taken down by<b class="${foe ? 'e' : ''}">${killer}</b>${foe ? (k!.vehicle ? k!.vehicle.spec.name.toLowerCase() : k!.prim.name) : ''}` : '<b>Redeploy</b>Pick where to go back in'}</div>
       <button class="go sgo"><span>DEPLOY</span>${touch ? '' : '<kbd>Space</kbd>'}</button>
-      <div class="sright">${game.race ? `<span>Gun ${game.race.at(game.player) + 1} of ${RACE_GUNS.length}<b>${game.race.weapon(game.player).name}</b></span>` : `<div class="spots">${spotsHtml()}</div><button class="b2 sload">Loadout</button>`}</div>
+      <div class="sright">${game.race ? `<span>Gun ${game.race.at(game.player) + 1} of ${RACE_GUNS.length}<b>${game.race.weapon(game.player).name}</b></span>` : `<div class="spots">${spotsHtml()}</div>`}</div>
+      ${game.race ? '' : `<div class="srow"><div class="spots rides">${ridesHtml()}</div><button class="b2 sload">Loadout</button></div>`}
     </div>`);
     overlay.classList.add('dead'); document.body.classList.add('is-dead');
-    overlay.querySelector('.spots')?.addEventListener('click', pickSpot);
+    overlay.querySelectorAll('.spots').forEach((q) => q.addEventListener('click', pickSpot));
     overlay.querySelector('.sgo')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
     overlay.querySelector('.sload')?.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click(); const old = overlay.querySelector('.lpanel'); if (old) { old.remove(); return; }
@@ -435,7 +441,7 @@ async function boot() {
       deployT -= dt;
       if (left <= 0.01 && (deployWanted || (game.autopilot && deployT < -6))) deploy(); // idle deploy only for autopilot tests: the player chooses when to go back in
       spotRefresh -= dt; // squad mates move and get into fights: refresh the deploy points a few times a second
-      if (spotRefresh <= 0) { spotRefresh = 0.3; const box = overlay.querySelector('.spots'), h = spotsHtml(); if (box && box.innerHTML !== h) box.innerHTML = h; }
+      if (spotRefresh <= 0) { spotRefresh = 0.3; for (const [sel, f] of [['.sright .spots', spotsHtml], ['.rides', ridesHtml]] as const) { const box = overlay.querySelector(sel), h = f(); if (box && box.innerHTML !== h) box.innerHTML = h; } }
     }
     if ((window as any).__view) (window as any).__view(camera); else game.updateCamera(dt);
     if (state === 'start') game.viewGun.visible = false; // the menu shows the battlefield, not the gun

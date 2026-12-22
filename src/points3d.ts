@@ -129,7 +129,7 @@ export function buildPointVisuals(parent: THREE.Object3D): PointVis[] {
 }
 
 /** owner -1/0/1, ctl -1..1 (positive = Tide progress) */
-export function updatePointVis(v: PointVis, owner: number, ctl: number, contested: boolean, cam: THREE.Vector3, time: number) {
+export function updatePointVis(v: PointVis, owner: number, ctl: number, contested: boolean, cam: THREE.Vector3, time: number, aim = 0) {
   const own = owner >= 0 ? TC[owner] : NEUTRAL;
   v.ringU.uOwn.value.copy(own);
   v.ringU.uCap.value.copy(ctl >= 0 ? TC[0] : TC[1]);
@@ -143,7 +143,7 @@ export function updatePointVis(v: PointVis, owner: number, ctl: number, conteste
   v.beacon.scale.setScalar(0.35 + d * 0.01);
   const hm = v.holo.material as THREE.SpriteMaterial;
   hm.color.copy(own);
-  hm.opacity = Math.min(1, Math.max(0, (d - 10) / 10)) * Math.min(1, Math.max(0.35, (260 - d) / 120));
+  hm.opacity = Math.min(1, Math.max(0, (d - 10) / 10)) * Math.min(1, Math.max(0.35, (260 - d) / 120)) * (1 - 0.8 * aim); // out of the way while aiming down sights
   v.holo.scale.setScalar(2.2 + d * 0.018);
   v.holo.position.y = v.pos.y + 10.5 + Math.sin(time * 1.5 + v.pos.x) * 0.25;
 }

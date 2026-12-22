@@ -4,7 +4,7 @@ import { height, normalAt, lineOfSight, rayHitWorld, obstacles, POINTS, BASES, M
 import { CUR, waveFlag } from './maps';
 import { floorMat } from './surface';
 import { BODY_H, ceilingAt, fits, near, pushOut, STEP_UP } from './solids';
-import { animateGun, gunReady } from './guns';
+import { animateGun, gunReady, loadGun } from './guns';
 import { rimMaterial } from './style3d';
 import { buildRobot, animateRobot, setGun, setRobotFade, setRobotDamaged, strideOf, setXray, RobotModel, TEAM_COLORS, setHitFrom, startDeath, resetSoldier, updateDying, buildViewArms } from './robot';
 import { buildGun } from './guns';
@@ -41,7 +41,9 @@ export const BLEED = [0.06, 0.08];
 /** FRONTLINE time cap (s): more tickets wins */
 export const FL_CAP = 420;
 export const MATCH = { short: { final: 240, cap: 360 }, long: { final: 540, cap: 720 } };
-export interface SpawnOpt { key: number; x: number; z: number; yaw: number; label: string; ok: boolean; why: string; squad: boolean }
+export interface SpawnOpt { key: number; x: number; z: number; yaw: number; label: string; ok: boolean; why: string; squad: boolean; veh?: Vehicle }
+/** what the player can start in, in the order of the buttons */
+const RIDES: [VKind, string][] = [['jet', 'Jet'], ['heli', 'Gunship'], ['tank', 'Tank'], ['buggy', 'Buggy'], ['boat', 'Boat']];
 // how much easier enemies go on the player: chance to hit, damage per hit, blast damage (and the most one blast can take)
 // (team: how well enemies hit the rest of the player's team; this is what decides who wins, the others decide how often the player falls)
 const DIFF = [{ chance: 0.42, dmg: 0.3, blast: 0.35, cap: 45, team: 0.8 }, { chance: 0.55, dmg: 0.4, blast: 0.5, cap: 60, team: 1 }, { chance: 0.85, dmg: 0.7, blast: 0.85, cap: 999, team: 1.1 }];
@@ -437,6 +439,39 @@ export class Game {
     for (const m of this.squad) { if (!m.alive) continue; const why = this.safeMate(m); o.push({ key: 100 + m.id, x: m.pos.x, z: m.pos.z, yaw: m.yaw, label: m.name, ok: !why, why, squad: true }); }
     return o;
   }
+  /** own vehicles the player can start in, one per kind (key 200 + its place in RIDES). A parked one first, else one a bot drives: the bot hands it over. */
+  vehicleSpawns(): SpawnOpt[] {
+    if (this.race) return [];
+    const out: SpawnOpt[] = [];
+    RIDES.forEach(([kind, label], i) => {
+      const all = this.vehicles.filter((v) => v.team === 0 && v.spec.kind === kind && v.respawnT < 1e6); if (!all.length) return;
+      const rank = (v: Vehicle) => !v.alive ? 1000 + v.respawnT : ((v.driver as Unit | null)?.isPlayer ? 900 : v.driver ? 10 : 0) + (1 - v.hp / v.spec.hp);
+      const v = all.reduce((a, b) => rank(b) < rank(a) ? b : a), ok = v.alive && !(v.driver as Unit | null)?.isPlayer;
+      out.push({ key: 200 + i, veh: v, x: v.pos.x, z: v.pos.z, yaw: v.yaw, label, ok, why: ok ? '' : `${Math.max(1, Math.ceil(v.respawnT))} s`, squad: false });
+    });
+    return out;
+  }
+  /** put the player in the driver's seat of an own vehicle; a jet always starts fresh in the air over the HQ, nose towards the island.
+   *  One taken over in the middle of a fight (or badly damaged) is brought in fresh at the HQ instead, so the player never starts in a wreck. False when it can't be used right now. */
+  startInVehicle(v: Vehicle | undefined) {
+    const u = this.player; if (!v || !v.alive || v.team !== u.team || u.vehicle || !u.alive) return false;
+    const bot = v.driver as Unit | null; if (bot?.isPlayer) return false;
+    if (bot) { this.exitVehicle(bot); this.spawn(bot); }
+    const hot = v.spec.kind === 'jet' || v.hp < v.spec.hp * 0.6 || this.units.some((e) => e.alive && e.team !== u.team && e.pos.distanceToSquared(v.pos) < 60 * 60);
+    if (hot) this.resetVehicle(v);
+    if (v.claimedBy) { (v.claimedBy as Unit).claim = null; v.claimedBy = null; }
+    if (v.spec.kind === 'jet') {
+      v.yaw = Math.atan2(-v.pos.x, -v.pos.z); let top = WATER;
+      for (let d = 0; d <= 160; d += 8) top = Math.max(top, height(v.pos.x + Math.sin(v.yaw) * d, v.pos.z + Math.cos(v.yaw) * d));
+      v.pos.y = top + 32; v.air = true; v.speed = 46;
+      v.jp = 0; v.roll = 0; v.quat.setFromEuler(new THREE.Euler(0, v.yaw, 0)); v.root.position.copy(v.pos); v.root.quaternion.copy(v.quat);
+    }
+    else if ((v.spec.kind === 'tank' || v.spec.kind === 'buggy') && Math.hypot(v.pos.x - v.home.x, v.pos.z - v.home.z) < 3) { // out of the shed, so the camera has a clear view
+      v.pos.x += Math.sin(v.yaw) * 11; v.pos.z += Math.cos(v.yaw) * 11; v.pos.y = height(v.pos.x, v.pos.z); v.root.position.copy(v.pos);
+    }
+    this.enterVehicle(u, v); u.pos.copy(v.pos); u.yaw = this.camYaw = v.yaw; this.camPitch = v.spec.kind === 'jet' ? 0 : -0.05; this.nearVehicle = null;
+    return true;
+  }
   /** the usable spawn option closest to the current front */
   defaultSpawn() {
     const f = POINTS[this.fronts[0][0]]; let best = -1, bd = 1e9;
@@ -456,6 +491,8 @@ export class Game {
   spawn(u: Unit, initial = false) {
     let spot: { x: number; z: number; pi: number } = { ...BASES[u.team], pi: -1 };
     let mate: Unit | null = null; const race = this.race?.spawnSpot(u);
+    const ride = u.isPlayer && !this.autopilot && this.playerSpawnPoint >= 200 ? this.vehicleSpawns().find((o) => o.ok && o.key === this.playerSpawnPoint)?.veh : undefined;
+    if (u.isPlayer && this.playerSpawnPoint >= 200) this.playerSpawnPoint = -1;
     if (race) { /* everyone for themselves: the place is already chosen */ }
     else if (u.isPlayer && !this.autopilot && this.mode === 'waves') {
       const k = this.playerSpawnPoint; if (k >= 100) { const m = this.squad.find((q) => q.id === k - 100); if (m && !this.safeMate(m)) mate = m; }
@@ -515,7 +552,7 @@ export class Game {
     setGun(u.model, gk(u.prim));
     u.model.root.visible = !u.isPlayer || true;
     this.race?.arm(u);
-    if (u.isPlayer) { if (!race) this.initSlots(); this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; }
+    if (u.isPlayer) { if (!race) this.initSlots(); this.camYaw = u.yaw; this.camPitch = -0.05; this.killer = null; this.slideT = 0; this.dashT = 0; this.mantleT = -1; this.killcamT = 0; this.startInVehicle(ride); }
   }
 
   /** fresh = a new battle: the player starts with full health for the (possibly new) class */
@@ -638,7 +675,7 @@ export class Game {
   }
   private viewLeft: { o: THREE.Object3D; p: THREE.Vector3; r: THREE.Euler; m: THREE.Vector3 } | null = null;
   setViewGun(id: string) {
-    const have = gunReady(id.split('|')[0]); if (this.viewGunId === id && this.viewReady === have) return; this.viewReady = have;
+    const have = gunReady(id.split('|')[0]); if (!have) void loadGun(id.split('|')[0]); /* the gun in your hands is fetched before the rest */ if (this.viewGunId === id && this.viewReady === have) return; this.viewReady = have;
     this.viewGun.clear();
     const sc = this.viewPistol = SECONDARIES.some((w) => w.id === id.split('|')[0]), S = sc ? 0.8 : 0.54;
     const g = buildGun(id, '#8ff8ff', false, '#3f7f9c'); g.rotation.y = Math.PI; g.scale.setScalar(S); // camera looks down -Z
@@ -1547,7 +1584,7 @@ export class Game {
         } else { this.events.push({ type: 'neutral', data: { point: p.name, team: prevOwner } }); if (prevOwner === 0) this.radio(0, `They're taking ${p.name}! Need backup!`); for (const c of this.crates) if (c.pi === i) c.lamp.color.set('#aaaaaa'); }
       }
       // visuals
-      updatePointVis(this.pointVis[i], s.owner, s.ctl, s.contested, this.camera.position, this.time);
+      updatePointVis(this.pointVis[i], s.owner, s.ctl, s.contested, this.camera.position, this.time, this.player.alive && !this.player.vehicle ? this.aimZoom : 0);
     }
     // ticket bleed: holding more points drains the other team. 1 point behind = slow, 2+ behind = fast; doubled in the final battle
     if (this.mode === 'waves') return;
@@ -1838,7 +1875,7 @@ export class Game {
       const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none', launcher = this.sightType === 'launcher';
       const pis = this.viewPistol && !gad;
       const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.07, hy = (pis ? -0.15 : -0.19) + bobY + idle + rl * 0.03 - sp * 0.05 - this.swayY * 0.4, hz = (pis ? -0.36 : -0.3) + k;
-      const eye = pis ? 0.4 : this.sightType === 'iron' ? 0.31 : scoped ? 0.16 : 0.3; // chunky toy guns sit a bit further from the eye so they don't fill the screen
+      const eye = pis ? 0.3 : this.sightType === 'iron' ? 0.19 : scoped ? 0.16 : 0.17; // close to the eye: the window fills the middle of the view and the stock is out of sight
       const ax = noSight ? 0.14 : launcher ? 0.17 + bobX * 0.15 : bobX * 0.15, ay = noSight ? -0.16 : launcher ? -0.24 + bobY * 0.2 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : launcher ? -0.42 + k * 0.6 : -eye + this.sightZ + k * 0.6;
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);
       // pitch: recoil + reload tilt + sprint lowered; yaw/roll: sway and sprint cant
