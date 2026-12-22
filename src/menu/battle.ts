@@ -17,7 +17,7 @@ export function battleScreen(n: Nav): Screen {
       const s = ctx.save, mode = s.opts.mode ?? 'conquest';
       return `<div class="bmaps">${MAPS.map((m) => `<button class="bmap ${m.id === CUR.id ? 'sel' : ''}" data-mapid="${m.id}"><img alt="" src="${ctx.mapImg(m.id)}"><span><b>${m.name}</b>${m.desc}</span></button>`).join('')}</div>
         <div class="bmodes">${MODES.map((m) => `<button class="bmode ${m.id === mode ? 'sel' : ''}" data-m="${m.id}"><b>${m.name}${m.id === 'waves' && s.waveBest ? ` <em>best: wave ${s.waveBest}</em>` : ''}</b><span>${m.line}</span></button>`).join('')}</div>
-        ${more ? `<div class="bmore"><div class="mrow"><span>Weather</span>${segs('data-wx', WEATHER.map(([v, t]) => ({ v, t })), s.weather ?? 'random')}</div>${mode === 'waves' ? '' : SETS.map((st) => `<div class="mrow"><span>${st.label}</span>${segs(`data-k="${st.key}" data-v`, st.vals, s.opts[st.key])}</div>`).join('')}</div>` : ''}
+        ${more ? `<div class="bmore"><div class="mrow"><span>Weather</span>${segs('data-wx', WEATHER.map(([v, t]) => ({ v, t })), s.weather ?? 'random')}</div>${mode === 'waves' ? '' : SETS.filter((q) => mode !== 'arms' || q.key === 'difficulty').map((st) => `<div class="mrow"><span>${st.label}</span>${segs(`data-k="${st.key}" data-v`, st.vals, s.opts[st.key])}</div>`).join('')}</div>` : ''}
         <div class="mfoot"><button class="b2 bmoret" aria-expanded="${more}">${more ? 'Fewer settings' : 'More settings'}</button><button class="go bplay">${ICON.play}<span>PLAY</span></button></div>`;
     },
     bind: (el, r) => {

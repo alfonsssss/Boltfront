@@ -16,7 +16,7 @@ export class Tactics {
   constructor(g: Game) { this.g = g; }
 
   update(dt: number) {
-    if (this.g.mode === 'waves') return;
+    if (this.g.mode === 'waves' || this.g.mode === 'arms') return;
     for (let team = 0; team < 2; team++) {
       this.t[team] -= dt;
       const k = this.g.fronts[team].join() + '|' + this.g.defendPt[team];

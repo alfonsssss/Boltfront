@@ -24,6 +24,7 @@ import { TEAM_COLORS, setPlayerSkin } from './robot';
 import { applyAtt, allowed } from './attach';
 import { loadGunModels, loadGun, loadAllGuns } from './guns';
 import { STREAKS, streakById } from './streaks';
+import { RACE_GUNS } from './race';
 import { SHOP, ShopId } from './waves';
 import { DailySave, ensureDay, chById, battleValue, skinReward, XP_REWARD } from './daily';
 import { ladder, nextStep } from './attach';
@@ -98,6 +99,7 @@ async function boot() {
   let game: Game; let preview: GunPreview | null = null; let garage: RobotPreview | null = null;
   const applyLoadout = () => {
     if (!game) return;
+    game.tune = (w) => applyAtt(w, save.att?.[w.id]);
     game.playerPrim = applyAtt(PRIMARIES.find((w) => w.id === save.prim) ?? PRIMARIES[0], save.att?.[save.prim]);
     game.playerSec = applyAtt(SECONDARIES.find((w) => w.id === save.sec) ?? SECONDARIES[0], save.att?.[save.sec ?? 'm1911']);
     game.playerGad = GADGETS.find((w) => w.id === save.gad) ?? GADGETS[0];
@@ -195,7 +197,7 @@ async function boot() {
     state = 'paused';
     Platform.gameplayStop(); document.body.classList.add('in-menu');
     menu.pause({
-      canRedeploy: game.player.alive && !game.over,
+      canRedeploy: game.player.alive && !game.over && !game.race,
       resume: () => startPlay(),
       redeploy: () => { sfx.click(); hide(); state = 'play'; game.redeploy(); },
       restart: () => { newGame(); startPlay(); },
@@ -252,12 +254,12 @@ async function boot() {
     show(`<div class="strip">
       <div class="sby">${killer ? `Taken down by<b class="${foe ? 'e' : ''}">${killer}</b>${foe ? (k!.vehicle ? k!.vehicle.spec.name.toLowerCase() : k!.prim.name) : ''}` : '<b>Redeploy</b>Pick where to go back in'}</div>
       <button class="go sgo"><span>DEPLOY</span>${touch ? '' : '<kbd>Space</kbd>'}</button>
-      <div class="sright"><div class="spots">${spotsHtml()}</div><button class="b2 sload">Loadout</button></div>
+      <div class="sright">${game.race ? `<span>Gun ${game.race.at(game.player) + 1} of ${RACE_GUNS.length}<b>${game.race.weapon(game.player).name}</b></span>` : `<div class="spots">${spotsHtml()}</div><button class="b2 sload">Loadout</button>`}</div>
     </div>`);
     overlay.classList.add('dead'); document.body.classList.add('is-dead');
-    overlay.querySelector('.spots')!.addEventListener('click', pickSpot);
+    overlay.querySelector('.spots')?.addEventListener('click', pickSpot);
     overlay.querySelector('.sgo')!.addEventListener('click', (e) => { e.stopPropagation(); deploy(); });
-    overlay.querySelector('.sload')!.addEventListener('click', (e) => {
+    overlay.querySelector('.sload')?.addEventListener('click', (e) => {
       e.stopPropagation(); sfx.click(); const old = overlay.querySelector('.lpanel'); if (old) { old.remove(); return; }
       const d = document.createElement('div'); d.className = 'lpanel'; d.innerHTML = menu.respawn.html(); overlay.appendChild(d); menu.respawn.bind(d);
     });
@@ -282,7 +284,7 @@ async function boot() {
     dailyCommit();
     const W = game.waves, reached = W ? W.wave : 0, best = W && reached > (save.waveBest ?? 0);
     if (W && best) save.waveBest = reached;
-    const xp = s.xp + (W ? 0 : winner === 0 ? 1500 : 500);
+    const xp = s.xp + (W ? 0 : winner === 0 ? 1500 : game.race ? Math.max(500, 1400 - 200 * game.race.place(game.player)) : 500);
     const before = rankOf(save.xp), xpBefore = save.xp;
     save.xp += xp; save.battles++; save.kills += s.kills; if (winner === 0) save.wins++;
     const lad = Object.entries(s.killsBy).map(([id, n]) => ({ w: ALLW.find((q) => q.id === id), n })).filter((q) => q.w).sort((a, b) => b.n - a.n).slice(0, 2).map(({ w, n }) => {
@@ -300,16 +302,17 @@ async function boot() {
     const mvp = [...game.units].sort((a, b) => (b.kills * 2 + b.caps * 3 - b.deaths * 0.5) - (a.kills * 2 + a.caps * 3 - a.deaths * 0.5))[0];
     const next = W ? CUR : MAPS[(MAPS.findIndex((m) => m.id === CUR.id) + 1) % MAPS.length]; // the next battle is on the next map
     const gap = Math.abs(game.tickets[0] - game.tickets[1]);
-    const line = W ? `You held out until wave ${reached}. ${best ? 'New best!' : `Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? (gap < 20 ? `That was close. ${CUR.name} is ours` : `${CUR.name} is ours`) : gap < 20 ? `So close. ${gap} tickets short` : `Ember Legion took ${CUR.name}`;
+    const R = game.race, place = R ? R.place(game.player) : 0;
+    const line = R ? (winner === 0 ? `Through all ${RACE_GUNS.length} guns first` : R.at(R.winner!) >= RACE_GUNS.length ? `${R.winner!.name} got through all ${RACE_GUNS.length} guns first` : `Time. ${R.winner!.name} was ahead`) : W ? `You held out until wave ${reached}. ${best ? 'New best!' : `Best: wave ${save.waveBest ?? reached}`}` : winner === 0 ? (gap < 20 ? `That was close. ${CUR.name} is ours` : `${CUR.name} is ours`) : gap < 20 ? `So close. ${gap} tickets short` : `Ember Legion took ${CUR.name}`;
     show(`<div class="end ${winner === 0 ? 'win' : 'lose'}">
       <div>
         <h1>${W ? 'Overrun' : winner === 0 ? 'Victory' : 'Defeat'}</h1>
         <div class="eline">${line}</div>
-        <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div><div><b data-n="${s.caps}">0</b><span>flags taken</span></div><div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
+        <div class="enum"><div><b data-n="${s.kills}">0</b><span>kills</span></div>${R ? `<div><b data-n="${Math.min(RACE_GUNS.length, R.at(game.player) + 1)}">0</b><span>guns used</span></div><div><b data-n="${place}">0</b><span>place of ${game.units.length}</span></div>` : `<div><b data-n="${s.caps}">0</b><span>flags taken</span></div>`}<div><b data-n="${s.deaths}">0</b><span>deaths</span></div>${s.best >= 3 ? `<div><b data-n="${s.best}">0</b><span>kills in a row</span></div>` : ''}</div>
         <div class="exp"><div class="xr"><span>${RANKS[after]}</span><b>+<span data-n="${xp}">0</span> XP</b></div><div class="xbar"><i class="xpfill" style="width:${startPct}%"></i></div>
           ${newUn.length ? `<div class="enew">New: ${newUn.join(', ')}</div>` : after > before ? '<div class="enew">Promoted</div>' : ''}${nx ? `<div class="enx">${nx.left.toLocaleString('en')} XP to ${nx.u.name}</div>` : ''}</div>
         ${lad.length ? `<div class="elad">${lad.map((q) => `<div><b>${q.w.name}</b>${q.nx ? `<div class="xbar"><i style="width:${Math.round((q.now / q.nx.kills) * 100)}%"></i></div>` : ''}<span>${q.got.length ? `<em>New: ${q.got.map((g) => g.name).join(', ')}</em>` : ''}${q.nx ? `${q.nx.kills - q.now} more kill${q.nx.kills - q.now === 1 ? '' : 's'} for ${q.nx.name}` : 'Mastered'}</span>${q.got.length ? `<button class="b2 eput" data-w="${q.w.id}">Put it on</button>` : ''}</div>`).join('')}</div>` : ''}
-        <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kill${mvp.kills === 1 ? "" : "s"} and ${mvp.caps} flag${mvp.caps === 1 ? "" : "s"}</div>
+        <div class="mvp2">Best soldier: <b>${mvp.isPlayer ? 'you' : mvp.name}</b>, ${mvp.kills} kill${mvp.kills === 1 ? "" : "s"}${R ? '' : ` and ${mvp.caps} flag${mvp.caps === 1 ? "" : "s"}`}</div>
       </div>
       <div>
         <div class="next"><img alt="" src="${mapImg(next.id)}"><div class="nt">Next battle<b>${next.name}</b></div><button class="go enext"><span>${W ? 'TRY AGAIN' : 'NEXT BATTLE'}</span></button></div>

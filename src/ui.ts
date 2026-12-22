@@ -2,6 +2,7 @@ import { clouds } from './smoke';
 import * as THREE from 'three';
 import { Game, MATCH, FL_CAP, kindOf } from './game';
 import { kitById, maxHp } from './kits';
+import { RACE_GUNS, RACE_CAP } from './race';
 import { nextStreak, streakById } from './streaks';
 import { POINTS, MAP, viewR, pointY, height, WATER, roadAt } from './terrain';
 import { solids } from './solids';
@@ -17,6 +18,7 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = docum
 const GOALS: Record<string, string> = {
   conquest: "Capture the flags. Hold more of them to drain the enemy's tickets.",
   frontline: 'One point at a time. Take the open point to push the front toward the enemy HQ.',
+  arms: 'Everyone for themselves. Each kill hands you the next gun. A spade kill also knocks the victim back one.',
   waves: 'Defend the core at C. Kill every wave, spend scrap in the shop between waves.',
 };
 export const ICON: Record<string, string> = {
@@ -108,11 +110,16 @@ export class HUD {
 
   update(dt: number) {
     const g = this.g, r = this.root, p = g.player;
-    if (this.goalMode !== g.mode) { this.goalMode = g.mode; const t = GOALS[g.mode]; r.querySelectorAll('.goal').forEach((e) => (e.textContent = t)); r.classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('waves', !!g.waves); }
+    if (this.goalMode !== g.mode) { this.goalMode = g.mode; const t = GOALS[g.mode]; r.querySelectorAll('.goal').forEach((e) => (e.textContent = t)); r.classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('waves', !!g.waves); $('.hud', r).classList.toggle('arms', !!g.race); document.body.classList.toggle('arms', !!g.race); $('.t0 .tn', r).textContent = $('.t1 .tn', r).textContent = ''; }
     if (g.waves) { // waves: left = core health, right = enemies left this wave
       const W = g.waves; $('.t0 .tn', r).textContent = 'Core'; $('.t1 .tn', r).textContent = `Enemies left`;
       $('.t0 b', r).textContent = Math.ceil((W.coreHp / W.coreMax) * 100) + '%'; $<HTMLElement>('.t0 .bar i', r).style.width = (W.coreHp / W.coreMax) * 100 + '%';
       $('.t1 b', r).textContent = W.state === 'break' ? '0' : String(W.left); $<HTMLElement>('.t1 .bar i', r).style.width = (W.state === 'break' ? 0 : (W.left / Math.max(1, W.total)) * 100) + '%';
+    } else if (g.race) { // Arms Race: left = your gun number, right = the best rival's
+      const R = g.race, n = RACE_GUNS.length, best = R.table().find((u) => !u.isPlayer)!, me = R.at(p), it = R.at(best);
+      $('.t0 .tn', r).textContent = `Your gun, of ${n}`; $('.t1 .tn', r).textContent = best.name;
+      $('.t0 b', r).textContent = String(Math.min(n, me + 1)); $<HTMLElement>('.t0 .bar i', r).style.width = (me / n) * 100 + '%';
+      $('.t1 b', r).textContent = String(Math.min(n, it + 1)); $<HTMLElement>('.t1 .bar i', r).style.width = (it / n) * 100 + '%'; $('.t1', r).classList.toggle('crit', it >= n - 2 && !g.over); $('.t0', r).classList.remove('crit');
     } else for (let t = 0; t < 2; t++) {
       $(`.t${t} b`, r).textContent = String(g.tickets[t]);
       $<HTMLElement>(`.t${t} .bar i`, r).style.width = (g.tickets[t] / g.opts.tickets) * 100 + '%';
@@ -156,7 +163,7 @@ export class HUD {
     ret.className = gadAim ? 'reticle show ' + (p.gad.thrown ? 'lob' : 'launcher' + (g.gear.locked ? ' locked' : '')) : 'reticle ' + st + (onFoot && !scoped && ads > 0.85 ? ' show' : '');
     // capture progress if standing in a point
     let inPt = -1;
-    POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
+    if (!g.race) POINTS.forEach((pt, i) => { if (p.alive && Math.hypot(p.pos.x - pt.x, p.pos.z - pt.z) < pt.r) inPt = i; });
     const cr = $('.capring', r);
     const matters = inPt >= 0 && (g.points[inPt].contested || g.points[inPt].owner !== 0 || g.points[inPt].ctl < 0.999);
     if (matters) {
@@ -178,9 +185,10 @@ export class HUD {
       });
       $('.compass', r).classList.toggle('hide', !p.alive); }
     // match clock (counts down to the time limit) + current front
-    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = g.waves ? Math.ceil(g.waves.state === 'break' ? g.waves.breakT : g.time) : Math.max(0, Math.ceil((g.mode === 'frontline' ? FL_CAP : mt.cap) - g.time));
+    { const mt = g.opts.long ? MATCH.long : MATCH.short, left = g.waves ? Math.ceil(g.waves.state === 'break' ? g.waves.breakT : g.time) : Math.max(0, Math.ceil((g.race ? RACE_CAP : g.mode === 'frontline' ? FL_CAP : mt.cap) - g.time));
       const ck = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; const ce = $('.minfo .clk', r); if (ce.textContent !== ck) ce.textContent = ck;
       const ft = g.waves ? (g.waves.state === 'break' ? `Next wave: ${g.waves.wave + 1}. Scrap ${g.waves.scrap}` : `Wave ${g.waves.wave}. Scrap ${g.waves.scrap}`)
+        : g.race ? (g.race.next(p) ? `${['', '1st', '2nd', '3rd'][g.race.place(p)] ?? g.race.place(p) + 'th'} of ${g.units.length}. Next: ${g.race.next(p)!.name}` : 'Last gun: one more kill wins')
         : g.mode === 'frontline' ? `Fight for flag ${POINTS[g.fronts[0][0]].name}` : g.final ? `Final battle at ${POINTS[g.finalPoint].name}` : '';
       const fe2 = $('.minfo .frt', r); if (fe2.textContent !== ft) fe2.textContent = ft;
       $('.minfo', r).classList.toggle('final', g.final); }
@@ -199,7 +207,7 @@ export class HUD {
     const fe = $('.feed', r); if (fe.innerHTML !== fh) fe.innerHTML = fh;
     const ord = g.squadOrder === 'follow' ? 'following you' : g.squadOrder === 'hold' ? 'holding here' : `attacking ${POINTS[g.squadPoint]?.name ?? ''}`;
     if (ord !== this.ord) { this.ord = ord; this.ordT = 5; } this.ordT -= dt; // the squad line shows when the order changes, then it goes away
-    const sq = $('.sq', r); sq.classList.toggle('show', this.ordT > 0);
+    const sq = $('.sq', r); sq.classList.toggle('show', this.ordT > 0 && !g.race);
     if (this.ordT > 0) { const h = `<div class="st">Squad<b>${ord}</b>${input.touch ? '' : ' <kbd>T</kbd>'}</div>` + g.squad.map((u) => `<span class="${u.alive ? '' : 'dead'}">${u.name}</span>`).join(''); if (sq.innerHTML !== h) sq.innerHTML = h; }
     this.drawMini(); this.updatePops(dt);
     // events
@@ -207,6 +215,8 @@ export class HUD {
       if (e.type === 'captured') this.toast(e.data.team === 0 ? `Flag ${e.data.point} is ours` : `Flag ${e.data.point} lost`, TEAM_COLORS[e.data.team]);
       if (e.type === 'neutral' && e.data.team === 0) this.toast(`They are taking flag ${e.data.point}`, TEAM_COLORS[1]);
       if (e.type === 'kill') this.xpPop(100, `${e.data} down`, true);
+      if (e.type === 'gun') this.toast(cap(e.data), '#ffc466', true);
+      if (e.type === 'lastgun') this.toast(e.data ? `${e.data} is on the last gun` : 'Last gun: one more kill wins', e.data ? TEAM_COLORS[1] : '#ffc466');
       if (e.type === 'order') this.toast(cap(e.data), '', true);
       if (e.type === 'vkill') this.toast(`Enemy ${cap(e.data)} destroyed`, '#ffc466', true);
       if (e.type === 'dmg') this.dmgPop(e.data.p, e.data.n, e.data.head);
@@ -330,25 +340,27 @@ export class HUD {
     c.fillStyle = 'rgba(226,206,164,.5)'; for (let j = 0; j < 150; j++) for (let i = 0; i < 150; i++) if (roadAt((W / 2 - (i + 0.5) * px) / s, (W / 2 - (j + 0.5) * px) / s) > 0.5) c.fillRect(i * px, j * px, px + 0.4, px + 0.4);
     const cut = CUR.indoor ? pointY(2) + 1.2 : null; // a building is drawn as a floor plan: only what stands at chest height on the ground floor
     if (cut !== null) { c.fillStyle = 'rgba(150,104,70,.9)'; c.fillRect(W / 2 - 26 * s, W / 2 - 36 * s, 52 * s, 72 * s); }
-    for (const q of solids) { if (cut !== null ? cut < q.y - q.hy || cut > q.y + q.hy || q.ramp : q.hx * q.hz < 0.5 || Math.max(q.hx, q.hz) < 1) continue; c.save(); c.translate(W / 2 - q.x * s, W / 2 - q.z * s); c.rotate(-Math.atan2(q.s, q.c)); c.fillStyle = q.hx * q.hz > 20 ? 'rgba(58,50,46,.85)' : 'rgba(70,60,54,.8)'; c.fillRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); c.restore(); }
+    for (const q of solids) { if (cut !== null ? cut < q.y - q.hy || cut > q.y + q.hy || q.ramp : q.hx * q.hz < 0.5 || Math.max(q.hx, q.hz) < 1) continue; c.save(); c.translate(W / 2 - q.x * s, W / 2 - q.z * s); c.rotate(-Math.atan2(q.s, q.c)); c.fillStyle = q.hx * q.hz > 20 ? 'rgba(58,50,46,.85)' : 'rgba(70,60,54,.8)'; c.fillRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); if (cut !== null && Math.min(q.hx, q.hz) < 0.3) { c.strokeStyle = '#2b211c'; c.lineWidth = 2; c.strokeRect(-q.hx * s, -q.hz * s, q.hx * 2 * s, q.hz * 2 * s); } c.restore(); }
     c.fillStyle = 'rgba(24,20,28,.12)'; c.fillRect(0, 0, W, W);
     return cv;
   }
 
   drawMini() {
     const g = this.g, c = this.mm, W = 300;
-    const s = W / (viewR() * 2);
+    // indoors the map is a close-up that follows you, outdoors the whole island
+    const K = CUR.indoor ? 2.3 : 1, near = K > 1 && g.player.alive, ox = near ? g.player.pos.x : 0, oz = near ? g.player.pos.z : 0;
+    const s = (W / (viewR() * 2)) * K;
     c.clearRect(0, 0, W, W);
     c.save();
     c.beginPath(); c.arc(W / 2, W / 2, W / 2 - 4, 0, Math.PI * 2); c.clip();
-    if (!this.terrainImg) this.terrainImg = this.renderTerrain(W);
-    c.globalAlpha = 0.88; c.drawImage(this.terrainImg, 0, 0); c.globalAlpha = 1;
+    if (!this.terrainImg) this.terrainImg = this.renderTerrain(CUR.indoor ? W * 2 : W);
+    c.globalAlpha = 0.88; c.drawImage(this.terrainImg, W / 2 + ox * s - (W * K) / 2, W / 2 + oz * s - (W * K) / 2, W * K, W * K); c.globalAlpha = 1;
     // map is drawn north-up with the player's team at the bottom
-    const tx = (x: number) => W / 2 - x * s, tz = (z: number) => W / 2 + z * s;
+    const tx = (x: number) => W / 2 - (x - ox) * s, tz = (z: number) => W / 2 + (z + oz) * s;
     // pulsing ring on the current front(s)
     const pulse = (performance.now() / 1000) % 1.2 / 1.2;
-    for (const i of g.fronts[0]) { const p = POINTS[i]; c.strokeStyle = `rgba(255,120,70,${1 - pulse})`; c.lineWidth = 4; c.beginPath(); c.arc(tx(p.x), tz(-p.z), 18 + pulse * 22, 0, Math.PI * 2); c.stroke(); }
-    POINTS.forEach((p, i) => {
+    if (!g.race) for (const i of g.fronts[0]) { const p = POINTS[i]; c.strokeStyle = `rgba(255,120,70,${1 - pulse})`; c.lineWidth = 4; c.beginPath(); c.arc(tx(p.x), tz(-p.z), 18 + pulse * 22, 0, Math.PI * 2); c.stroke(); }
+    if (!g.race) POINTS.forEach((p, i) => {
       const st = g.points[i];
       c.fillStyle = st.owner === 0 ? TEAM_COLORS[0] : st.owner === 1 ? TEAM_COLORS[1] : '#e8e2d4';
       c.strokeStyle = '#141018'; c.lineWidth = 3;
@@ -361,7 +373,7 @@ export class HUD {
       if (!u.alive || u.isPlayer || u.vehicle) continue;
       const spotted = u.team === 1 && (u.markT > g.time || g.streaks.spyT[0] > g.time);
       if (u.team === 1 && !spotted) { // enemies only show when close to you, or spotted by a drone
-        if (!g.player.alive || u.pos.distanceTo(g.player.pos) > 45) continue;
+        if (!g.player.alive || u.pos.distanceTo(g.player.pos) > (CUR.indoor ? 15 : 45)) continue;
       }
       c.fillStyle = spotted ? '#ff3a2a' : u.squad ? '#d8ffff' : TEAM_COLORS[u.team]; c.strokeStyle = '#141018'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(tx(u.pos.x), tz(-u.pos.z), u.squad ? 5.5 : 4.5, 0, Math.PI * 2); c.fill(); c.stroke();

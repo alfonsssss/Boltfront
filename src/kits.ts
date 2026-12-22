@@ -82,7 +82,7 @@ export class Kits {
     const k = kitById(u.kit), g = this.g, near = u.pos.distanceToSquared(g.camera.position) < 70 * 70;
     if (u.kit === 'assault') {
       // X / bots: a boost jump up and forward that costs 45 % of the tank (holding Space flies on the rest)
-      if (!u.isPlayer || u.fuel < BOOST_COST) return false; // only the player has a jetpack
+      if (!u.isPlayer || this.g.race || u.fuel < BOOST_COST) return false; // only the player has a jetpack
       u.fuel -= BOOST_COST; u.jetRest = 0;
       u.vy = 15; u.onGround = false; u.jetT = 0.75; u.jetLand = true;
       const f = Math.hypot(u.vel.x, u.vel.z) > 1 ? tv.set(u.vel.x, 0, u.vel.z).normalize() : tv.set(Math.sin(u.yaw), 0, Math.cos(u.yaw));
@@ -177,7 +177,7 @@ export class Kits {
   /** player assault: hold Space in the air to fly while there is fuel (a normal jump starts it) */
   holdJet(u: Unit, dt: number, held: boolean, wx: number, wz: number) {
     u.jetHold = held ? u.jetHold + dt : 0;
-    const fly = held && u.fuel > 0 && !u.vehicle && (!u.onGround || u.jetHold > 0.18);
+    const fly = held && !this.g.race && u.fuel > 0 && !u.vehicle && (!u.onGround || u.jetHold > 0.18);
     if (fly) {
       if (!u.jetOn && u.pos.distanceToSquared(this.g.camera.position) < 40 * 40) sfx.dash();
       u.jetOn = true; u.onGround = false; u.jetRest = 0; u.jetLand = true;

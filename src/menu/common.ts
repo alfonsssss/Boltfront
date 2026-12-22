@@ -10,6 +10,7 @@ export const MODES: { id: GameMode; name: string; line: string }[] = [
   { id: 'conquest', name: 'Conquest', line: 'Hold more of the five flags than the enemy.' },
   { id: 'frontline', name: 'Frontline', line: 'One flag at a time. Push the enemy back to their base.' },
   { id: 'waves', name: 'Waves', line: 'Defend the core and buy upgrades between the waves.' },
+  { id: 'arms', name: 'Arms Race', line: 'Everyone for themselves. Each kill hands you the next gun, first through all 14 wins.' },
 ];
 export const modeName = (m: GameMode | undefined) => MODES.find((x) => x.id === (m ?? 'conquest'))!.name;
 export const WEATHER: [string, string][] = [['random', 'Random'], ['sunset', 'Sunset'], ['fog', 'Mist'], ['storm', 'Storm'], ['night', 'Night']];

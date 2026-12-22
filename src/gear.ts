@@ -62,7 +62,7 @@ export class Gear {
   private strike() {
     const g = this.g, u = g.player, fx = Math.sin(g.camYaw), fz = Math.cos(g.camYaw); let best: Unit | null = null, bd = REACH;
     for (const e of g.units) {
-      if (!e.alive || e.team === u.team || e.vehicle) continue; const dx = e.pos.x - u.pos.x, dz = e.pos.z - u.pos.z, d = Math.hypot(dx, dz);
+      if (!e.alive || !g.foe(u, e) || e.vehicle) continue; const dx = e.pos.x - u.pos.x, dz = e.pos.z - u.pos.z, d = Math.hypot(dx, dz);
       if (d > bd || Math.abs(e.pos.y - u.pos.y) > 1.6 || (d > 0.7 && (dx * fx + dz * fz) / d < 0.62) || !lineOfSight(u.pos.x, u.pos.y + 1.4, u.pos.z, e.pos.x, e.pos.y + 1.3, e.pos.z)) continue; best = e; bd = d;
     }
     const at = tv.set(u.pos.x + fx * 1.5, u.pos.y + 1.1, u.pos.z + fz * 1.5);
@@ -76,7 +76,7 @@ export class Gear {
 
   // ---------- bots ----------
   /** give a fresh bot its extra tool */
-  issue(u: Unit) { u.tool = ['smoke', 'ammobox', 'stinger', 'charge', ''][u.id % 5]; u.toolN = u.tool === 'ammobox' ? 1 : 2; u.toolT = 4 + Math.random() * 8; }
+  issue(u: Unit) { if (this.g.race) { u.tool = ''; u.toolN = 0; return; } u.tool = ['smoke', 'ammobox', 'stinger', 'charge', ''][u.id % 5]; u.toolN = u.tool === 'ammobox' ? 1 : 2; u.toolT = 4 + Math.random() * 8; }
   /** a bot in a fight, d metres from its target in direction want */
   bot(u: Unit, t: Unit, d: number, want: number, dt: number) {
     if (!u.tool || u.toolN! <= 0 || (u.toolT! -= dt) > 0) return; const g = this.g, near = g.player.pos.distanceTo(u.pos) < 60;
