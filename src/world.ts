@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { inLava, groundShade, height, normalAt, POINTS, MAP, roadAt } from './terrain';
 import { modules, surfaceMaterial } from './kit';
 import { addSolid, fits, near, Solid, toggleSolid } from './solids';
+import { addShot, rayPiece, type Piece } from './shots';
 import { shared } from './gfx';
 import type { FX } from './fx';
 
@@ -11,7 +12,7 @@ import type { FX } from './fx';
 
 // ---------- destructible props ----------
 type DType = 'crate' | 'barrel' | 'fence';
-interface DItem { type: DType; p: THREE.Vector3; ry: number; r: number; alive: boolean; t: number; im: THREE.InstancedMesh; i: number; s: Solid }
+interface DItem { type: DType; p: THREE.Vector3; ry: number; r: number; alive: boolean; t: number; im: THREE.InstancedMesh; i: number; s: Solid; /** what bullets hit */ shot: Piece | null }
 
 export class World {
   root = new THREE.Group();
@@ -37,7 +38,7 @@ export class World {
     const free = (x: number, z: number) => height(x, z) > 1.5 && !inLava(x, z, height(x, z)) && fits(x, z, height(x, z) - 0.4, 0.9);
     const add = (t: DType, x: number, z: number, ry: number) => {
       const im = ims[t], i = im.count; if (i >= 64 || !free(x, z)) return; im.count++; const d = defs.find((q) => q.t === t)!, y = height(x, z);
-      const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry, false, t === 'barrel' ? 'metal' : 'wood') };
+      const it: DItem = { type: t, p: new THREE.Vector3(x, y, z), ry, r: d.r, alive: true, t: 0, im, i, s: addSolid(x, y + d.h / 2, z, d.hx, d.h / 2, t === 'fence' ? 0.08 : d.hx, ry, false, t === 'barrel' ? 'metal' : 'wood'), shot: addShot(im.geometry, new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)) }; it.s.drawn = true;
       this.items.push(it); this.setItem(it, true); if (t !== 'fence') groundShade(x, z, d.r * 2);
     };
     // stacked by twos and threes against a wall or beside something somebody built, never alone in a field
@@ -55,7 +56,7 @@ export class World {
     });
   }
   private setItem(it: DItem, on: boolean) {
-    this.q.setFromAxisAngle(this.v.set(0, 1, 0), it.ry); this.s.setScalar(on ? 1 : 0.0001); toggleSolid(it.s, on);
+    this.q.setFromAxisAngle(this.v.set(0, 1, 0), it.ry); this.s.setScalar(on ? 1 : 0.0001); toggleSolid(it.s, on); if (it.shot) it.shot.on = on;
     this.m4.compose(it.p, this.q, this.s); it.im.setMatrixAt(it.i, this.m4); it.im.instanceMatrix.needsUpdate = true;
   }
   /** Ray vs destructible props: distance to the first one hit (or max). */
@@ -64,9 +65,9 @@ export class World {
     for (const it of this.items) {
       if (!it.alive) continue;
       const cx = it.p.x - o.x, cy = it.p.y + 0.6 - o.y, cz = it.p.z - o.z;
-      const tc = cx * d.x + cy * d.y + cz * d.z; if (tc < 0 || tc > best) continue;
-      const d2 = cx * cx + cy * cy + cz * cz - tc * tc; if (d2 > it.r * it.r) continue;
-      best = tc - Math.sqrt(it.r * it.r - d2); hit = it;
+      const tc = cx * d.x + cy * d.y + cz * d.z, R = it.r + 0.8; if (tc < -R || tc > best + R || !it.shot) continue;
+      if (cx * cx + cy * cy + cz * cz - tc * tc > R * R) continue;
+      const t = rayPiece(it.shot, o.x, o.y, o.z, d.x, d.y, d.z, best + 0.01); if (t >= 0) { best = t; hit = it; } // the same surface already stopped the shot at max: hence the centimetre
     }
     return { t: best, item: hit };
   }

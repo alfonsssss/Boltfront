@@ -33,7 +33,7 @@ class Model:
         if solid: s.solid(p, size, r[1])
         return s._add(bm, tex, col, min(bevel, min(size) * .35), s.tr(p, r), seg, **k)
     def solid(s, p, size, ry=0, kind='b'):
-        """collision box (kind b) or ramp rising along local +z (kind r)"""
+        """collision box (kind b) or ramp rising along local +z (kind r; o = open treads, room to stand under)"""
         s.solids.append([kind] + [round(v, 3) for v in (*p, size[0] / 2, size[1] / 2, size[2] / 2, math.radians(ry))])
     def prism(s, tex, col, pts, width, p=(0, 0, 0), r=(0, 0, 0), bevel=0.03, seg=1, **k):
         """profile [(z, y)] extruded along x"""

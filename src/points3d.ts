@@ -3,6 +3,8 @@ import { rimMaterial, addOutline } from './style3d';
 import { floorAt, pointY, POINTS } from './terrain';
 import { shared } from './gfx';
 import { TEAM_COLORS } from './robot';
+/** the letters show through everything; not while the drone tablet is up */
+export const hideLetters = { on: false };
 
 // Capture point visuals: glowing ground circle that fills clockwise, waving cloth flag with team emblem,
 // mast beacon visible from far away, and a floating holographic letter.
@@ -144,6 +146,6 @@ export function updatePointVis(v: PointVis, owner: number, ctl: number, conteste
   const hm = v.holo.material as THREE.SpriteMaterial;
   hm.color.copy(own);
   hm.opacity = Math.min(1, Math.max(0, (d - 10) / 10)) * Math.min(1, Math.max(0.35, (260 - d) / 120)) * (1 - 0.8 * aim); // out of the way while aiming down sights
-  v.holo.scale.setScalar(2.2 + d * 0.018);
+  v.holo.visible = !hideLetters.on; v.holo.scale.setScalar(2.2 + d * 0.018);
   v.holo.position.y = v.pos.y + 10.5 + Math.sin(time * 1.5 + v.pos.x) * 0.25;
 }

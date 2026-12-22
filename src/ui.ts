@@ -198,7 +198,7 @@ export class HUD {
     const ph = innerHeight / 2 / Math.tan((g.camera.fov * Math.PI) / 360);
     const spread = Math.max(3, g.spreadNow() * ph * 1.15 + g.viewKick * 3);
     $<HTMLElement>('.cross', r).style.setProperty('--s', spread + 'px');
-    $('.cross', r).style.display = p.alive && ads < 0.6 && !gadAim ? '' : 'none';
+    $('.cross', r).style.display = p.alive && ads < 0.6 && !gadAim && !g.fpv.tablet.busy ? '' : 'none';
     const hm = $<HTMLElement>('.hitm', r); hm.style.opacity = String(Math.min(1, Math.max(g.hitMarker, g.killMark))); hm.classList.toggle('head', g.hitMarker > 1); hm.classList.toggle('kill', g.killMark > 0);
     { let v = 0; const c = g.camera.position; if (p.alive && !veh) for (const q of clouds) { const d = Math.hypot(c.x - q.x, c.y - q.y, c.z - q.z) / (q.r * Math.min(1, q.t * 1.6)); v = Math.max(v, Math.min(1, (1 - d) * 2.4) * Math.min(1, (q.life - q.t) / 2)); } $<HTMLElement>('.veil', r).style.opacity = String(Math.max(0, v) * 0.78); }
     $<HTMLElement>('.hurt', r).style.opacity = String(g.hurtFlash * (this.reduceMotion ? 0.35 : 0.8) + (p.alive && p.hp < 35 ? 0.35 : 0));

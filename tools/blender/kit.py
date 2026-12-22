@@ -16,7 +16,7 @@ def stairs(m, x, z, y0, y1, run, w, ry=0, tex='planks', col='#a98660', rail=True
         d = (i + .5) * run / n; h = (y1 - y0) / n * (i + 1); m.box(tex, col, (w, .09 if tex == 'planks' else h, run / n + .03), (x + fx * d, y0 + (h - .045 if tex == 'planks' else h / 2), z + fz * d), (0, ry, 0), .012)
     if tex == 'planks':
         for s in (-1, 1): L = math.hypot(run, y1 - y0); m.box('planks', DARKW, (.07, .28, L), (x + fx * run / 2 + fz * s * w / 2, (y0 + y1) / 2 - .08, z + fz * run / 2 - fx * s * w / 2), (-math.degrees(math.atan2(y1 - y0, run)), ry, 0), .01)
-    m.solid((x + fx * run / 2, (y0 + y1) / 2, z + fz * run / 2), (w, y1 - y0, run + .02), ry, 'r')
+    m.solid((x + fx * run / 2, (y0 + y1) / 2, z + fz * run / 2), (w, y1 - y0, run + .02), ry, 'o' if tex == 'planks' else 'r')
 def slab(m, tex, col, x0, x1, z0, z1, y, t=.2, hole=None, solid=True):
     """floor at height y (top), optional rectangular hole (x0, x1, z0, z1)"""
     R = [(x0, x1, z0, z1)] if not hole else [(x0, hole[0], z0, z1), (hole[1], x1, z0, z1), (hole[0], hole[1], z0, hole[2]), (hole[0], hole[1], hole[3], z1)]

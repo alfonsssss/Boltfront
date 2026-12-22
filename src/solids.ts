@@ -3,8 +3,8 @@
 // with the visible model (tools/blender/kit.py), so what you see is what stops you.
 import * as THREE from 'three';
 
-export interface Solid { x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; ramp: boolean; r: number; id: number; /** material (surface.ts), and that of the top when it differs */ mat?: string; floor?: string }
-/** kit.json entry: kind (b box, r ramp rising along local +z), centre, half size, yaw; or g (light of a lamp): centre, direction it shines away from, radius */
+export interface Solid { x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; ramp: boolean; r: number; id: number; /** material (surface.ts), and that of the top when it differs */ mat?: string; floor?: string; /** stairs of open treads: a body can stand under them */ open?: boolean; /** drawn by a model in shots.ts: bullets ask that instead */ drawn?: boolean }
+/** kit.json entry: kind (b box, r ramp rising along local +z), centre, half size, yaw; o = ramp of open treads; or g (light of a lamp): centre, direction it shines away from, radius */
 export type SolidDef = [string, number, number, number, number, number, number, number];
 
 export const STEP_UP = 0.55, BODY_H = 1.7, BODY_R = 0.4;
@@ -30,11 +30,16 @@ export function toggleSolid(s: Solid, on: boolean) {
 /** place a kit module's collision shapes at (x, y, z) turned by ry */
 export function addModule(defs: SolidDef[], x: number, y: number, z: number, ry: number, mat?: string, floor?: string) {
   const c = Math.cos(ry), s = Math.sin(ry);
-  for (const [k, px, py, pz, hx, hy, hz, r] of defs) if (k !== 'g') addSolid(x + px * c + pz * s, y + py, z - px * s + pz * c, hx, hy, hz, ry + r, k === 'r', mat, floor);
+  for (const [k, px, py, pz, hx, hy, hz, r] of defs) if (k !== 'g') addSolid(x + px * c + pz * s, y + py, z - px * s + pz * c, hx, hy, hz, ry + r, k !== 'b', mat, floor).open = k === 'o';
 }
 export const near = (x: number, z: number) => (Math.abs(x) < HALF && Math.abs(z) < HALF ? grid[cell(z) * N + cell(x)] : NONE);
 /** height of the walkable top at local z */
 export const topAt = (s: Solid, lz: number) => (s.ramp ? s.y + s.hy * Math.max(-1, Math.min(1, lz / s.hz)) : s.y + s.hy);
+
+/** thickness of open stairs */
+const TREAD = 0.3;
+/** is there room for a head under these open stairs, at local z (r towards the low end)? */
+const under = (s: Solid, lz: number, r: number, head: number) => s.open === true && topAt(s, lz - r) - TREAD >= head;
 
 /** highest surface a body standing at height y can stand on here (terrain height g is the floor) */
 export function groundAt(x: number, z: number, y: number, g: number) {
@@ -49,8 +54,8 @@ export function groundAt(x: number, z: number, y: number, g: number) {
 export function ceilingAt(x: number, z: number, y: number) {
   let best = 1e9;
   for (const s of near(x, z)) {
-    const b = s.y - s.hy; if (b < y + 1 || b >= best) continue;
-    const dx = x - s.x, dz = z - s.z; if (Math.abs(dx * s.c - dz * s.s) > s.hx || Math.abs(dx * s.s + dz * s.c) > s.hz) continue;
+    const dx = x - s.x, dz = z - s.z, lz = dx * s.s + dz * s.c; if (Math.abs(dx * s.c - dz * s.s) > s.hx || Math.abs(lz) > s.hz) continue;
+    const b = s.open ? topAt(s, lz) - TREAD : s.y - s.hy; if (b < y + 1 || b >= best) continue;
     best = b;
   }
   return best;
@@ -61,7 +66,7 @@ export function fits(x: number, z: number, y: number, r = BODY_R, h = BODY_H) {
     if (s.y - s.hy >= y + h || s.y + s.hy <= y + STEP_UP) continue;
     const dx = x - s.x, dz = z - s.z, lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c;
     const qx = Math.max(-s.hx, Math.min(s.hx, lx)), qz = Math.max(-s.hz, Math.min(s.hz, lz));
-    if (s.ramp && topAt(s, qz) <= y + STEP_UP) continue;
+    if (s.ramp && (topAt(s, qz) <= y + STEP_UP || under(s, qz, r, y + h))) continue;
     if ((lx - qx) ** 2 + (lz - qz) ** 2 < r * r) return false;
   }
   return true;
@@ -76,7 +81,7 @@ export function pushOut(x: number, z: number, y: number, r = BODY_R, h = BODY_H,
       if (s.y - s.hy >= y + h || s.y + s.hy <= y + minTop) continue;
       const dx = x - s.x, dz = z - s.z, lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c;
       const qx = Math.max(-s.hx, Math.min(s.hx, lx)), qz = Math.max(-s.hz, Math.min(s.hz, lz));
-      if (s.ramp && topAt(s, qz) <= y + minTop) continue;
+      if (s.ramp && (topAt(s, qz) <= y + minTop || under(s, qz, r, y + h))) continue;
       let ex = lx - qx, ez = lz - qz; const d2 = ex * ex + ez * ez; if (d2 >= r * r - 1e-6) continue;
       if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; ex *= k; ez *= k; }
       else { // centre inside: leave by the nearest side
@@ -93,6 +98,8 @@ export function pushOut(x: number, z: number, y: number, r = BODY_R, h = BODY_H,
 /** normal of the last surface hit by raySolids */
 export const hitN = new THREE.Vector3();
 let hitSolid: Solid | null = null;
+/** the shape the last raySolids stopped at (tools/phantom.cjs) */
+export const lastSolid = () => hitSolid;
 function rayOne(s: Solid, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, best: number) {
   const rx = ox - s.x, ry = oy - s.y, rz = oz - s.z;
   const lx = rx * s.c - rz * s.s, lz = rx * s.s + rz * s.c, vx = dx * s.c - dz * s.s, vz = dx * s.s + dz * s.c;
@@ -110,7 +117,7 @@ function rayOne(s: Solid, ox: number, oy: number, oz: number, dx: number, dy: nu
 }
 let hitAxis = 0, hitV = [0, 0, 0];
 /** first wall / roof / floor hit along a ray (d need not be unit length); returns t or max. Fills hitN when wantN. */
-export function raySolids(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, wantN = false) {
+export function raySolids(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, wantN = false, boxesOnly = false) {
   if (!solids.length) return max;
   stamp++; let best = max; hitSolid = null; let bx = 0, bv = hitV;
   let ci = Math.floor((ox + HALF) / CELL), cj = Math.floor((oz + HALF) / CELL);
@@ -119,7 +126,7 @@ export function raySolids(ox: number, oy: number, oz: number, dx: number, dy: nu
   let tx = tdx > 1e17 ? 1e18 : ((ci + (dx > 0 ? 1 : 0)) * CELL - HALF - ox) / dx, tz = tdz > 1e17 ? 1e18 : ((cj + (dz > 0 ? 1 : 0)) * CELL - HALF - oz) / dz;
   for (let n = 0; n < 260; n++) {
     if (ci >= 0 && cj >= 0 && ci < N && cj < N) for (const s of grid[cj * N + ci]) {
-      if (seen[s.id] === stamp) continue; seen[s.id] = stamp;
+      if (seen[s.id] === stamp || boxesOnly && s.drawn) continue; seen[s.id] = stamp;
       const t = rayOne(s, ox, oy, oz, dx, dy, dz, best); if (t >= 0 && t < best) { best = t; hitSolid = s; bx = hitAxis; bv = hitV; }
     }
     const next = Math.min(tx, tz); if (next > best) break;

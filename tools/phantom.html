@@ -1,0 +1,20 @@
+<!doctype html><html><head><base href="/"></head><body><script type="module">
+// tools/phantom.cjs: does every collision shape have something visible in it? Random shots at every kit module, shapes against triangles.
+import * as THREE from 'three';
+import { KIT, loadKit, modules } from '/src/kit.ts';
+import { clearSolids, addModule, raySolids, solids, lastSolid } from '/src/solids.ts';
+import { addShot, clearShots, rayShots } from '/src/shots.ts';
+const q = new URLSearchParams(location.search), boxes = q.get('boxes') === '1', N = +(q.get('n') || 1500), only = q.get('ids')?.split(',');
+for (const m of ['island', 'snow', 'canyon', 'volcano', 'hotel']) await loadKit(m);
+let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, ray = new THREE.Raycaster(), out = {}, mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+for (const id of only || Object.keys(modules)) {
+  if (!KIT[id]?.length) continue; clearShots(); addShot(modules[id].hi, new THREE.Matrix4()); clearSolids(); addModule(KIT[id], 0, 0, 0, 0); modules[id].hi.computeBoundingBox(); const M = new THREE.Mesh(modules[id].hi, mat), b = modules[id].hi.boundingBox, by = {}; let hit = 0, ghost = 0, leak = 0;
+  for (let i = 0; i < N; i++) {
+    const o = new THREE.Vector3(b.min.x - 3 + R() * (b.max.x - b.min.x + 6), 0.25 + R() * Math.min(9, Math.max(2, b.max.y + 0.5)), b.min.z - 3 + R() * (b.max.z - b.min.z + 6)), t = new THREE.Vector3(b.min.x + R() * (b.max.x - b.min.x), Math.max(0.1, b.min.y) + R() * (b.max.y - Math.max(0.1, b.min.y)), b.min.z + R() * (b.max.z - b.min.z)), d = t.sub(o).normalize();
+    const box = raySolids(o.x, o.y, o.z, d.x, d.y, d.z, 200), L = lastSolid(), s = boxes ? box : rayShots(o.x, o.y, o.z, d.x, d.y, d.z, 200); ray.set(o, d); const h = ray.intersectObject(M)[0]?.distance ?? 200; if (s > 199 && h > 199) continue; hit++;
+    if (s + 0.4 < h && o.y + d.y * s > 0.05) { ghost++; if (!L) continue; const k = L.id; (by[k] ??= { n: 0, gap: 0, def: KIT[id].filter((e) => e[0] !== 'g')[k] }).n++; by[k].gap += Math.min(20, h - s); } else if (h + 0.4 < s && o.y + d.y * h > 0.1) leak++;
+  }
+  out[id] = { hit, ghost: +(ghost / hit * 100).toFixed(1), leak: +(leak / hit * 100).toFixed(1), top: Object.values(by).sort((a, c) => c.n - a.n).slice(0, 4).map((e) => `${(e.n / hit * 100).toFixed(1)}% gap ${(e.gap / e.n).toFixed(1)} [${e.def.join(' ')}]`) };
+}
+window.__out = out;
+</script></body></html>

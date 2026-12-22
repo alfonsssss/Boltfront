@@ -8,6 +8,7 @@ import { matOf } from './surface';
 import { CUR, MapDef, Pad, Place } from './maps';
 import { Batch, KIT, Placed, layerOf, modules, surfaces, surfaceMaterial } from './kit';
 import { addModule, clearSolids, fits, groundAt, raySolids, solids } from './solids';
+import { addShot, clearShots, rayShots } from './shots';
 
 // Deterministic value noise so the map is the same every match.
 function hash(x: number, y: number) {
@@ -190,7 +191,8 @@ export function lineOfSight(ax: number, ay: number, az: number, bx: number, by: 
     const t = (-b - Math.sqrt(disc)) / (2 * a);
     if (t > 0.02 && t < 0.98 && ay + dy * t < o.top) return false;
   }
-  if (raySolids(ax, ay, az, dx, dy, dz, 1) < 0.985) return false;
+  // the boxes are quick to ask; only when one is in the way do we look at what is really drawn there
+  if (raySolids(ax, ay, az, dx, dy, dz, 1) < 0.985 && (raySolids(ax, ay, az, dx, dy, dz, 1, false, true) < 0.985 || rayShots(ax, ay, az, dx, dy, dz, 1) < 0.985)) return false;
   const fh = foliageHit(ax, ay, az, dx, dy, dz, 1); if (fh >= 0 && fh < 0.98) return false;
   return true;
 }
@@ -217,9 +219,8 @@ export function rayHitWorld(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     const t = (-b - Math.sqrt(disc)) / (2 * a);
     if (t > 0 && t < best && o.y + d.y * t < ob.top) best = t;
   }
-  best = Math.min(best, raySolids(o.x, o.y, o.z, d.x, d.y, d.z, best));
-  const fh = foliageHit(o.x, o.y, o.z, d.x, d.y, d.z, best); if (fh >= 0 && fh < best) best = fh;
-  return best;
+  best = Math.min(best, raySolids(o.x, o.y, o.z, d.x, d.y, d.z, best, false, true));
+  return rayShots(o.x, o.y, o.z, d.x, d.y, d.z, best, true); // buildings, props and trees: exactly what is drawn
 }
 
 
@@ -406,18 +407,18 @@ const disposeTree = (o: THREE.Object3D) => o.traverse((c: any) => {
 });
 /** Builds (or rebuilds, after applyMap) everything that belongs to the map: ground, sea, rocks, cover, decor, landmarks.
  *  It all lives under one group, so switching maps in the menu swaps it in place without a page reload. */
-let plan: Placed[] = [];
+let plan: Placed[] = [], owned: [number, number][] = []; // owned: which collision boxes belong to each piece
 /** test aid: everything that was placed */
 export const placed = () => plan;
 /** first half of building a map: heights, hand-placed pieces, cover, roads. Only numbers, so it can run while the models are still on their way. */
 export async function planTerrain() {
-  obstacles.length = 0; foliage.length = 0; for (const c of fgrid) c.length = 0; clearSolids();
+  obstacles.length = 0; foliage.length = 0; for (const c of fgrid) c.length = 0; clearSolids(); clearShots(); owned = [];
   pads = null; const g = new Float32Array(ROW * ROW);
   for (let j = 0; j <= SEG; j++) { if (j % 12 === 0) await breathe(); for (let i = 0; i <= SEG; i++) g[j * ROW + i] = smoothHeight(-SIZE / 2 + i * STEP, -SIZE / 2 + j * STEP); }
   grid = g; plan = []; progress('ground', 0.4, 2);
 
   // hand-placed pieces, then cover in the gaps, then what is painted on the ground (needs their shapes)
-  const put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; plan.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); addModule(KIT[id], x, y, z, ry, matOf(id), id === 'h_north' || id === 'h_side' ? 'wood' : undefined); };
+  const put = (id: string, x: number, y: number, z: number, ry: number, tint?: string) => { if (!KIT[id]) return; if (CUR.stone && (id === 'rock_a' || id === 'cliff')) tint ??= CUR.stone; plan.push({ id, m: new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), tint }); const from = solids.length; addModule(KIT[id], x, y, z, ry, matOf(id), id === 'h_north' || id === 'h_side' ? 'wood' : undefined); owned.push([from, solids.length]); };
   for (const p of places) {
     let y = p.y; if (y === null) { const [hx, hz, ox, oz] = footprint(p.id), c = Math.cos(p.ry), n = Math.sin(p.ry); y = 1e9; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const lx = ox + hx * a * 0.9, lz = oz + hz * b * 0.9; y = Math.min(y, height(p.x + lx * c + lz * n, p.z - lx * n + lz * c)); } y += p.up; }
     put(p.id, p.x, y, p.z, p.ry, p.tint);
@@ -441,6 +442,7 @@ export async function buildTerrain(scene: THREE.Scene) {
   mapRoot = new THREE.Group(); mapRoot.name = 'map'; const root = mapRoot as unknown as THREE.Scene; // the builders below only call .add()
   await breathe();
   kitBatch = new Batch(plan.filter((p) => modules[p.id]), modules, surfaceMaterial({}, CUR.cap ? capPatch : undefined, CUR.cap ? 'cap' : '')); kitBatch.addTo(root); if (CUR.lava) root.add(lavaMesh(CUR.lava)); { const l = lampGlow(); if (l) root.add(l); }
+  for (let i = 0; i < plan.length; i++) { const q = modules[plan[i].id]; if (!q) continue; addShot(q.hi, plan[i].m); for (let k = owned[i][0]; k < owned[i][1]; k++) solids[k].drawn = true; if (i % 8 === 0) await breathe(); }
   await breathe(); terrainMesh = await groundMesh(); root.add(terrainMesh);
 
   // sea: a grid near the island for waves, a coarse ring beyond

@@ -1413,6 +1413,7 @@ export class Game {
     if (u.vehicle) { this.updatePlayerVehicle(u, dt); return; }
     if (this.fpv.drone.on) { this.fpv.pilot(dt); return; }
     if (this.fpv.after > 0) { input.lookX = input.lookY = 0; return; } // watching the drone blast
+    if (this.fpv.tablet.busy) { u.fireT = Math.max(u.fireT, 0.12); this.aimZoom *= Math.max(0, 1 - dt * 14); input.abilPressed = input.usePressed = input.switchPressed = input.reloadPressed = input.streakPressed = false; } // both hands on the tablet
     // nearest enterable vehicle
     this.nearVehicle = null;
     let nd = 1e9;
@@ -1853,7 +1854,7 @@ export class Game {
     u.model.root.visible = u.alive && !u.vehicle && !(this.firstPerson);
     // which weapon is in the hands (gadget swaps the model too)
     if (u.alive) { const id = u.weapon === 1 ? u.gad.id : gk(u.prim); this.setViewGun(id); setGun(u.model, id); }
-    this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson && !this.over;
+    this.viewGun.visible = u.alive && !u.vehicle && this.firstPerson && !this.over && (this.fpv.tablet.up < 0.16 && this.fpv.tablet.down < 0.12);
     const w = u.prim, gad = u.weapon === 1;
     const reloadK = gad ? (u.fireT > 0 ? 1 - u.fireT / (u.gad.thrown ? 0.7 : 0.9) : -1) : u.reloadT > 0 ? Math.min(1, 1 - u.reloadT / w.reload) : -1;
     const anim = { dt, fire: this.viewKick, reload: reloadK, charge: this.heat };
@@ -1874,7 +1875,7 @@ export class Game {
       // hip position -> aim-down-sights: the sight line lands exactly on the screen centre
       const a = z * z * (3 - 2 * z), scoped = this.sightType === 'scope' || this.sightType === 'scope2', noSight = this.sightType === 'none', launcher = this.sightType === 'launcher';
       const pis = this.viewPistol && !gad;
-      const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.07, hy = (pis ? -0.15 : -0.19) + bobY + idle + rl * 0.03 - sp * 0.05 - this.swayY * 0.4, hz = (pis ? -0.36 : -0.3) + k;
+      const hx = (pis ? 0.13 : 0.2) + bobX + this.swayX * 0.5 - sp * 0.05 - rl * 0.07, hy = (pis ? -0.15 : -0.19) + bobY + idle + rl * 0.03 - sp * 0.05 - this.swayY * 0.4 - (this.fpv.tablet.up >= 0 ? this.fpv.tablet.up * 2.4 : this.fpv.tablet.down * 2.8), hz = (pis ? -0.36 : -0.3) + k;
       const eye = pis ? 0.3 : this.sightType === 'iron' ? 0.19 : scoped ? 0.16 : 0.17; // close to the eye: the window fills the middle of the view and the stock is out of sight
       const ax = noSight ? 0.14 : launcher ? 0.17 + bobX * 0.15 : bobX * 0.15, ay = noSight ? -0.16 : launcher ? -0.24 + bobY * 0.2 : -this.sightY + bobY * 0.2, az = noSight ? -0.32 : launcher ? -0.42 + k * 0.6 : -eye + this.sightZ + k * 0.6;
       this.viewGun.position.set(hx + (ax - hx) * a, hy + (ay - hy) * a, hz + (az - hz) * a);

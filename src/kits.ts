@@ -102,7 +102,7 @@ export class Kits {
     } else if (u.kit === 'medic') {
       this.placeBeacon(u); if (near) sfx.capture(true);
     } else if (u.kit === 'pilot') {
-      if (u.isPlayer && !g.autopilot) { if (!g.fpv.launch(u)) return false; }
+      if (u.isPlayer && !g.autopilot) { if (!g.fpv.takeUp(u)) return false; }
       else { if (!u.target || !u.target.alive) return false; g.fpv.launchBot(u, u.target); }
     } else {
       u.shieldT = SHIELD_T; u.shieldHp = SHIELD_HP;

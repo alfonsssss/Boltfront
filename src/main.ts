@@ -482,7 +482,7 @@ async function boot() {
     // night vision: only while playing on foot or in a vehicle; the FPV thermal camera takes over while flying a drone
     style3d.nightVisionU.value = nvOn && state === 'play' && game.player.alive && !game.over && style3d.thermalU.value < 0.5 ? 1 : 0;
     if (style3d.nightVisionU.value > 0.5) for (const u of game.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1; // goggles pick out enemy soldiers (green silhouette, see gfx.ts)
-    post!.composer.render(dt);
+    game.fpv.drawFeed(renderer); post!.composer.render(dt);
     if (snap) { snap(renderer.domElement); snap = null; }
     if (drawn < 3 && ++drawn === 1) { mark('first-frame'); progress('draw', 1); hideBoot(); }
   };

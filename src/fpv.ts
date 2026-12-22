@@ -8,6 +8,8 @@ import type { Game, Gadget, Unit } from './game';
 import { height, WATER, MAP, rayHitWorld, world } from './terrain';
 import { thermalU } from './robot';
 import { input } from './input';
+import { hideLetters } from './points3d';
+import { Tablet } from './tablet';
 import { sfx, droneBuzz, panDist, type Buzz } from './audio';
 
 export const FPV_BOOM: Gadget = { id: 'fpv', name: 'FPV DRONE', desc: '', count: 0, speed: 0, grav: 0, radius: 7, dmg: 240, vMul: 2.2 };
@@ -20,9 +22,22 @@ export class Fpv {
   g: Game;
   drone = { on: false, pos: new THREE.Vector3(), speed: 22, ammo: DRONE_AMMO, t: 0, fireT: 0, mesh: null as THREE.Group | null, hits: 0, yaw0: 0, pitch0: 0 };
   kamis: Kami[] = [];
-  constructor(g: Game) { this.g = g; }
-  dispose() { this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
+  tablet: Tablet; private mini = new THREE.PerspectiveCamera(84, 16 / 9, 0.1, 900);
+  constructor(g: Game) { this.g = g; this.tablet = new Tablet(g.camera); }
+  dispose() { this.tablet.dispose(); hideLetters.on = false; this.endDrone(false); this.buzz?.stop(); this.kBuzz?.stop(); this.buzz = this.kBuzz = null; for (const k of this.kamis) this.g.scene.remove(k.g); }
 
+  /** key X: the tablet comes up first; launch() follows when its picture fills the view */
+  takeUp(u: Unit) {
+    if (this.drone.on || this.after > 0 || this.tablet.up >= 0 || !u.alive || u.vehicle) return false;
+    this.tablet.raise(u.model.skin); sfx.tablet(); return true;
+  }
+  /** small live picture for the tablet, drawn by main.ts before the frame itself */
+  drawFeed(r: THREE.WebGLRenderer) {
+    if (!this.tablet.live) return; const g = this.g, u = g.player, c = this.mini, vis = u.model.root.visible, V = g.viewGun.visible, k = (this.tablet.up - 0.4) * 1.2, yaw = g.camYaw, cp = Math.max(0.05, g.camPitch);
+    c.position.set(u.pos.x + Math.sin(yaw) * 0.8, u.pos.y + 1.4 + Math.min(1.2, k * 2), u.pos.z + Math.cos(yaw) * 0.8); c.lookAt(c.position.x + Math.sin(yaw) * 10, c.position.y + Math.sin(cp) * 10, c.position.z + Math.cos(yaw) * 10); c.updateMatrixWorld();
+    this.tablet.root.visible = false; u.model.root.visible = false; g.viewGun.visible = false; const sh = r.shadowMap.autoUpdate, old = r.getRenderTarget(); r.shadowMap.autoUpdate = false; r.setRenderTarget(this.tablet.feed); r.clear(); r.render(g.scene, c); r.setRenderTarget(old); r.shadowMap.autoUpdate = sh;
+    this.tablet.root.visible = true; u.model.root.visible = vis; g.viewGun.visible = V;
+  }
   /** player pilot: take off from just above the robot's head, facing where it looks */
   launch(u: Unit) {
     const g = this.g, d = this.drone;
@@ -71,7 +86,7 @@ export class Fpv {
   /** after-blast view running: counts down, then puts the camera back behind your own eyes */
   after = 0; afterPos = new THREE.Vector3(); afterLook = new THREE.Vector3();
   tickAfter(dt: number) { if (this.after <= 0) return false; this.after -= dt; if (this.after <= 0 || !this.g.player.alive) { this.after = 0; this.back(); return false; } return true; }
-  back() { const g = this.g, d = this.drone; g.camYaw = d.yaw0; g.camPitch = d.pitch0; }
+  back() { const g = this.g, d = this.drone; if (g.player.alive && !g.over) this.tablet.stow(g.player.model.skin); g.camYaw = d.yaw0; g.camPitch = d.pitch0; }
 
   /** player flying the drone: called instead of on-foot control */
   pilot(dt: number) {
@@ -142,6 +157,8 @@ export class Fpv {
   update(dt: number) {
     const g = this.g;
     if (this.drone.on && (!g.player.alive || g.over)) this.endDrone(false);
+    hideLetters.on = this.tablet.busy;
+    if (this.tablet.busy) { if (!g.player.alive || g.over || g.player.vehicle) this.tablet.hide(); else if (this.tablet.update(dt, g.time)) this.launch(g.player); }
     this.sound();
     // thermal view: enemy robots glow white
     if (this.drone.on) for (const u of g.units) if (u.alive && u.team !== 0) u.model.uni.uFlash.value = 1;

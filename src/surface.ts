@@ -1,6 +1,7 @@
 // What something is made of: which marks, splinters and dust a bullet leaves there, and how a step on it sounds.
 import * as THREE from 'three';
 import { near, topAt } from './solids';
+import { markAt, matOfLayer } from './shots';
 import { CUR } from './maps';
 import { height, normalAt, roadAt } from './terrain';
 
@@ -22,6 +23,7 @@ const groundMat = (x: number, z: number): Mat => (roadAt(x, z) > 0.5 && CUR.grou
 
 /** the surface at a point where a ray stopped: material and the direction it faces (a shared object: use it at once) */
 export function surfaceAt(p: THREE.Vector3): Hit {
+  const q = markAt(p); if (q) { N.copy(q.n); out.mat = matOfLayer(q.layer); out.solid = out.mat !== 'leaf'; return out; }
   let bd = 0.12; out.solid = false;
   for (const s of near(p.x, p.z)) {
     const dx = p.x - s.x, dz = p.z - s.z, lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c, ly = p.y - s.y;

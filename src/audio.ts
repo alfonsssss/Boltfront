@@ -273,6 +273,8 @@ export const sfx = {
   reload() { tone(400, 300, 0.05, 0.1, 'square'); noise(0.04, 3000, 3, 0.08, 'bandpass', 0.1); tone(600, 700, 0.05, 0.1, 'square', 0.25); },
   capture(good: boolean) { if (good) { tone(520, 520, 0.1, 0.12, 'triangle'); tone(780, 780, 0.18, 0.12, 'triangle', 0.1); tone(1040, 1040, 0.25, 0.08, 'triangle', 0.22); } else { tone(400, 400, 0.1, 0.12, 'triangle'); tone(300, 300, 0.2, 0.12, 'triangle', 0.1); } },
   click() { tone(800, 600, 0.04, 0.08, 'square'); },
+  /** the drone pilot takes the tablet out of the vest; it wakes up and finds the drone */
+  tablet() { noise(0.16, 700, 0.8, 0.16, 'bandpass'); noise(0.05, 2400, 2, 0.1, 'bandpass', 0.2); tone(620, 620, 0.05, 0.05, 'sine', 0.42); tone(930, 930, 0.08, 0.06, 'sine', 0.52); noise(0.3, 3600, 0.7, 0.05, 'highpass', 0.72); },
   deny() { tone(220, 160, 0.12, 0.1, 'square'); },
   /** air-raid style warning (airstrike incoming) */
   siren() { for (let i = 0; i < 3; i++) { tone(560, 880, 0.32, 0.07, 'sawtooth', i * 0.62); tone(880, 560, 0.28, 0.07, 'sawtooth', i * 0.62 + 0.32); } },

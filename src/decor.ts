@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { height, normalAt, MAP, addFoliage, groundTex, grassAt, roadAt } from './terrain';
 import { Batch, surfaceMaterial, layerOf, Module, Placed } from './kit';
 import { addSolid, fits } from './solids';
+import { addShot } from './shots';
 import { shared } from './gfx';
 import { CUR, Tree } from './maps';
 
@@ -89,7 +90,7 @@ export function buildDecor(root: THREE.Object3D) {
   batch?.dispose(); batch = null;
   const L = CUR.layout, r = rng(4242), mods = vegetation(), list: Placed[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
   const put = (id: string, x: number, z: number, s: number, tint?: string) => { e.set((r() - 0.5) * 0.08, r() * 6.283, (r() - 0.5) * 0.08); q.setFromEuler(e); list.push({ id, m: new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.05, z), q, new THREE.Vector3(s, s * (0.92 + r() * 0.16), s)), tint }); };
-  const block = (id: string, x: number, z: number, s: number) => { const [tr, tt, cr, cb, ct] = VOL[id], h = height(x, z) - 0.05; addSolid(x, h + tt * s / 2 - 0.2, z, tr * s * 0.85, tt * s / 2 + 0.2, tr * s * 0.85, 0, false, 'wood'); if (cr) addFoliage({ x, z, r: cr * s * 0.85, bot: h + cb * s, top: h + ct * s }); };
+  const block = (id: string, x: number, z: number, s: number) => { const [tr, tt, cr, cb, ct] = VOL[id], h = height(x, z) - 0.05; addSolid(x, h + tt * s / 2 - 0.2, z, tr * s * 0.85, tt * s / 2 + 0.2, tr * s * 0.85, 0, false, 'wood').drawn = true; if (cr) addFoliage({ x, z, r: cr * s * 0.85, bot: h + cb * s, top: h + ct * s }); };
   const TINT = ['#ffffff', '#f2e8c8', '#e2ecd0', '#fff2d8', '#dfe4c0'];
   const wet = (x: number, z: number) => Math.hypot(x, z) < Math.max(CUR.lava ? CUR.lava + 7 : 0, CUR.ice ? CUR.ice + 3 : 0);
   // trees in small groves, the same on both sides so cover and sight lines stay fair
@@ -104,6 +105,7 @@ export function buildDecor(root: THREE.Object3D) {
   }
   for (let i = 0, k = 0; i < 4000 && k < L.palms; i++) { const x = (r() * 2 - 1) * MAP * 0.96, z = (r() * 2 - 1) * MAP * 0.96, h = height(x, z); if (h < 1.6 || h > 4.2 || normalAt(x, z).y < 0.9 || roadAt(x, z) > 0.05 || !fits(x, z, h - 0.6, 1, 5)) continue; const s = 0.85 + r() * 0.4; put('palm', x, z, s); block('palm', x, z, s); k++; }
   for (let i = 0, k = 0; i < 5000 && k < L.bush; i++) { const x = (r() * 2 - 1) * MAP * 0.92, z = (r() * 2 - 1) * MAP * 0.92, h = height(x, z); if (h < 2.8 || wet(x, z) || normalAt(x, z).y < 0.8 || roadAt(x, z) > 0.1 || !fits(x, z, h - 0.5, 0.5, 1)) continue; put(CUR.ground.grass < 0.5 || r() < 0.3 ? 'shrub' : 'bush', x, z, 0.7 + r() * 0.7, TINT[Math.floor(r() * 5)]); k++; }
+  for (const p of list) if (VOL[p.id]) addShot(mods[p.id].lo, p.m); // trunk and crown
   if (list.length) {
     const mat = surfaceMaterial({ side: THREE.DoubleSide }, (s) => {
       s.uniforms.uTime = shared.uTime;
