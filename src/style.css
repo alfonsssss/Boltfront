@@ -88,7 +88,7 @@ button:focus-visible{outline:2px solid var(--amber2);outline-offset:2px}
 .hdir{position:absolute;left:50%;top:50%;width:230px;height:230px;opacity:0}
 .hdir i{position:absolute;left:50%;top:0;width:86px;height:14px;margin-left:-43px;background:#ff5a3a;clip-path:polygon(0 100%,12% 30%,50% 0,88% 30%,100% 100%,82% 62%,50% 40%,18% 62%)}
 .pops{position:absolute;inset:0;overflow:hidden}
-.dmgn{position:absolute;left:0;top:0;font-size:calc(14px*var(--u) + 6px);font-weight:900;text-shadow:0 1px 0 #000,0 0 4px rgba(0,0,0,.8);will-change:transform}
+.dmgn{opacity:0;position:absolute;left:0;top:0;font-size:calc(14px*var(--u) + 6px);font-weight:900;text-shadow:0 1px 0 #000,0 0 4px rgba(0,0,0,.8);will-change:transform}
 .dmgn.head{color:var(--amber2);font-size:calc(17px*var(--u) + 8px)}
 .xpf{position:absolute;left:50%;top:calc(50% + 52px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;white-space:nowrap}
 .xpp{font-size:max(13px,1.02em);animation:xpin .16s ease-out;transition:opacity .3s}

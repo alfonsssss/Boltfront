@@ -2,7 +2,7 @@
 # The preview film: the cover as first picture, then the scenes of shots.js, then the cover again. 30 fps, no sound.
 import sys, os, tempfile, subprocess, shutil
 root, cover, out, W, H = sys.argv[1:6]; crf = sys.argv[6] if len(sys.argv) > 6 else '19'
-CUTS = [('street', 0, 50), ('wallfp', 2, 50), ('wallcut', 8, 60), ('drone', 6, 32), ('drone', 50, 116), ('night', 12, 58), ('tank', 4, 48), ('heli', 6, 48),
+CUTS = [('street', 0, 50), ('wallfp', 2, 45), ('wallcut', 8, 60), ('drone', 8, 94), ('night', 12, 58), ('tank', 4, 48), ('heli', 6, 48),
         ('ferry', 4, 42), ('sniper', 10, 40), ('mech', 0, 34), ('air', 8, 46)]
 tmp = tempfile.mkdtemp(); n = 0
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', cover, '-vf', f'scale={W}:{H}:flags=lanczos', '-q:v', '1', tmp + '/cover.jpg'], check=True)
