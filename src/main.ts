@@ -344,6 +344,7 @@ async function boot() {
       await Platform.midgame(); await new Promise((ok) => setTimeout(ok, 40));
       if (next.id !== CUR.id || ready) await prepare(); else newGame();
       held = false; last = performance.now(); hide(); if (toMenu) showStart(); else startPlay(); dropStill();
+      if (__GM__ && !toMenu && !touch) setTimeout(() => { if (state === 'play' && !input.locked) showPause(); }, 700); // after an ad the browser may refuse to capture the mouse: wait in the pause menu, not in the line of fire
     };
     overlay.querySelector('.enext')!.addEventListener('click', () => leave(false));
     overlay.querySelector('.emenu')!.addEventListener('click', () => leave(true));
@@ -422,7 +423,7 @@ async function boot() {
   }
   addEventListener('blur', () => { if (state === 'play' && touch) showPause(); });
 
-  Platform.onAdPause((p) => { if (p) Platform.gameplayStop(); });
+  Platform.onAdPause((p) => { if (__GM__) { if (p) { document.exitPointerLock?.(); if (state === 'play') showPause(); } } else if (p) Platform.gameplayStop(); }); // GameMonetize: an ad that comes late, in the middle of play, leaves the player in the pause menu
 
   // ---------- loop ----------
   let roomT = 0, last = performance.now(), prevNow = last, fpsEma = 1 / 60, slowT = 0, frameNo = 0;
