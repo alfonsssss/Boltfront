@@ -274,9 +274,15 @@ async function boot() {
     });
   };
   /** back in; pressed during the countdown it goes as soon as the countdown ends */
+  let deploys = 0, adDone = false; // GameMonetize: deploys since the last ad, and whether this deploy has had its ad
+  const lockOrPause = () => setTimeout(() => { if (!touch && state === 'play' && !input.locked) showPause(); }, 700); // after an ad the browser may refuse to capture the mouse: wait in the pause menu, not in the line of fire
   const deploy = () => {
     if (state !== 'dead' || game.over) return;
+    if (__GM__ && Platform.adPlaying) return;
     if (game.player.respawnT > 0.01) { deployWanted = true; return; }
+    if (__GM__ && !adDone && ++deploys >= 3) { // every third deploy has an ad first; the battle stands still meanwhile (see the loop)
+      deploys = 0; deployWanted = false; void Platform.midgame().then(() => { adDone = true; deploy(); adDone = false; lockOrPause(); }); return;
+    }
     deployWanted = false; game.spawn(game.player);
     hide(); state = 'play'; input.lookX = input.lookY = 0; requestLock();
   };
@@ -344,7 +350,7 @@ async function boot() {
       await Platform.midgame(); await new Promise((ok) => setTimeout(ok, 40));
       if (next.id !== CUR.id || ready) await prepare(); else newGame();
       held = false; last = performance.now(); hide(); if (toMenu) showStart(); else startPlay(); dropStill();
-      if (__GM__ && !toMenu && !touch) setTimeout(() => { if (state === 'play' && !input.locked) showPause(); }, 700); // after an ad the browser may refuse to capture the mouse: wait in the pause menu, not in the line of fire
+      if (__GM__) { deploys = 0; if (!toMenu) lockOrPause(); }
     };
     overlay.querySelector('.enext')!.addEventListener('click', () => leave(false));
     overlay.querySelector('.emenu')!.addEventListener('click', () => leave(true));
@@ -442,7 +448,7 @@ async function boot() {
     }
     dailyT -= dt; if (dailyT <= 0 && (state === 'play' || state === 'dead')) { dailyT = 0.5; dailyCheck(); }
     if (state === 'dead') {
-      const left = Math.max(0, game.player.respawnT), go = overlay.querySelector('.sgo'), t = left > 0.01 ? `DEPLOY IN ${Math.ceil(left)}` : 'DEPLOY';
+      const left = Math.max(0, game.player.respawnT), go = overlay.querySelector('.sgo'), t = __GM__ && Platform.adPlaying ? 'LOADING' : left > 0.01 ? `DEPLOY IN ${Math.ceil(left)}` : 'DEPLOY';
       if (go) { go.classList.toggle('wait', left > 0.01); const sp = go.firstElementChild!; if (sp.textContent !== t) sp.textContent = t; }
       deployT -= dt;
       if (left <= 0.01 && (deployWanted || (game.autopilot && deployT < -6))) deploy(); // idle deploy only for autopilot tests: the player chooses when to go back in
