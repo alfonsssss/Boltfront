@@ -2,11 +2,13 @@ import { defineConfig, type Plugin } from 'vite';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+// @ts-ignore plain JavaScript, no types
+import { marker, plainGlb } from './tools/portalscan.mjs';
 
 let out = 'dist';
 const packModels: Plugin = {
   name: 'pack-models', apply: 'build', configResolved(c) { out = c.build.outDir; },
-  closeBundle() { for (const f of readdirSync(`${out}/models`, { recursive: true }) as string[]) if (/\.(glb|bin)$/.test(f) && !f.endsWith('.gz.bin')) { const p = `${out}/models/${f}`; writeFileSync(`${p}.gz.bin`, gzipSync(readFileSync(p), { level: 9 })); rmSync(p); } },
+  closeBundle: { sequential: true, order: 'post', handler() { for (const f of readdirSync(`${out}/models`, { recursive: true }) as string[]) if (/\.(glb|bin)$/.test(f) && !f.endsWith('.gz.bin')) { const p = `${out}/models/${f}`; const b = readFileSync(p), z = [9, 8, 7, 6].map((level) => gzipSync(b, { level })); writeFileSync(`${p}.gz.bin`, z.find((q) => !marker(q)) ?? z[0]); rmSync(p); } } },
 };
 const CRAZYGAMES = /<script>window\.__sdk=[^\n]*crazygames-sdk-v3\.js[^\n]*<\/script>/;
 const GAMEMONETIZE_ID = '4zad393cg58qrclh8qubrdlqn3g5072h'; // Squad Assault's own id at GameMonetize
@@ -28,7 +30,9 @@ window.SDK_OPTIONS = {
 }(document, "script", "gamemonetize-sdk"));
 </script>`;
 const gmHtml: Plugin = {
-  name: 'gamemonetize-html',
+  name: 'gamemonetize', apply: 'build',
+  // runs before packModels: see tools/portalscan.mjs
+  async closeBundle() { for (const f of readdirSync(`${out}/models`, { recursive: true }) as string[]) if (f.endsWith('.glb')) { const p = `${out}/models/${f}`, b = readFileSync(p), c = await plainGlb(b); if (c !== b) { writeFileSync(p, c); console.log(`marker taken out of ${f}`); } } },
   transformIndexHtml: { order: 'pre', handler(html) { if (!CRAZYGAMES.test(html)) throw new Error('CrazyGames SDK tag not found in index.html'); return html.replace(CRAZYGAMES, GAMEMONETIZE_TAG); } },
 };
 
@@ -36,7 +40,7 @@ const gmHtml: Plugin = {
 export default defineConfig(({ mode }) => {
   const gm = mode === 'gamemonetize';
   return {
-    base: './', plugins: gm ? [packModels, gmHtml] : [packModels],
+    base: './', plugins: gm ? [gmHtml, packModels] : [packModels],
     define: { __GM__: JSON.stringify(gm) },
     resolve: { alias: gm ? [{ find: /^\.\/platform$/, replacement: fileURLToPath(new URL('./src/platform.gamemonetize.ts', import.meta.url)) }] : [] },
     build: { target: 'es2019', outDir: gm ? 'dist-gamemonetize' : 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 },

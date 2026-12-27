@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node tools/zip.mjs",
-    "build:gamemonetize": "tsc --noEmit && vite build --mode gamemonetize && node tools/zip.mjs dist-gamemonetize squad-assault-gamemonetize.zip",
+    "build:gamemonetize": "tsc --noEmit && vite build --mode gamemonetize && node tools/portalscan.mjs dist-gamemonetize && node tools/zip.mjs dist-gamemonetize squad-assault-gamemonetize.zip",
     "preview": "vite preview",
     "models": "sh tools/blender/build.sh"
   },
